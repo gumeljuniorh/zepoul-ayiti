@@ -1,6 +1,9 @@
 "use strict";
 const $=id=>document.getElementById(id);
 let current=null, seq=0, comparisonSeq=0, pdfUrl=null, controller=null;
+const admin=document.body?.dataset?.page==="admin";
+const readToken=()=>$("token").value.replace(/\s+/g,"").toLowerCase();
+function adminActions(){if(!admin)return;const allowed=current?.ready&&["valid","pending","expired"].includes(current.d.status)&&current.token===readToken();$("verify-admin-actions").hidden=!current?.ready;$("verify-admin-revoke").disabled=!allowed;}
 const hex=arr=>Array.from(new Uint8Array(arr),b=>b.toString(16).padStart(2,"0")).join("");
 const statuses={
  pending:"Original enregistré — statut en attente",
@@ -39,6 +42,7 @@ async function loadPdf(c,n,signal){
  $("preview-note").textContent="Chargement de l’aperçu…";
  c.ready=true;
  $("check").disabled=false;
+ adminActions();
  delete $("preview-status").dataset.state;
  // A preview is supplementary: a rendering failure must never disable the
  // already verified original download or the separate local file comparison.
@@ -59,7 +63,7 @@ async function lookup(token){
  const n=++seq;
  if(controller)controller.abort();
  controller=new AbortController();const {signal}=controller;
- current=null;comparisonSeq++;$("check").disabled=true;releasePdf();$("result").hidden=true;$("check").value="";$("integrity").textContent="";
+ current=null;adminActions();if(admin)$("verify-admin-status").textContent="";comparisonSeq++;$("check").disabled=true;releasePdf();$("result").hidden=true;$("check").value="";$("integrity").textContent="";
  $("preview-status").textContent="";delete $("preview-status").dataset.state;
  $("status").dataset.state="";
  if(token!=="demo"&&!/^[a-f0-9]{64}$/.test(token)){
@@ -94,7 +98,7 @@ async function lookup(token){
   if(n===seq&&!signal.aborted)$("status").textContent="Service de vérification indisponible. Aucun original n’a pu être consulté.";
  }
 }
-$("lookup").addEventListener("submit",e=>{e.preventDefault();lookup($("token").value.replace(/\s+/g,"").toLowerCase());});
+$("lookup").addEventListener("submit",e=>{e.preventDefault();lookup(readToken());});
 $("check").addEventListener("change",async()=>{
  const c=current,f=$("check").files[0],n=++comparisonSeq;
  $("integrity").textContent="";
@@ -111,8 +115,25 @@ $("check").addEventListener("change",async()=>{
    :"Les empreintes SHA-256 diffèrent : votre fichier n’est pas identique à l’original enregistré. Il peut avoir été modifié ou simplement réenregistré. Comparez les contenus avant de l’accepter.";
  }catch{if(c===current&&n===comparisonSeq)$("integrity").textContent="Comparaison impossible. Sélectionnez un PDF valide.";}
 });
+if(admin){
+ $("token").addEventListener("input",adminActions);
+ $("verify-admin-revoke").addEventListener("click",async()=>{
+  const c=current;if(!c?.ready||c.token!==readToken()||!["valid","pending","expired"].includes(c.d.status))return;
+  if(!window.confirm("Révoquer définitivement le document "+c.d.reference+" ? Cette action ne peut pas être annulée."))return;
+  const button=$("verify-admin-revoke"),msg=$("verify-admin-status");
+  button.disabled=true;msg.textContent="Révocation en cours…";
+  try{
+   const r=await fetch("/api/admin/documents",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"revoke",token:c.token})});
+   if(!r.ok)throw Error(r.status===403?"Accès administrateur requis.":r.status===409?"Révocation impossible pour ce statut.":"Révocation non confirmée.");
+   const d=await r.json();
+   if(d.reference!==c.d.reference||d.status!=="revoked")throw Error("Révocation non confirmée.");
+   if(current===c){await lookup(c.token);if(current?.token===c.token)msg.textContent="Document révoqué.";}
+  }catch(error){if(current===c)msg.textContent=error.message||"Révocation non confirmée.";}
+  finally{adminActions();}
+ });
+}
 window.addEventListener("pagehide",e=>{if(!e.persisted){if(controller)controller.abort();if(pdfUrl)URL.revokeObjectURL(pdfUrl);}});
 const t=location.hash.slice(1);
-if(t){$("token").value=t;history.replaceState(null,"",location.pathname);lookup(t);}
-else if(new URLSearchParams(location.search).get("demo")==="1")lookup("demo");
-else if(new URLSearchParams(location.search).has("demo"))$("status").textContent="Exemple de QR code : document de démonstration non enregistré.";
+if(!admin&&t){$("token").value=t;history.replaceState(null,"",location.pathname);lookup(t);}
+else if(!admin&&new URLSearchParams(location.search).get("demo")==="1")lookup("demo");
+else if(!admin&&new URLSearchParams(location.search).has("demo"))$("status").textContent="Exemple de QR code : document de démonstration non enregistré.";
