@@ -56,7 +56,7 @@ try {
  assert.match(await page.locator("[data-print-total]").innerText(),/18[^0-9]*000/);
  assert.match(await page.locator("[data-email-subject]").inputValue(),/DEV-2026-12-0001/);
  assert.match(await page.locator("[data-email-body]").inputValue(),/commercial@zepoulayiti.com/);
- assert(await page.getByText("Projet à valider · Non signé").isVisible());
+ assert(await page.getByText("Projet à valider · Sans cachet").isVisible());
  await page.emulateMedia({media:"print"});
  assert.equal(await page.locator("main").isVisible(),false);
  assert.equal(await page.locator(".crm-email-draft").isVisible(),false);

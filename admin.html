@@ -13,7 +13,7 @@
   <link rel="preload" href="plus-jakarta-sans-variable-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="site.css?v=20261024-finish1" />
   <link rel="stylesheet" href="admin.css?v=20261209-d1" />
-  <link rel="stylesheet" href="/commercial-admin.css?v=20261209-private-doc-v1" />
+  <link rel="stylesheet" href="/commercial-admin.css?v=20261209-cachet-v2" />
 </head>
 <body class="admin-page" data-page="admin">
   <a class="skip-link" href="#admin-content">Aller au contenu principal</a>
@@ -130,7 +130,7 @@
       <div class="panel-heading"><div><p class="admin-eyebrow">Gestion commerciale</p><h2 id="commercial-title">Clients, devis et commandes</h2></div><button type="button" class="admin-button admin-button-secondary" data-crm-refresh>Actualiser les dossiers</button></div>
       <p class="crm-message" data-crm-message role="status" aria-live="polite">Vérification du module commercial...</p>
       <div data-crm-content hidden>
-        <section class="official-settings" data-official-settings hidden aria-label="Documents officiels privés"><h3>Documents officiels · Direction générale</h3><p data-official-status role="status">Vérification des éléments privés...</p><form data-official-import hidden><label class="admin-field"><span>Fichier d’import officiel (JSON)</span><input name="bundle" type="file" accept=".json,application/json" required /></label><button class="admin-button admin-button-primary" type="submit">Importer les éléments officiels</button></form><small>Les éléments originaux ne sont jamais affichés ni téléchargés séparément. Le PDF final est créé après votre validation.</small></section>
+        <section class="official-settings" data-official-settings hidden aria-label="Documents officiels privés"><h3>Documents officiels · Direction générale</h3><p data-official-status role="status">Vérification des éléments privés...</p><form data-official-import hidden><label class="admin-field"><span>Fichier d’import officiel (JSON)</span><input name="bundle" type="file" accept=".json,application/json" required /></label><button class="admin-button admin-button-primary" type="submit">Importer le logo et le cachet</button></form><small>Le logo et le cachet importés ne sont jamais téléchargés séparément depuis ce module. Le PDF final est créé après votre validation.</small></section>
         <div class="crm-tabs" role="group" aria-label="Sections commerciales">
           <button type="button" data-crm-tab="clients" aria-pressed="true">Clients</button>
           <button type="button" data-crm-tab="estimates" aria-pressed="false">Devis</button>
@@ -220,24 +220,24 @@
 
   <script defer src="admin.js?v=20261209-commercial-v1"></script>
   <section class="crm-print" data-crm-print hidden aria-label="Aperçu du devis">
-    <div class="crm-print-actions"><button type="button" class="admin-button admin-button-secondary" data-crm-do-print>PDF brouillon non signé</button><button type="button" class="admin-button admin-button-primary" data-official-issue hidden>Valider et télécharger le PDF officiel</button><button type="button" class="admin-button admin-button-secondary" data-crm-close-print>Fermer</button></div>
+    <div class="crm-print-actions"><button type="button" class="admin-button admin-button-secondary" data-crm-do-print>PDF brouillon sans cachet</button><button type="button" class="admin-button admin-button-primary" data-official-issue hidden>Valider et télécharger le PDF officiel</button><button type="button" class="admin-button admin-button-secondary" data-crm-close-print>Fermer</button></div>
     <p class="official-issue-message" data-official-issue-message role="status" aria-live="polite"></p>
     <article class="crm-document official-document">
       <header class="official-letterhead">
         <div class="official-brand"><img src="/logo-mark.jpg" width="64" height="64" alt="Logo Zepoul Ayiti" /><div><strong>GL ZEPOUL PEYI</strong><span>ZEPOUL AYITI</span><small>Production et commercialisation d’œufs</small></div></div>
         <address>Port-de-Paix, Nord-Ouest, Haïti<br />commercial@zepoulayiti.com<br />www.zepoulayiti.com<br />+509 44 97 56 68</address>
       </header>
-      <div class="official-heading"><div><p class="official-eyebrow">Direction commerciale</p><h2>DEVIS</h2></div><div class="official-reference"><strong data-print-reference></strong><small>Projet à valider · Non signé</small></div></div>
+      <div class="official-heading"><div><p class="official-eyebrow">Direction commerciale</p><h2>DEVIS</h2></div><div class="official-reference"><strong data-print-reference></strong><small>Projet à valider · Sans cachet</small></div></div>
       <section class="official-recipient" aria-label="Destinataire"><h3>Destinataire et validité</h3><dl data-print-details></dl></section>
       <table class="official-items"><thead><tr><th scope="col">Désignation</th><th scope="col">Quantité</th><th scope="col">Prix unit. HTG</th><th scope="col">Montant HTG</th></tr></thead><tbody><tr><td>Carton de 30 œufs</td><td data-print-quantity></td><td data-print-unit></td><td data-print-subtotal></td></tr></tbody></table>
       <div class="official-totals"><p data-print-tax></p><p class="crm-print-total" data-print-total></p></div>
       <section class="official-conditions"><h3>Conditions commerciales et modalités de paiement</h3><p data-print-terms></p></section>
       <p class="official-notice">Ce devis ne constitue ni une facture, ni une confirmation de commande ou de paiement. Il est soumis à validation de la direction.</p>
-      <div class="official-approval"><div><div class="official-signature-space"></div><strong>Girard Henry</strong><span>Directeur général</span><small>GL Zepoul Peyi | Zepoul Ayiti</small></div><div class="official-seal-space">Cachet de l’entreprise<br /><small>À apposer après validation</small></div></div>
+      <div class="official-approval"><div><strong>Girard Henry</strong><span>Directeur général</span><small>GL Zepoul Peyi | Zepoul Ayiti</small></div><div class="official-seal-space">Cachet de l’entreprise<br /><small>À apposer après validation</small></div></div>
       <footer class="official-footer">GL Zepoul Peyi | Port-de-Paix, Haïti | www.zepoulayiti.com</footer>
     </article>
     <section class="crm-email-draft" aria-labelledby="crm-email-title"><h3 id="crm-email-title">Transmission par e-mail — brouillon</h3><p>Vérifiez le destinataire et joignez le PDF validé depuis votre messagerie professionnelle. Aucun envoi automatique.</p><label>Destinataire<input data-email-recipient readonly /></label><label>Objet<input data-email-subject readonly /></label><label>Message<textarea data-email-body rows="10" readonly></textarea></label><button type="button" class="admin-button admin-button-secondary" data-email-copy>Copier le message</button><p data-email-copy-status role="status" aria-live="polite"></p></section>
   </section>
-  <script defer src="/commercial-admin.js?v=20261209-private-doc-v1"></script>
+  <script defer src="/commercial-admin.js?v=20261209-cachet-v2"></script>
 </body>
 </html>

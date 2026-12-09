@@ -47,7 +47,7 @@ async function officialStatus(){
  try{
   const d=await api("/documents");if(typeof d.assetsReady!=="boolean")throw Error("invalid_response");
   officialReady=d.assetsReady;section.hidden=false;form.hidden=officialReady;button.hidden=!officialReady;
-  $("[data-official-status]").textContent=officialReady?"Éléments officiels protégés et disponibles.":"Import initial requis. Seuls les fichiers originaux sont acceptés.";
+  $("[data-official-status]").textContent=officialReady?"Logo et cachet protégés et disponibles.":"Import initial du logo et du cachet requis. Seuls les fichiers originaux sont acceptés.";
  }catch{ /* The signing controls fail closed for non-signers or unconfigured service. */ }
 }
 async function importOfficial(event){
@@ -65,7 +65,7 @@ async function importOfficial(event){
 async function issueOfficial(){
  const e=activeEstimate,b=$("[data-official-issue]"),msg=$("[data-official-issue-message]");
  if(!e||!officialReady||officialBusy)return;
- if(!window.confirm("Validez-vous le devis "+e.reference+" pour "+e.client_name+" — "+money(e.total_cents)+" HTG, avec signature et cachet officiels ?"))return;
+ if(!window.confirm("Validez-vous le devis "+e.reference+" pour "+e.client_name+" — "+money(e.total_cents)+" HTG, avec le cachet officiel ?"))return;
  officialBusy=true;b.disabled=true;msg.textContent="Validation et préparation du document officiel...";
  try{
   const r=await fetch("/api/admin/commercial/documents/issue",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json","Accept":"application/pdf"},body:JSON.stringify({estimateId:e.id,confirmed:true})});

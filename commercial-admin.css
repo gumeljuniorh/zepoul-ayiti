@@ -5,7 +5,7 @@
 
 /* Official document family v1. Based on the reviewed Graham attestation:
    yellow logo, navy text, short gold accent, clean white sheet.
-   No reusable signature or seal assets in the public repository. */
+   No reusable seal assets in the public repository; handwritten signature excluded. */
 .official-document{--official-navy:#14263f;--official-gold:#b79b42;--official-muted:#526071;max-width:780px;min-height:960px;padding:40px;font:14px/1.55 Arial,Helvetica,sans-serif;background:#fff;color:#20262e;display:flex;flex-direction:column}
 .official-document .official-letterhead{display:flex;justify-content:space-between;align-items:center;gap:16px;border:0;padding:0 0 16px;position:relative;border-bottom:1.5px solid var(--official-navy)}
 .official-letterhead::after{content:"";position:absolute;left:0;bottom:-1.5px;width:65px;height:3px;background:var(--official-gold)}
@@ -39,7 +39,6 @@
 .official-approval{display:flex;align-items:end;gap:25px;margin:12px 0 24px;break-inside:avoid;font-size:11px}
 .official-approval strong,.official-approval span,.official-approval small{display:block}
 .official-approval strong{font-size:13px;color:var(--official-navy)}
-.official-signature-space{height:42px;border-bottom:1px solid #c8ced5;width:150px;margin-bottom:7px}
 .official-seal-space{min-height:70px;display:grid;align-content:center;text-align:center;color:var(--official-muted);padding:8px 16px;border:1px dashed #bfc7d0}
 .official-footer{margin-top:auto;padding-top:10px;border-top:1px solid #c8ced5;text-align:center;color:var(--official-muted);font-size:10px}
 .crm-email-draft{max-width:780px;margin:20px auto;padding:24px;background:white;color:#17221b}
