@@ -16,3 +16,10 @@ jobs:
           node-version: '22'
       - run: node --test admin.test.mjs commercial-admin.test.mjs quote-form.test.mjs
       - run: node scripts/seo-audit.mjs
+      - name: Browser lifecycle and PDF rendering (fictional data only)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --no-package-lock playwright
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install chromium
+          cp scripts/commercial-browser-test.mjs "$RUNNER_TEMP/pw/test.mjs"
+          python3 -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/server.log" 2>&1 &
+          node "$RUNNER_TEMP/pw/test.mjs"
