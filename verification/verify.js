@@ -1,14 +1,14 @@
 "use strict";
 const $=id=>document.getElementById(id);
-let current=null, seq=0, pdfUrl=null, controller=null;
+let current=null, seq=0, comparisonSeq=0, pdfUrl=null, controller=null;
 const hex=arr=>Array.from(new Uint8Array(arr),b=>b.toString(16).padStart(2,"0")).join("");
 const statuses={
- pending:"Original enregistré — en attente de validation commerciale",
+ pending:"Original enregistré — statut en attente",
  demo:"Démonstration — document fictif, sans valeur commerciale",
- valid:"Document authentique — valide",
- expired:"Document authentique — expiré",
- revoked:"Document révoqué",
- superseded:"Document remplacé"
+ valid:"Original enregistré — en cours de validité",
+ expired:"Original enregistré — expiré",
+ revoked:"Original enregistré — révoqué",
+ superseded:"Original enregistré — remplacé"
 };
 function releasePdf(){
  $("preview-frame").removeAttribute("src");
@@ -36,14 +36,16 @@ async function loadPdf(c,n,signal){
  $("open").hidden=false;$("download").hidden=false;
  $("preview-frame").src=pdfUrl;
  $("preview-frame").hidden=false;
- $("preview-status").textContent="Intégrité SHA-256 vérifiée — PDF identique à l’original enregistré.";
- $("preview-status").dataset.state="verified";
+ $("preview-status").textContent="Consultez le document original ci-dessous et comparez-le au document qui vous a été remis.";
+ c.ready=true;
+ $("check").disabled=false;
+ delete $("preview-status").dataset.state;
 }
 async function lookup(token){
  const n=++seq;
  if(controller)controller.abort();
  controller=new AbortController();const {signal}=controller;
- current=null;releasePdf();$("result").hidden=true;$("check").value="";$("integrity").textContent="";
+ current=null;comparisonSeq++;$("check").disabled=true;releasePdf();$("result").hidden=true;$("check").value="";$("integrity").textContent="";
  $("preview-status").textContent="";delete $("preview-status").dataset.state;
  $("status").dataset.state="";
  if(token!=="demo"&&!/^[a-f0-9]{64}$/.test(token)){
@@ -57,7 +59,7 @@ async function lookup(token){
   const d=await r.json();
   if(n!==seq)return;
   if(!/^[a-f0-9]{64}$/.test(d.sha256)||!Object.hasOwn(statuses,d.status)||!["quotation","employment"].includes(d.type))throw Error("metadata_invalid");
-  current={token,d};
+  current={token,d,ready:false};
   $("status").textContent="Document enregistré — contrôle de l’original en cours.";
   $("metadata").replaceChildren();
   for(const [k,v] of [["Référence",d.reference],["Type",d.type==="quotation"?"Devis commercial":"Attestation de travail"],["Date du document",d.issuedAt],["Expiration",d.expiresAt],["SHA-256",d.sha256]]){
@@ -75,16 +77,25 @@ async function lookup(token){
    $("preview-status").dataset.state="error";
   }
  }catch{
-  if(n===seq&&!signal.aborted)$("status").textContent="Service de vérification indisponible. Aucun document n’a été authentifié.";
+  if(n===seq&&!signal.aborted)$("status").textContent="Service de vérification indisponible. Aucun original n’a pu être consulté.";
  }
 }
 $("lookup").addEventListener("submit",e=>{e.preventDefault();lookup($("token").value.replace(/\s+/g,"").toLowerCase());});
 $("check").addEventListener("change",async()=>{
- const c=current,f=$("check").files[0];
- if(!c||!f)return;
+ const c=current,f=$("check").files[0],n=++comparisonSeq;
+ $("integrity").textContent="";
+ if(!c?.ready||!f)return;
  if(f.size>20000000){$("integrity").textContent="Fichier trop volumineux.";return;}
- try{const h=hex(await crypto.subtle.digest("SHA-256",await f.arrayBuffer()));if(c===current)$("integrity").textContent=h===c.d.sha256?"Fichier identique à l’original enregistré.":"Fichier différent de l’original enregistré (modifié ou réenregistré).";}
- catch{if(c===current)$("integrity").textContent="Comparaison impossible.";}
+ $("integrity").textContent="Comparaison du fichier sélectionné…";
+ try{
+  const bytes=await f.arrayBuffer();
+  if(new TextDecoder().decode(bytes.slice(0,5))!=="%PDF-")throw Error("invalid_pdf");
+  const h=hex(await crypto.subtle.digest("SHA-256",bytes));
+  if(c!==current||n!==comparisonSeq)return;
+  $("integrity").textContent=h===c.d.sha256
+   ?"Correspondance SHA-256 : votre fichier est strictement identique à l’original enregistré. Statut du registre : "+statuses[c.d.status]+"."
+   :"Les empreintes SHA-256 diffèrent : votre fichier n’est pas identique à l’original enregistré. Il peut avoir été modifié ou simplement réenregistré. Comparez les contenus avant de l’accepter.";
+ }catch{if(c===current&&n===comparisonSeq)$("integrity").textContent="Comparaison impossible. Sélectionnez un PDF valide.";}
 });
 window.addEventListener("pagehide",e=>{if(!e.persisted){if(controller)controller.abort();if(pdfUrl)URL.revokeObjectURL(pdfUrl);}});
 const t=location.hash.slice(1);
