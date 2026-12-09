@@ -1,4 +1,4 @@
-import {composeAuthenticatedPdf} from "./verification/document-compose.mjs?v=20261209-docs3";
+import {composeAuthenticatedPdf} from "./verification/document-compose.mjs?v=20261209-docs4";
 import {renderPdfPreview} from "./verification/pdf-preview.mjs?v=20261209-docs4";
 const $=id=>document.getElementById(id),form=$("doc-register-form");
 let prepared=null,busy=false,published=false,previewUrl=null;
