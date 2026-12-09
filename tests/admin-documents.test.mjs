@@ -86,6 +86,8 @@ test("real browser: one upload, natural font size, two presentation modes, safe 
      const line=text.find(item=>item.str==="Premiere ligne du texte original 2");
      const authPage=await doc.getPage(doc.numPages),auth=(await authPage.getTextContent()).items;
      const block=auth.find(item=>item.str==="AUTHENTIFICATION DU DOCUMENT");
+     const links=(await authPage.getAnnotations()).filter(a=>a.subtype==="Link");
+     if(links.length!==2||links.some(a=>a.url!==reg.url))throw Error(mode+" missing exact verification hyperlinks");
      result[mode]={bytes:Array.from(bytes),pageCount:doc.numPages,size:Math.hypot(line.transform[0],line.transform[1]),blockX:block?.transform[4],blockY:block?.transform[5],text:text.map(i=>i.str).join(" ")};
     }finally{await task.destroy();}
    }
@@ -96,6 +98,8 @@ test("real browser: one upload, natural font size, two presentation modes, safe 
     if(checked.numPages!==2)throw Error("Manual position added a page");
     const items=(await (await checked.getPage(2)).getTextContent()).items;
     const block=items.find(i=>i.str==="AUTHENTIFICATION DU DOCUMENT");
+    const links=(await (await checked.getPage(2)).getAnnotations()).filter(a=>a.subtype==="Link");
+    if(links.length!==2||links.some(a=>a.url!==reg.url))throw Error("Manual position missing exact links");
     if(!block||Math.abs(block.transform[4]-(595.28*.65-142.5))>1)throw Error("Manual placement did not follow click");
    }finally{await checked.destroy();}
    let rejected=false;
@@ -144,6 +148,16 @@ test("real browser: one upload, natural font size, two presentation modes, safe 
   await page.locator("#doc-confirm-share").check();await page.locator("#doc-publish").click();
   await page.locator("#doc-publish-result").waitFor({state:"visible"});
   assert.deepEqual(calls,["reserve","publish"]);assert.deepEqual(stored,preview);
+  assert.equal(await page.locator("#doc-result-link").inputValue(),reg.url);
+  assert.equal(await page.locator("#doc-open-verify").getAttribute("href"),reg.url);
+  const storedDoc=await lib.PDFDocument.load(stored);
+  const annots=storedDoc.getPages().at(-1).node.Annots();
+  assert.equal(annots.size(),2);
+  for(let i=0;i<annots.size();i++){
+   const annot=storedDoc.context.lookup(annots.get(i));
+   const action=annot.lookup(lib.PDFName.of("A"),lib.PDFDict);
+   assert.equal(action.lookup(lib.PDFName.of("URI"),lib.PDFString).decodeText(),reg.url);
+  }
   assert.equal(await page.locator("#doc-publish").isDisabled(),true);
   assert.deepEqual(errors,[]);
   // The protected verification tab accepts all registered document types,
