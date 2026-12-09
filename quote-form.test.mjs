@@ -190,3 +190,5 @@ test('Turnstile action and visibility match the production verification contract
   assert.match(source, /"error-callback"/);
   assert.match(source, /"expired-callback"/);
 });
+
+test('Turnstile handles cached markup and reports challenge errors',()=>{assert.match(source,/verification\.querySelector\("\.cf-turnstile"\)/);assert.match(source,/showFailure\(code\)/);assert.match(source,/window\.turnstile\.ready\(renderWidget\)/);});

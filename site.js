@@ -315,11 +315,17 @@
     retry.addEventListener("click", requestTurnstile);
 
     var requested = false;
-    var container = document.getElementById("quote-turnstile");
-    if (!container) return;
+    var container = document.getElementById("quote-turnstile") || verification.querySelector(".cf-turnstile");
+    if (!container) {
+      if (note) note.textContent = "Vérification indisponible (conteneur absent). Actualisez cette page.";
+      return;
+    }
+    container.setAttribute("data-action", "quote");
+    container.setAttribute("data-appearance", "always");
 
-    function showFailure() {
-      if (note) note.textContent = "La vérification de sécurité est indisponible. Rechargez-la pour continuer.";
+    function showFailure(code) {
+      var diagnostic = String(code || "chargement").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40);
+      if (note) note.textContent = "La vérification de sécurité est indisponible (" + diagnostic + "). Rechargez-la pour continuer.";
       retry.hidden = false;
     }
 
@@ -334,7 +340,10 @@
           window.turnstile.reset(quoteWidgetId);
           return;
         }
-        quoteWidgetId = window.turnstile.render(container, {
+        return new Promise(function (resolve, reject) {
+          function renderWidget() {
+            try {
+              quoteWidgetId = window.turnstile.render(container, {
           sitekey: container.getAttribute("data-sitekey"),
           action: "quote",
           appearance: "always",
@@ -345,9 +354,9 @@
             retry.hidden = true;
             if (note) note.textContent = "Vérification de sécurité réussie.";
           },
-          "error-callback": function () {
+          "error-callback": function (code) {
             requested = false;
-            showFailure();
+            showFailure(code);
           },
           "expired-callback": function () {
             requested = false;
@@ -356,17 +365,27 @@
           },
           "timeout-callback": function () {
             requested = false;
-            showFailure();
+            showFailure("timeout");
+          },
+          "unsupported-callback": function () {
+            requested = false;
+            showFailure("navigateur_non_compatible");
           }
+              });
+              resolve();
+            } catch (error) { reject(error); }
+          }
+          if (typeof window.turnstile.ready === "function") window.turnstile.ready(renderWidget);
+          else renderWidget();
         });
-      }).catch(function () {
+      }).catch(function (error) {
         requested = false;
         turnstileLoadPromise = null;
         if (!window.turnstile) {
           var failedScript = document.querySelector("script[data-turnstile-loader]");
           if (failedScript) failedScript.remove();
         }
-        showFailure();
+        showFailure(error && error.message ? "initialisation" : "chargement");
       });
     }
     requestTurnstile();
@@ -602,6 +621,8 @@
 
       if (!turnstileToken) {
         setFormStatus("Veuillez compléter la vérification de sécurité avant de transmettre la demande.", false);
+        var challenge = document.querySelector && document.querySelector(".turnstile-verification");
+        if (challenge && typeof challenge.scrollIntoView === "function") challenge.scrollIntoView({block:"center",behavior:"smooth"});
         return;
       }
 
