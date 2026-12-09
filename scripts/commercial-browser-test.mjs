@@ -45,8 +45,12 @@ try {
  await page.locator("[data-crm-estimates]").getByText("DEV-2026-12-0001").waitFor();
  await page.getByRole("button",{name:"Aperçu / PDF"}).click();
  assert.match(await page.locator("[data-print-total]").innerText(),/18[^0-9]*000/);
+ assert.match(await page.locator("[data-email-subject]").inputValue(),/DEV-2026-12-0001/);
+ assert.match(await page.locator("[data-email-body]").inputValue(),/commercial@zepoulayiti.com/);
+ assert(await page.getByText("Projet à valider · Non signé").isVisible());
  await page.emulateMedia({media:"print"});
  assert.equal(await page.locator("main").isVisible(),false);
+ assert.equal(await page.locator(".crm-email-draft").isVisible(),false);
  const pdf=await page.pdf({format:"A4"});assert(pdf.length>1000);
  await page.emulateMedia({media:"screen"});
  await page.locator("[data-crm-close-print]").click();

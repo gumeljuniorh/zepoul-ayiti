@@ -60,6 +60,10 @@ function preview(e){
  set("reference",e.reference);set("quantity",e.quantity);set("unit",money(e.unit_cents));set("subtotal",money(e.subtotal_cents));set("tax","Taxes : "+money(e.tax_cents)+" HTG");set("total","Total : "+money(e.total_cents)+" HTG");set("terms",e.terms||"Non renseignées");
  const dl=$("[data-print-details]");dl.replaceChildren();
  for(const [k,v] of [["Client",e.client_name],["E-mail",e.client_email],["Téléphone",e.client_phone],["Zone",e.client_zone],["Émis le",e.created_at.slice(0,10)],["Valable jusqu’au",e.valid_until]]){const dt=document.createElement("dt"),dd=document.createElement("dd");dt.textContent=k;dd.textContent=v||"—";dl.append(dt,dd);}
+ $("[data-email-recipient]").value=e.client_email||"";
+ $("[data-email-subject]").value="Transmission de votre devis "+e.reference+" | GL Zepoul Peyi";
+ $("[data-email-body]").value="Madame, Monsieur,\n\nNous vous remercions pour l’intérêt porté à Zepoul Ayiti.\n\nVeuillez trouver en pièce jointe notre devis "+e.reference+", établi en réponse à votre demande de cotation et valable jusqu’au "+e.valid_until+".\n\nNous restons à votre disposition pour toute précision concernant les conditions commerciales et les modalités d’approvisionnement.\n\nNous vous prions d’agréer, Madame, Monsieur, nos salutations distinguées.\n\nDirection commerciale\nGL Zepoul Peyi | Zepoul Ayiti\ncommercial@zepoulayiti.com\n+509 44 97 56 68\nwww.zepoulayiti.com";
+ $("[data-email-copy-status]").textContent="";
  $("[data-crm-print]").hidden=false;document.body.classList.add("crm-printing");$("[data-crm-do-print]").focus();
 }
 document.addEventListener("zepoul:quotes",e=>{quotes=Array.isArray(e.detail)?e.detail:[];if(ready)options();});
@@ -71,6 +75,7 @@ document.addEventListener("DOMContentLoaded",()=>{
  const ef=$("[data-crm-estimate-form]");ef.addEventListener("input",updateTotal);ef.elements.quoteRow.addEventListener("change",()=>{const q=quotes.find(q=>q.rowNumber===Number(ef.elements.quoteRow.value));if(q)ef.elements.quantity.value=q.volume||"";updateTotal();});
  ef.addEventListener("submit",e=>submit(e,"/estimates",f=>({quoteRow:Number(f.quoteRow.value),clientId:Number(f.clientId.value),quantity:Number(f.quantity.value),unitCents:cents(f.unit.value),taxCents:cents(f.tax.value),validUntil:f.validUntil.value,terms:f.terms.value})));
  $("[data-crm-order-form]").addEventListener("submit",e=>submit(e,"/orders",f=>({estimateId:Number(f.estimateId.value),confirmed:f.confirmed.checked,approvalNote:f.approvalNote.value})));
+ $("[data-email-copy]").addEventListener("click",async()=>{const field=$("[data-email-body]");try{await navigator.clipboard.writeText(field.value);$("[data-email-copy-status]").textContent="Message copié.";}catch{field.focus();field.select();$("[data-email-copy-status]").textContent="Copiez le texte sélectionné.";}});
  $("[data-crm-do-print]").addEventListener("click",()=>window.print());
  $("[data-crm-close-print]").addEventListener("click",()=>{$("[data-crm-print]").hidden=true;document.body.classList.remove("crm-printing");});
  refresh();
