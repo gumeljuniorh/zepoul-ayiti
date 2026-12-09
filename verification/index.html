@@ -6,21 +6,21 @@
 <meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
 <meta name="referrer" content="no-referrer">
 <title>Vérification des documents | Zepoul Ayiti</title>
-<link rel="stylesheet" href="/verification/verify.css?v=20261209-preview1">
-<script src="/verification/verify.js?v=20261209-preview1" defer></script>
+<link rel="stylesheet" href="/verification/verify.css?v=20261209-compare2">
+<script src="/verification/verify.js?v=20261209-compare2" defer></script>
 </head>
 <body>
 <main>
 <header><img src="/logo-mark.jpg" alt="" width="56" height="56"><div><h1>ZEPOUL VERIFY</h1><p>Registre officiel des documents · GL Zepoul Peyi</p></div></header>
 <section aria-labelledby="verify-title">
 <h2 id="verify-title">Vérifier un document</h2>
-<p>Scannez le QR code figurant sur votre document ou saisissez son code de vérification.</p>
+<p>Scannez le QR code ou saisissez son code de vérification pour consulter l’original enregistré par GL Zepoul Peyi. Le code seul ne prouve pas l’authenticité du document qui vous a été remis.</p>
 <form id="lookup"><label for="token">Code de vérification</label><input id="token" name="token" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80" required><button>Vérifier</button></form>
 <p id="status" role="status" aria-live="polite">Aucun document sélectionné.</p>
 <div id="result" hidden>
 <dl id="metadata"></dl>
 <div class="document-panel">
-<h3>Document original</h3>
+<h3>Original enregistré par GL Zepoul Peyi</h3>
 <p id="preview-status" role="status" aria-live="polite"></p>
 <div class="document-actions">
 <a id="open" class="action secondary" target="_blank" rel="noopener noreferrer" hidden>Ouvrir le PDF</a>
@@ -30,8 +30,10 @@
 <p class="preview-help">Si l’aperçu ne s’affiche pas sur votre appareil, utilisez « Ouvrir le PDF » ou « Télécharger le PDF ».</p>
 </div>
 <hr>
-<label for="check">Comparer un fichier PDF à l’original (sur votre appareil)</label>
-<input type="file" accept="application/pdf,.pdf" id="check"><p id="integrity" role="status"></p>
+<h3>Comparer le document reçu</h3>
+<p>Si vous disposez du PDF reçu, sélectionnez-le pour comparer son empreinte SHA-256 à celle de l’original. Le fichier reste sur votre appareil. Pour un document papier, comparez visuellement son contenu, sa date et sa référence avec l’original affiché.</p>
+<label for="check">Sélectionner le PDF reçu</label>
+<input type="file" accept="application/pdf,.pdf" id="check" disabled><p id="integrity" role="status" aria-live="polite"></p>
 </div>
 </section>
 <footer>GL Zepoul Peyi | Port-de-Paix, Haïti · <a href="/">Retour au site</a></footer>
