@@ -1,4 +1,4 @@
-import {composeAuthenticatedPdf} from "./verification/document-compose.mjs?v=20261209-docs6";
+import {composeAuthenticatedPdf} from "./verification/document-compose.mjs?v=20261209-docs7";
 import {renderPdfPreview} from "./verification/pdf-preview.mjs?v=20261209-docs6";
 const $=id=>document.getElementById(id),form=$("doc-register-form");
 let prepared=null,busy=false,published=false,previewUrl=null;
@@ -17,6 +17,7 @@ function lock(value){
 function clearPreview(){
  if(previewUrl)URL.revokeObjectURL(previewUrl);
  previewUrl=null;prepared=null;published=false;
+ $("doc-result-link").value="";$("doc-open-verify").removeAttribute("href");
  $("doc-preview-pages").replaceChildren();
  $("doc-preview-note").textContent="";
  $("doc-preview-open").removeAttribute("href");
@@ -96,9 +97,15 @@ form.addEventListener("submit",async e=>{
   }
   if(meta.reference!==reg.reference||meta.sha256!==checksum||meta.status!=="valid"||meta.type!==reg.type||meta.validityMonths!==reg.validityMonths)throw Error("L’enregistrement ou l’intégrité n’a pas pu être confirmé.");
   published=true;$("doc-publish-result").hidden=false;$("doc-result-ref").textContent=meta.reference;$("doc-result-hash").textContent=checksum;$("doc-result-expiry").textContent=String(meta.expiresAt).slice(0,10);
-  $("doc-open-verify").href=reg.url;$("doc-download-final").onclick=()=>download(bytes,reg.reference+".pdf");
+  $("doc-result-link").value=reg.url;$("doc-open-verify").href=reg.url;$("doc-download-final").onclick=()=>download(bytes,reg.reference+".pdf");
   message("Document original authentifié et enregistré. Téléchargez le PDF final ci-dessous.");
  }catch(e){message(e.message||"Enregistrement non confirmé.");}
  finally{lock(false);}
+});
+$("doc-copy-link").addEventListener("click",async()=>{
+ if(!published||!prepared)return;
+ const field=$("doc-result-link"),url=prepared.reg.url;
+ try{await navigator.clipboard.writeText(url);message("Lien direct copié.");}
+ catch{field.focus();field.select();message("Sélectionnez et copiez le lien affiché.");}
 });
 window.addEventListener("pagehide",e=>{if(!e.persisted&&previewUrl)URL.revokeObjectURL(previewUrl);});
