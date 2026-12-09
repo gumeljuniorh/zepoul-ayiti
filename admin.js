@@ -98,7 +98,7 @@
 
       var dateCell = document.createElement("td");
       dateCell.appendChild(createTextElement("strong", formatDate(quote.submittedAt, false)));
-      dateCell.appendChild(createTextElement("small", quote.quoteId || "Dossier antérieur"));
+      dateCell.appendChild(createTextElement("small", quote.reference || quote.quoteId || "Dossier antérieur"));
 
       var clientCell = document.createElement("td");
       clientCell.appendChild(createTextElement("strong", quote.institution));
@@ -216,7 +216,7 @@
 
     state.activeQuote = quote;
     query("[data-dialog-client]").textContent = quote.institution || "Demande de cotation";
-    query("[data-dialog-reference]").textContent = quote.quoteId || "Dossier antérieur sans identifiant";
+    query("[data-dialog-reference]").textContent = quote.reference || quote.quoteId || "Dossier antérieur sans identifiant";
     form.elements.rowNumber.value = quote.rowNumber;
     form.elements.quoteId.value = quote.quoteId || "";
     form.elements.status.value = quote.status || "Nouvelle";
@@ -342,8 +342,8 @@
 
   function exportQuotes() {
     if (state.loading || !state.quotes.length) return;
-    var keys = ["rowNumber","submittedAt","institution","volume","email","phone","details","source","status","responsible","notes","zone","frequency","quoteId","updatedAt"];
-    var headers = ["Ligne","Date et heure","Client","Volume hebdomadaire","E-mail","WhatsApp","Précisions","Source","Statut","Responsable","Notes","Zone","Fréquence","Identifiant","Mise à jour"];
+    var keys = ["rowNumber","submittedAt","institution","volume","email","phone","details","source","status","responsible","notes","zone","frequency","reference","quoteId","updatedAt"];
+    var headers = ["Ligne","Date et heure","Client","Volume hebdomadaire","E-mail","WhatsApp","Précisions","Source","Statut","Responsable","Notes","Zone","Fréquence","Référence commerciale","Identifiant technique","Mise à jour"];
     function csvCell(value) {
       var s = String(value == null ? "" : value);
       // Prevent spreadsheet formula execution, including leading control characters.
