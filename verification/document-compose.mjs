@@ -67,6 +67,7 @@ export async function composeAuthenticatedPdf(source,reg,mode,lib=globalThis.PDF
   write(p,url,tx,y+24,fit(url,8),font,navy);
   write(p,"Scannez le QR code ou saisissez le code.",tx,y+11,7.5,font,slate);
   write(p,reg.reference,tx,y+94,fit(reg.reference,7.5),font,slate);
+  if([1,3,6,9,18].includes(reg.validityMonths))write(p,"Vérification : "+reg.validityMonths+" mois",tx,y,7,font,slate);
  }
  function letterhead(p){
   p.drawImage(logo,{x:77,y:695,width:49,height:49});
