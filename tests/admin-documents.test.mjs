@@ -22,7 +22,7 @@ async function fixture(header=false,dense=false){
   p.drawText("Premiere ligne du texte original "+(i+1),{x:72,y:646,size:11.5,font});
   p.drawText("Document de test fictif - aucun document reel.",{x:72,y:618,size:11.5,font});
   p.drawText("Derniere ligne du contenu original "+(i+1),{x:72,y:385,size:11.5,font});
-  if(dense)for(let y=12;y<190;y+=12)p.drawText("Contenu dans le bas de la page",{x:72,y,size:10,font});
+  if(dense)for(let y=12;y<250;y+=12)p.drawText("Contenu dans le bas de la page",{x:72,y,size:10,font});
  }
  return doc.save();
 }
@@ -66,7 +66,9 @@ test("real browser: one upload, natural font size, two presentation modes, safe 
     try{
      const doc=await task.promise,p=await doc.getPage(2),text=(await p.getTextContent()).items;
      const line=text.find(item=>item.str==="Premiere ligne du texte original 2");
-     result[mode]={bytes:Array.from(bytes),pageCount:doc.numPages,size:Math.hypot(line.transform[0],line.transform[1]),text:text.map(i=>i.str).join(" ")};
+     const authPage=await doc.getPage(doc.numPages),auth=(await authPage.getTextContent()).items;
+     const block=auth.find(item=>item.str==="AUTHENTIFICATION DU DOCUMENT");
+     result[mode]={bytes:Array.from(bytes),pageCount:doc.numPages,size:Math.hypot(line.transform[0],line.transform[1]),blockX:block?.transform[4],blockY:block?.transform[5],text:text.map(i=>i.str).join(" ")};
     }finally{await task.destroy();}
    }
    return result;
@@ -76,6 +78,8 @@ test("real browser: one upload, natural font size, two presentation modes, safe 
    assert.equal(result.pageCount,mode==="annex"?3:2);
    assert.ok(Math.abs(result.size-11.5)<.15,mode+" body text "+result.size);
    assert.match(result.text,/Derniere ligne du contenu original 2/);
+   assert.ok(result.blockX>=250,mode+" signature space "+result.blockX);
+   if(mode==="graham")assert.ok(Math.abs(result.blockY-159)<.2,"quotation-style authentication position");
    if(mode!=="graham")assert.match(result.text,/PIED DE PAGE ORIGINAL/);
    if(process.env.ZEPOUL_DOC_TEST_DIR)writeFileSync(process.env.ZEPOUL_DOC_TEST_DIR+"/"+mode+".pdf",Buffer.from(result.bytes));
   }
