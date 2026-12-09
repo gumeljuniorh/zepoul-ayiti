@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'self' blob:; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'self' blob:; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'" />
   <meta name="referrer" content="no-referrer" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0b3d1a" />
@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
   <link rel="preload" href="plus-jakarta-sans-variable-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="site.css?v=20261024-finish1" />
-  <link rel="stylesheet" href="admin.css?v=20261209-docs2" />
+  <link rel="stylesheet" href="admin.css?v=20261209-docs3" />
 </head>
 <body class="admin-page" data-page="admin">
   <a class="skip-link" href="#admin-content">Aller au contenu principal</a>
@@ -49,7 +49,7 @@
     <label class="admin-field"><span>Type de document</span><select><option>Attestation de travail — 30 jours</option></select></label>
     <label class="admin-field"><span>Présentation du PDF</span><select id="doc-layout"><option value="graham">PDF sans en-tête — ajouter Graham</option><option value="original">PDF avec en-tête — conserver l’original</option></select></label>
     <label class="admin-field"><span>Importer le document PDF (1 Mo maximum)</span><input type="file" id="doc-pdf" accept="application/pdf,.pdf" /></label>
-    <p><small>Le contenu est ajusté proportionnellement pour réserver la place du QR sans recouvrir le texte. Ne pas utiliser de PDF contenant une signature numérique ou un formulaire actif.</small></p>
+    <p><small>Le texte conserve sa taille d’origine lorsque le format le permet. Le QR est placé dans un espace libre ou sur une annexe si le PDF possède déjà un en-tête et un pied de page. Ne pas utiliser de PDF signé numériquement ou contenant un formulaire actif.</small></p>
     <button class="admin-button admin-button-primary" type="button" id="doc-generate">Générer l’aperçu authentifié</button>
     <p id="doc-register-status" role="status" aria-live="polite"></p>
     <div id="doc-preview-step" hidden>
