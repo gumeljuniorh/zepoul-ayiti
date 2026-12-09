@@ -1,0 +1,29 @@
+name: Test document registration
+on:
+  pull_request:
+    paths:
+      - 'admin-documents.mjs'
+      - 'verification/qrcode.mjs'
+      - 'tests/admin-documents.test.mjs'
+      - '.github/workflows/document-registration.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'admin-documents.mjs'
+      - 'verification/qrcode.mjs'
+      - 'tests/admin-documents.test.mjs'
+      - '.github/workflows/document-registration.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check admin-documents.mjs && node --test tests/admin-documents.test.mjs
