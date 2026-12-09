@@ -261,6 +261,9 @@
 
   // Let the official Turnstile script render the declared widget itself.
   // No custom asynchronous render call; the backend still verifies every token.
+  function isLocalPreview() {
+    return window.location.protocol === "file:" || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname);
+  }
   var turnstileState = "loading";
   function turnstileMessage(message, retryVisible) {
     var verification = document.querySelector(".turnstile-verification");
