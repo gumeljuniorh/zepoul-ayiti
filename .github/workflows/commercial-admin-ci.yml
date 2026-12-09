@@ -27,3 +27,6 @@ jobs:
           sed '1,3d' verification.html > verification/index.html
           cp scripts/verification-browser-test.mjs "$RUNNER_TEMP/pw/verification.mjs"
           node "$RUNNER_TEMP/pw/verification.mjs"
+
+          cp scripts/ledger-browser-test.mjs "$RUNNER_TEMP/pw/ledger.mjs"
+          node "$RUNNER_TEMP/pw/ledger.mjs"
