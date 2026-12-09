@@ -1,5 +1,5 @@
-import {composeAuthenticatedPdf} from "./verification/document-compose.mjs?v=20261209-docs5";
-import {renderPdfPreview} from "./verification/pdf-preview.mjs?v=20261209-docs4";
+import {composeAuthenticatedPdf} from "./verification/document-compose.mjs?v=20261209-docs6";
+import {renderPdfPreview} from "./verification/pdf-preview.mjs?v=20261209-docs6";
 const $=id=>document.getElementById(id),form=$("doc-register-form");
 let prepared=null,busy=false,published=false,previewUrl=null;
 const message=text=>{$("doc-register-status").textContent=text;};
@@ -27,7 +27,32 @@ function download(bytes,name){
  a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
-for(const id of ["doc-pdf","doc-layout","doc-type","doc-validity"]){$(id).addEventListener("change",()=>{if(!busy){clearPreview();message("");}});}
+function placementControls(){
+ const original=$("doc-layout").value==="original",manual=original&&$("doc-placement").value==="manual";
+ $("doc-placement-controls").hidden=!original;
+ $("doc-manual-placement").hidden=!manual;
+}
+for(const id of ["doc-pdf","doc-layout","doc-type","doc-validity","doc-placement","doc-position-x","doc-position-y"]){
+ $(id).addEventListener("change",()=>{if(!busy){clearPreview();message("");if(id==="doc-pdf")$("doc-placement-pages").replaceChildren();placementControls();}});
+}
+placementControls();
+$("doc-place-preview").addEventListener("click",async()=>{
+ if(busy)return;const f=$("doc-pdf").files[0];
+ if(!f||f.size<8||f.size>1000000){message("Sélectionnez un PDF de 1 Mo maximum.");return;}
+ lock(true);clearPreview();
+ try{
+  await renderPdfPreview(new Uint8Array(await f.arrayBuffer()),$("doc-placement-pages"),{lastOnly:true});
+  message("Cliquez sur le centre de la zone libre souhaitée, puis générez l’aperçu.");
+ }catch{message("Impossible d’afficher le PDF source. Saisissez la position en pourcentage ou choisissez Automatique.");}
+ finally{lock(false);}
+});
+$("doc-placement-pages").addEventListener("click",e=>{
+ if(busy||e.target.tagName!=="CANVAS")return;
+ const rect=e.target.getBoundingClientRect();if(!rect.width||!rect.height)return;
+ $("doc-position-x").value=String(Math.round((e.clientX-rect.left)/rect.width*1000)/10);
+ $("doc-position-y").value=String(Math.round((e.clientY-rect.top)/rect.height*1000)/10);
+ clearPreview();message("Position sélectionnée. Générez l’aperçu pour vérifier le placement.");
+});
 $("doc-generate").addEventListener("click",async()=>{
  if(busy)return;
  const f=$("doc-pdf").files[0],mode=$("doc-layout").value,type=$("doc-type").value,validityMonths=Number($("doc-validity").value);
@@ -42,7 +67,9 @@ $("doc-generate").addEventListener("click",async()=>{
   const reference="ZP-DOC-"+date+"-"+suffix;
   const reg=await api({action:"reserve",reference,type,validityMonths});
   if(reg.reference!==reference||reg.type!==type||reg.validityMonths!==validityMonths||!/^[a-f0-9]{64}$/.test(reg.token)||reg.url!=="https://www.zepoulayiti.com/verification/#"+reg.token)throw Error("Réservation non conforme.");
-  const bytes=await composeAuthenticatedPdf(source,reg,mode);
+  const manual=mode==="original"&&$("doc-placement").value==="manual";
+  const placement=manual?{x:$("doc-position-x").valueAsNumber/100,y:$("doc-position-y").valueAsNumber/100}:null;
+  const bytes=await composeAuthenticatedPdf(source,reg,mode,undefined,undefined,placement);
   const checksum=await hash(bytes);
   prepared={reg,bytes,checksum};
   previewUrl=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));
