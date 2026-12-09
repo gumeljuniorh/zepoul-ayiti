@@ -76,10 +76,10 @@ test("real browser: one upload, natural font size, two presentation modes, safe 
    const pdfjs=await import("/verification/vendor/pdfjs-4.10.38/pdf.mjs");
    pdfjs.GlobalWorkerOptions.workerSrc="/verification/vendor/pdfjs-4.10.38/pdf.worker.mjs";
    const result={};
-   for(const [mode,src] of [["graham",source],["original",original],["annex",dense],["small",small]]){
+   for(const [mode,src] of [["graham",source],["original",original],["dense",dense],["small",small]]){
     const {inspectPdfContent}=await import("/verification/pdf-content-bounds.mjs");
     const metrics=await inspectPdfContent(Uint8Array.from(src));
-    let bytes;try{bytes=await composeAuthenticatedPdf(Uint8Array.from(src),reg,mode==="annex"?"original":mode==="small"?"graham":mode,window.PDFLib,async()=>metrics);}catch(e){throw Error(mode+" "+e.message+" metrics="+JSON.stringify(metrics));}
+    let bytes;try{bytes=await composeAuthenticatedPdf(Uint8Array.from(src),reg,mode==="dense"?"original":mode==="small"?"graham":mode,window.PDFLib,async()=>metrics);}catch(e){throw Error(mode+" "+e.message+" metrics="+JSON.stringify(metrics));}
     const task=pdfjs.getDocument({data:bytes.slice(),isEvalSupported:false});
     try{
      const doc=await task.promise,p=await doc.getPage(2),text=(await p.getTextContent()).items;
@@ -89,20 +89,43 @@ test("real browser: one upload, natural font size, two presentation modes, safe 
      result[mode]={bytes:Array.from(bytes),pageCount:doc.numPages,size:Math.hypot(line.transform[0],line.transform[1]),blockX:block?.transform[4],blockY:block?.transform[5],text:text.map(i=>i.str).join(" ")};
     }finally{await task.destroy();}
    }
+   const originalBytes=Uint8Array.from(original);
+   const manual=await composeAuthenticatedPdf(originalBytes,reg,"original",window.PDFLib,undefined,{x:.65,y:.7});
+   const checked=await pdfjs.getDocument({data:manual.slice(),isEvalSupported:false}).promise;
+   try{
+    if(checked.numPages!==2)throw Error("Manual position added a page");
+    const items=(await (await checked.getPage(2)).getTextContent()).items;
+    const block=items.find(i=>i.str==="AUTHENTIFICATION DU DOCUMENT");
+    if(!block||Math.abs(block.transform[4]-(595.28*.65-142.5))>1)throw Error("Manual placement did not follow click");
+   }finally{await checked.destroy();}
+   let rejected=false;
+   try{await composeAuthenticatedPdf(originalBytes,reg,"original",window.PDFLib,undefined,{x:.5,y:.19});}catch(e){rejected=/recouvre/.test(e.message);}
+   if(!rejected)throw Error("Overlapping placement was not rejected");
    return result;
   },{source:Array.from(source),original:Array.from(original),dense:Array.from(dense),small:Array.from(small),reg});
-  for(const mode of ["graham","original","annex","small"]){
+  for(const mode of ["graham","original","dense","small"]){
    const result=results[mode];
-   assert.equal(result.pageCount,mode==="annex"?3:2);
+   assert.equal(result.pageCount,2);
    assert.ok(Math.abs(result.size-((mode==="graham"||mode==="small")?12:11.5))<.15,mode+" body text "+result.size);
    assert.match(result.text,/Derniere ligne du contenu original 2/);
    assert.ok(result.blockX>=250,mode+" signature space "+result.blockX);
    if(mode==="graham"||mode==="small")assert.ok(Math.abs(result.blockY-159)<.2,"quotation-style authentication position");
-   if(mode==="original"||mode==="annex")assert.match(result.text,/PIED DE PAGE ORIGINAL/);
+   if(mode==="original"||mode==="dense")assert.match(result.text,/PIED DE PAGE ORIGINAL/);
    if(process.env.ZEPOUL_DOC_TEST_DIR)writeFileSync(process.env.ZEPOUL_DOC_TEST_DIR+"/"+mode+".pdf",Buffer.from(result.bytes));
   }
   assert.deepEqual(await page.locator("#doc-validity option").evaluateAll(options=>options.map(o=>o.value)),["1","3","6","9","18"]);
   assert.equal(await page.locator("#doc-type option").count(),25);
+  await page.locator("#doc-layout").selectOption("original");
+  await page.locator("#doc-pdf").setInputFiles({name:"original.pdf",mimeType:"application/pdf",buffer:Buffer.from(original)});
+  await page.locator("#doc-placement").selectOption("manual");
+  await page.locator("#doc-place-preview").click();
+  await page.locator("#doc-placement-pages canvas").waitFor({state:"visible",timeout:30000});
+  assert.equal(await page.locator("#doc-placement-pages canvas").count(),1);
+  const sourceCanvas=page.locator("#doc-placement-pages canvas");
+  const rect=await sourceCanvas.boundingBox();
+  await sourceCanvas.click({position:{x:Math.round(rect.width*.65),y:Math.round(rect.height*.7)}});
+  assert.ok(Math.abs(Number(await page.locator("#doc-position-x").inputValue())-65)<1);
+  assert.ok(Math.abs(Number(await page.locator("#doc-position-y").inputValue())-70)<1);
   await page.locator("#doc-type").selectOption("salary");
   await page.locator("#doc-validity").selectOption("6");
   await page.locator("#doc-layout").selectOption("graham");
