@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
   <link rel="preload" href="plus-jakarta-sans-variable-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="site.css?v=20261024-finish1" />
-  <link rel="stylesheet" href="admin.css?v=20260731-systems1" />
+  <link rel="stylesheet" href="admin.css?v=20261209-d1" />
 </head>
 <body class="admin-page" data-page="admin">
   <a class="skip-link" href="#admin-content">Aller au contenu principal</a>
@@ -60,6 +60,20 @@
       </article>
     </section>
 
+    <section class="admin-panel admin-stock-panel" aria-labelledby="stock-title">
+      <div class="panel-heading">
+        <div><p class="admin-eyebrow">Inventaire</p><h2 id="stock-title">Stock public</h2></div>
+      </div>
+      <form class="admin-stock-form" data-stock-form hidden>
+        <label class="admin-field"><span>Cartons disponibles</span><input type="number" min="0" max="9007199254740991" step="1" name="cartons" placeholder="Non renseigné" /></label>
+        <label class="admin-field"><span>Statut public</span><select name="status" required><option>Disponible</option><option>Stock limité</option><option>Sur demande</option><option>Indisponible</option></select></label>
+        <label class="admin-field admin-stock-wide"><span>Message public</span><textarea name="message" maxlength="240" rows="2"></textarea></label>
+        <label class="admin-stock-wide admin-stock-check"><input type="checkbox" name="published" /> Publier la quantité sur le site</label>
+        <div class="admin-stock-wide dialog-actions"><button class="admin-button admin-button-primary" type="submit">Enregistrer le stock</button></div>
+      </form>
+      <p class="admin-stock-message" data-stock-message role="status" aria-live="polite">Vérification de la disponibilité du stock...</p>
+    </section>
+
     <section class="admin-panel" aria-labelledby="requests-title">
       <div class="panel-heading">
         <div>
@@ -82,6 +96,7 @@
               <option value="Clôturée">Clôturée</option>
             </select>
           </label>
+          <button class="admin-button admin-button-secondary" type="button" data-export disabled>Exporter CSV (Excel)</button>
         </div>
       </div>
 
@@ -157,6 +172,6 @@
     </form>
   </dialog>
 
-  <script defer src="admin.js?v=20260731-systems1"></script>
+  <script defer src="admin.js?v=20261209-d1"></script>
 </body>
 </html>
