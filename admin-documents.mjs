@@ -1,4 +1,4 @@
-import {composeAuthenticatedPdf} from "./verification/document-compose.mjs";
+import {composeAuthenticatedPdf} from "./verification/document-compose.mjs?v=20261209-docs3";
 const $=id=>document.getElementById(id),form=$("doc-register-form");
 let prepared=null,busy=false,published=false,previewUrl=null;
 const message=text=>{$("doc-register-status").textContent=text;};
@@ -30,7 +30,7 @@ $("doc-generate").addEventListener("click",async()=>{
  if(busy)return;
  const f=$("doc-pdf").files[0],mode=$("doc-layout").value;
  if(!f||f.size<8||f.size>1000000){message("Sélectionnez un PDF de 1 Mo maximum.");return;}
- lock(true);clearPreview();message("Préparation locale du document…");
+ lock(true);clearPreview();message("Analyse des marges et préparation locale du document…");
  try{
   const source=new Uint8Array(await f.arrayBuffer());
   if(new TextDecoder().decode(source.slice(0,5))!=="%PDF-")throw Error("Le fichier sélectionné n’est pas un PDF.");
