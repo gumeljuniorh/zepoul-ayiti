@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'self' blob:; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'" />
   <meta name="referrer" content="no-referrer" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0b3d1a" />
@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
   <link rel="preload" href="plus-jakarta-sans-variable-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="site.css?v=20261024-finish1" />
-  <link rel="stylesheet" href="admin.css?v=20261209-docs1" />
+  <link rel="stylesheet" href="admin.css?v=20261209-docs2" />
 </head>
 <body class="admin-page" data-page="admin">
   <a class="skip-link" href="#admin-content">Aller au contenu principal</a>
@@ -44,34 +44,31 @@
 
     <section class="admin-panel" id="gestion-documentaire" aria-labelledby="doc-register-title">
   <div class="panel-heading"><div><p class="admin-eyebrow">ZEPOUL VERIFY</p><h2 id="doc-register-title">Gestion documentaire</h2></div></div>
-  <p>Enregistrer une attestation de travail originale avec un code de vérification unique et une validité de 30 jours.</p>
+  <p>Importez un PDF. Le système ajoute automatiquement le QR, le code et la référence de vérification.</p>
   <form id="doc-register-form">
-    <div id="doc-reserve-step">
-      <label class="admin-field"><span>Type de document</span><select disabled><option>Attestation de travail — 30 jours</option></select></label>
-      <p>Générez le visuel d’authentification, insérez-le dans votre document Word (avec votre en-tête habituel), puis exportez le document final en PDF.</p>
-      <button class="admin-button admin-button-primary" type="button" id="doc-generate">Générer le QR et la référence</button>
-    </div>
-    <div id="doc-upload-step" hidden>
-      <p><strong>Référence :</strong> <span id="doc-ref-display"></span></p>
-      <canvas id="doc-qr" class="doc-qr-canvas" aria-label="Visuel QR et code de vérification"></canvas>
-      <label class="admin-field"><span>Code de vérification</span><textarea id="doc-code-display" rows="2" readonly></textarea></label>
-      <button class="admin-button admin-button-secondary" type="button" id="doc-download-qr">Télécharger le visuel QR (PNG)</button>
-      <p>Insérez le visuel dans Word sans le déformer ni masquer le code. Exportez ensuite votre document en PDF.</p>
-      <label class="admin-field"><span>Importer le PDF final (maximum 1 Mo)</span><input type="file" id="doc-pdf" accept="application/pdf,.pdf" /></label>
-      <p><label><input type="checkbox" id="doc-confirm-qr" /> J’ai inséré le QR et le code dans le PDF final, et vérifié sa présentation.</label></p>
-      <p><label><input type="checkbox" id="doc-confirm-share" /> J’autorise la consultation du PDF par toute personne disposant du code. Ce fichier ne contient pas de données dont l’accès doit être limité à des personnes nommées.</label></p>
-      <div class="dialog-actions"><button class="admin-button admin-button-primary" type="submit" id="doc-publish">Authentifier et enregistrer le PDF</button><button class="admin-button admin-button-secondary" type="button" id="doc-new">Nouveau document</button></div>
-    </div>
+    <label class="admin-field"><span>Type de document</span><select><option>Attestation de travail — 30 jours</option></select></label>
+    <label class="admin-field"><span>Présentation du PDF</span><select id="doc-layout"><option value="graham">PDF sans en-tête — ajouter Graham</option><option value="original">PDF avec en-tête — conserver l’original</option></select></label>
+    <label class="admin-field"><span>Importer le document PDF (1 Mo maximum)</span><input type="file" id="doc-pdf" accept="application/pdf,.pdf" /></label>
+    <p><small>Le contenu est ajusté proportionnellement pour réserver la place du QR sans recouvrir le texte. Ne pas utiliser de PDF contenant une signature numérique ou un formulaire actif.</small></p>
+    <button class="admin-button admin-button-primary" type="button" id="doc-generate">Générer l’aperçu authentifié</button>
     <p id="doc-register-status" role="status" aria-live="polite"></p>
+    <div id="doc-preview-step" hidden>
+      <h3>Aperçu avant enregistrement</h3>
+      <p>Référence : <span id="doc-preview-ref"></span></p>
+      <iframe id="doc-preview-frame" title="Aperçu du PDF final" referrerpolicy="no-referrer"></iframe>
+      <p><a id="doc-preview-open" target="_blank" rel="noopener noreferrer">Ouvrir l’aperçu en grand</a></p>
+      <p><label><input type="checkbox" id="doc-confirm-share" /> J’ai vérifié l’aperçu et j’autorise l’accès au PDF par toute personne qui détient son code de vérification.</label></p>
+      <button class="admin-button admin-button-primary" type="submit" id="doc-publish">Authentifier et enregistrer</button>
+    </div>
     <div id="doc-publish-result" hidden>
       <h3>Document enregistré</h3>
       <p>Référence : <span id="doc-result-ref"></span></p>
       <p>Expiration : <span id="doc-result-expiry"></span></p>
       <p>SHA-256 : <span id="doc-result-hash" class="doc-break"></span></p>
-      <div class="dialog-actions"><a class="admin-button admin-button-secondary" id="doc-open-verify" target="_blank" rel="noopener noreferrer">Vérifier l’original</a><button class="admin-button admin-button-primary" type="button" id="doc-download-final">Télécharger le PDF original</button></div>
+      <div class="dialog-actions"><a class="admin-button admin-button-secondary" id="doc-open-verify" target="_blank" rel="noopener noreferrer">Vérifier l’original</a><button class="admin-button admin-button-primary" type="button" id="doc-download-final">Télécharger le PDF authentifié</button></div>
     </div>
   </form>
-  <p><small>Cette première version ne modifie ni le PDF, ni son en-tête. L’import direct Word et la mise en page automatique ne sont pas encore disponibles. La publication est réservée aux administrateurs autorisés.</small></p>
+  <p><small>Traitement local du PDF dans votre navigateur. Seul le PDF définitif est transmis au registre lors de l’enregistrement. Les documents nécessitant un accès nominatif ne doivent pas être publiés ici.</small></p>
 </section>
 
     <section class="metric-grid" aria-label="Indicateurs commerciaux">
@@ -217,6 +214,7 @@
 
   <script defer src="admin.js?v=20261209-admin-validation2"></script>
   <script defer src="admin-verify.js?v=20261209-auto"></script>
-  <script type="module" src="admin-documents.mjs?v=20261209-docs1"></script>
+  <script defer src="/verification/vendor/pdf-lib-1.17.1.min.js"></script>
+  <script type="module" src="admin-documents.mjs?v=20261209-docs2"></script>
 </body>
 </html>
