@@ -1,10 +1,10 @@
 import qrcode from "./qrcode.mjs";
 import {logoB64} from "./graham-logo.mjs";
-import {inspectPdfContent} from "./pdf-content-bounds.mjs?v=20261209-docs4";
+import {inspectPdfContent} from "./pdf-content-bounds.mjs?v=20261209-docs6";
 
 // Preserve vector artwork and normalize small body text to Graham letterhead proportions. Only verified blank margins
-// may be cropped; use a separate authentication page when no safe band exists.
-export async function composeAuthenticatedPdf(source,reg,mode,lib=globalThis.PDFLib,inspect=inspectPdfContent){
+// may be cropped; never add a page solely for authentication.
+export async function composeAuthenticatedPdf(source,reg,mode,lib=globalThis.PDFLib,inspect=inspectPdfContent,placement=null){
  if(!lib)throw Error("Le moteur PDF n’est pas disponible.");
  const {PDFDocument,StandardFonts,rgb}=lib;
  if(!["graham","original"].includes(mode))throw Error("Présentation non reconnue.");
@@ -50,23 +50,49 @@ export async function composeAuthenticatedPdf(source,reg,mode,lib=globalThis.PDF
  // Authentication is part of the document body, separate from the Graham footer.
  // Match the commercial quotation geometry: x=257, QR x=451, y=77 on US Letter.
  // The left side is deliberately unprinted for a handwritten signature or stamp.
- function authentication(p,w,y,margin){
-  const size=91,x=w-margin-size,n=qr.getModuleCount(),step=size/(n+8),top=y+size;
-  const tx=x-194,avail=x-tx-8;
-  if(tx-margin<150)throw Error("Page trop étroite pour réserver un espace de signature.");
+ // A 285 x 104 pt block at full size; compact version preserves QR quiet zone.
+ function authentication(p,w,y,margin,position=null){
+  const s=position?.scale??1,tx=position?.x??w-margin-285;
+  const size=91*s,x=tx+194*s,n=qr.getModuleCount(),step=size/(n+8),top=y+size;
+  const avail=186*s;
   p.drawRectangle({x,y,width:size,height:size,color:rgb(1,1,1)});
   for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(qr.isDark(r,c))p.drawRectangle({x:x+(c+4)*step,y:top-(r+5)*step,width:step,height:step,color:rgb(0,0,0)});
-  const fit=(t,s,f=font)=>Math.min(s,avail/f.widthOfTextAtSize(t,s)*s);
+  const fit=(t,z,f=font)=>Math.min(z*s,avail/f.widthOfTextAtSize(t,z*s)*z*s);
   const title="AUTHENTIFICATION DU DOCUMENT";
-  write(p,title,tx,y+82,fit(title,8,bold),bold);
-  write(p,"Code de vérification :",tx,y+66,8,font,slate);
+  write(p,title,tx,y+82*s,fit(title,8,bold),bold);
+  write(p,"Code de vérification :",tx,y+66*s,8*s,font,slate);
   const first=reg.token.slice(0,32),second=reg.token.slice(32);
-  write(p,first,tx,y+53,fit(first,7.5),font,rgb(0,0,0));
-  write(p,second,tx,y+41,fit(second,7.5),font,rgb(0,0,0));
+  write(p,first,tx,y+53*s,fit(first,7.5),font,rgb(0,0,0));
+  write(p,second,tx,y+41*s,fit(second,7.5),font,rgb(0,0,0));
   const url="www.zepoulayiti.com/verification/";
-  write(p,url,tx,y+24,fit(url,8),font,navy);
-  write(p,"Scannez le QR code ou saisissez le code.",tx,y+11,7.5,font,slate);
-  write(p,reg.reference,tx,y+94,fit(reg.reference,7.5),font,slate);
+  write(p,url,tx,y+24*s,fit(url,8),font,navy);
+  write(p,"Scannez le QR code ou saisissez le code.",tx,y+11*s,fit("Scannez le QR code ou saisissez le code.",7.5),font,slate);
+  write(p,reg.reference,tx,y+94*s,fit(reg.reference,7.5),font,slate);
+  if([1,3,6,9,18].includes(reg.validityMonths))write(p,"Vérification : "+reg.validityMonths+" mois",tx,y,7*s,font,slate);
+ }
+ function originalPlacement(m,w,h){
+  if(typeof m.isClear!=="function")throw Error("Analyse de l’espace libre indisponible.");
+  const margin=Math.min(70,Math.max(24,w*.09)),gap=4;
+  const fits=(x,y,s)=>x>=margin-.01&&x+285*s<=w-margin+.01&&y>=56&&y+104*s<=h-70&&m.isClear(x-gap,y-gap,x+285*s+gap,y+104*s+gap);
+  if(placement){
+   if(!Number.isFinite(placement.x)||!Number.isFinite(placement.y)||placement.x<0||placement.x>1||placement.y<0||placement.y>1)throw Error("Position de vérification invalide.");
+   for(const s of [1,.85]){
+    const x=placement.x*w-285*s/2,y=(1-placement.y)*h-104*s/2;
+    if(fits(x,y,s))return{x,y,scale:s};
+   }
+   throw Error("La zone choisie recouvre du contenu ou sort des marges. Sélectionnez une autre zone libre.");
+  }
+  // Prefer the right side, first above the footer, then above an existing
+  // signature. Only use the left or center if no safe right placement exists.
+  for(const side of ["right","left","center"]){
+   for(const s of [1,.85]){
+    const x=side==="right"?w-margin-285*s:side==="left"?margin:(w-285*s)/2;
+    for(let y=77;y+104*s<=Math.min(h-70,h*.60);y+=1){
+     if(fits(x,y,s))return{x,y,scale:s};
+    }
+   }
+  }
+  throw Error("Aucune zone libre suffisante sur la dernière page. Choisissez une autre position sur le PDF ou libérez un espace. Aucune page supplémentaire n’a été créée.");
  }
  function letterhead(p){
   p.drawImage(logo,{x:77,y:695,width:49,height:49});
@@ -99,15 +125,8 @@ export async function composeAuthenticatedPdf(source,reg,mode,lib=globalThis.PDF
    const embedded=await out.embedPage(src,{left:box.x,bottom:box.y,right:box.x+w,top:box.y+h});
    p.drawPage(embedded,{x:0,y:0,width:w,height:h});
    if(last){
-    if(w>=576&&Number.isFinite(m.blankFooter)&&m.blankFooter>=77&&m.blankFooter+110<=Math.min(250,h)){
-     authentication(p,w,m.blankFooter,Math.min(70,Math.max(24,w*.09)));
-    }else{
-     const ap=out.addPage([612,792]);
-     write(ap,"Annexe de vérification",70,716,13,bold);
-     write(ap,"Document original conservé sans réduction ni recouvrement.",70,687,10,font,slate);
-     write(ap,"Nombre de pages du document : "+pages.length,70,670,10,font,slate);
-     authentication(ap,612,550,70);
-    }
+    const pos=originalPlacement(m,w,h);
+    authentication(p,w,pos.y,0,pos);
    }
   }
  }

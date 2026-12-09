@@ -1,6 +1,6 @@
 // Render the exact prepared PDF locally; no native PDF plugin or iframe required.
 const base=new URL("./vendor/pdfjs-4.10.38/",import.meta.url);
-export async function renderPdfPreview(bytes,container){
+export async function renderPdfPreview(bytes,container,{lastOnly=false}={}){
  const pdfjs=await import(new URL("pdf.mjs",base).href);
  pdfjs.GlobalWorkerOptions.workerSrc=new URL("pdf.worker.mjs",base).href;
  const task=pdfjs.getDocument({data:bytes.slice(),isEvalSupported:false,enableXfa:false,stopAtErrors:true,cMapUrl:new URL("cmaps/",base).href,cMapPacked:true,standardFontDataUrl:new URL("standard_fonts/",base).href,useSystemFonts:false,disableFontFace:false});
@@ -8,7 +8,7 @@ export async function renderPdfPreview(bytes,container){
  try{
   const pdf=await task.promise;
   if(pdf.numPages<1||pdf.numPages>26)throw Error("Nombre de pages non pris en charge.");
-  for(let i=1;i<=pdf.numPages;i++){
+  for(let i=lastOnly?pdf.numPages:1;i<=pdf.numPages;i++){
    const p=await pdf.getPage(i);
    const natural=p.getViewport({scale:1});
    const scale=Math.min(1.8,1200/natural.width,Math.sqrt(2500000/(natural.width*natural.height)));
