@@ -4,6 +4,9 @@ on:
     paths:
       - 'admin-documents.mjs'
       - 'verification/qrcode.mjs'
+      - 'verification/document-compose.mjs'
+      - 'verification/graham-logo.mjs'
+      - 'verification/vendor/pdf-lib-1.17.1.min.js'
       - 'tests/admin-documents.test.mjs'
       - '.github/workflows/document-registration.yml'
   push:
@@ -11,6 +14,9 @@ on:
     paths:
       - 'admin-documents.mjs'
       - 'verification/qrcode.mjs'
+      - 'verification/document-compose.mjs'
+      - 'verification/graham-logo.mjs'
+      - 'verification/vendor/pdf-lib-1.17.1.min.js'
       - 'tests/admin-documents.test.mjs'
       - '.github/workflows/document-registration.yml'
 permissions:
@@ -26,4 +32,28 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --check admin-documents.mjs && node --test tests/admin-documents.test.mjs
+      - name: Test automatic PDF preparation and exact publication
+        run: |
+          mkdir -p /tmp/document-tests
+          node --check admin-documents.mjs
+          ZEPOUL_DOC_TEST_DIR=/tmp/document-tests node --test tests/admin-documents.test.mjs
+      - name: Independently render and decode both layouts
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq poppler-utils zbar-tools
+          for mode in graham original; do
+            pdfinfo /tmp/document-tests/$mode.pdf
+            pdftotext -layout /tmp/document-tests/$mode.pdf /tmp/document-tests/$mode.txt
+            grep -F 'Derniere ligne du contenu original 2' /tmp/document-tests/$mode.txt
+            grep -F 'ZP-ATT-20261209-ABCDEF123456' /tmp/document-tests/$mode.txt
+            pdftoppm -r 200 -png -f 2 -l 2 /tmp/document-tests/$mode.pdf /tmp/document-tests/$mode
+            test "$(zbarimg --quiet --raw /tmp/document-tests/$mode-2.png 2>/dev/null)" = "https://www.zepoulayiti.com/verification/#$(printf 'a%.0s' {1..64})"
+          done
+          grep -F 'GL ZEPOUL PEYI' /tmp/document-tests/graham.txt
+          ! grep -F 'GL ZEPOUL PEYI' /tmp/document-tests/original.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-authenticated-document-previews
+          path: /tmp/document-tests/
+          retention-days: 3
