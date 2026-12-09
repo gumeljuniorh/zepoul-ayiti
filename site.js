@@ -259,136 +259,54 @@
     }
   }
 
-  var turnstileLoadPromise = null;
-  var quoteWidgetId = null;
-
-  function isLocalPreview() {
-    return window.location.protocol === "file:" || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname);
+  // Let the official Turnstile script render the declared widget itself.
+  // No custom asynchronous render call; the backend still verifies every token.
+  var turnstileState = "loading";
+  function turnstileMessage(message, retryVisible) {
+    var verification = document.querySelector(".turnstile-verification");
+    if (!verification) return;
+    var note = verification.querySelector("p");
+    var retry = verification.querySelector("[data-turnstile-retry]");
+    if (note) note.textContent = message;
+    if (retry) retry.hidden = !retryVisible;
   }
-
-  function loadTurnstileScript() {
-    if (window.turnstile && typeof window.turnstile.render === "function") return Promise.resolve();
-    if (turnstileLoadPromise) return turnstileLoadPromise;
-
-    turnstileLoadPromise = new Promise(function (resolve, reject) {
-      var timeout = window.setTimeout(function () {
-        reject(new Error("verification_timeout"));
-      }, 15000);
-      function loaded() { window.clearTimeout(timeout); resolve(); }
-      function failed() { window.clearTimeout(timeout); reject(new Error("verification_unavailable")); }
-      var existingScript = document.querySelector("script[data-turnstile-loader]");
-      if (existingScript) {
-        existingScript.addEventListener("load", loaded, { once: true });
-        existingScript.addEventListener("error", failed, { once: true });
-        return;
-      }
-
-      var script = document.createElement("script");
-      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-      script.async = true;
-      script.defer = true;
-      script.setAttribute("data-turnstile-loader", "true");
-      script.addEventListener("load", loaded, { once: true });
-      script.addEventListener("error", failed, { once: true });
-      document.head.appendChild(script);
-    });
-
-    return turnstileLoadPromise;
-  }
-
+  window.zepoulTurnstileSuccess = function () {
+    turnstileState = "success";
+    turnstileMessage("Vérification de sécurité réussie.", false);
+  };
+  window.zepoulTurnstileError = function (code) {
+    turnstileState = "error";
+    var diagnostic = String(code || "widget").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40);
+    turnstileMessage("La vérification de sécurité est indisponible (" + diagnostic + "). Rechargez-la pour continuer.", true);
+    return true;
+  };
+  window.zepoulTurnstileExpired = function () {
+    turnstileState = "expired";
+    turnstileMessage("La vérification a expiré. Rechargez-la.", true);
+  };
+  window.zepoulTurnstileTimeout = function () {
+    window.zepoulTurnstileError("timeout");
+  };
   function bindTurnstileLoader() {
     var verification = document.querySelector(".turnstile-verification");
-    var form = document.getElementById("quote-form");
-    if (!verification || !form) return;
-    var note = verification.querySelector("p");
-    if (isLocalPreview()) {
-      if (note) note.textContent = "Aperçu local : l’envoi sécurisé sera disponible sur zepoulayiti.com.";
-      return;
-    }
-
-    var retry = document.createElement("button");
-    retry.type = "button";
-    retry.className = "btn btn-secondary verification-retry";
-    retry.textContent = "Recharger la vérification";
-    retry.hidden = true;
-    verification.appendChild(retry);
-    retry.addEventListener("click", requestTurnstile);
-
-    var requested = false;
-    var container = document.getElementById("quote-turnstile") || verification.querySelector(".cf-turnstile");
-    if (!container) {
-      if (note) note.textContent = "Vérification indisponible (conteneur absent). Actualisez cette page.";
-      return;
-    }
-    container.setAttribute("data-action", "quote");
-    container.setAttribute("data-appearance", "always");
-
-    function showFailure(code) {
-      var diagnostic = String(code || "chargement").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40);
-      if (note) note.textContent = "La vérification de sécurité est indisponible (" + diagnostic + "). Rechargez-la pour continuer.";
-      retry.hidden = false;
-    }
-
-    function requestTurnstile() {
-      if (requested) return;
-      requested = true;
-      retry.hidden = true;
-      if (note) note.textContent = "Chargement de la vérification de sécurité...";
-      loadTurnstileScript().then(function () {
-        if (!window.turnstile || typeof window.turnstile.render !== "function") throw new Error("verification_unavailable");
-        if (quoteWidgetId !== null) {
-          window.turnstile.reset(quoteWidgetId);
-          return;
-        }
-        return new Promise(function (resolve, reject) {
-          function renderWidget() {
-            try {
-              quoteWidgetId = window.turnstile.render(container, {
-          sitekey: container.getAttribute("data-sitekey"),
-          action: "quote",
-          appearance: "always",
-          size: "flexible",
-          theme: "auto",
-          language: "fr",
-          callback: function () {
-            retry.hidden = true;
-            if (note) note.textContent = "Vérification de sécurité réussie.";
-          },
-          "error-callback": function (code) {
-            requested = false;
-            showFailure(code);
-          },
-          "expired-callback": function () {
-            requested = false;
-            if (note) note.textContent = "La vérification a expiré. Rechargez-la.";
-            retry.hidden = false;
-          },
-          "timeout-callback": function () {
-            requested = false;
-            showFailure("timeout");
-          },
-          "unsupported-callback": function () {
-            requested = false;
-            showFailure("navigateur_non_compatible");
-          }
-              });
-              resolve();
-            } catch (error) { reject(error); }
-          }
-          if (typeof window.turnstile.ready === "function") window.turnstile.ready(renderWidget);
-          else renderWidget();
-        });
-      }).catch(function (error) {
-        requested = false;
-        turnstileLoadPromise = null;
-        if (!window.turnstile) {
-          var failedScript = document.querySelector("script[data-turnstile-loader]");
-          if (failedScript) failedScript.remove();
-        }
-        showFailure(error && error.message ? "initialisation" : "chargement");
-      });
-    }
-    requestTurnstile();
+    if (!verification) return;
+    var retry = verification.querySelector("[data-turnstile-retry]");
+    if (retry) retry.addEventListener("click", function () {
+      turnstileState = "loading";
+      turnstileMessage("Chargement de la vérification de sécurité...", false);
+      try {
+        if (!window.turnstile || typeof window.turnstile.reset !== "function") throw new Error("script");
+        window.turnstile.reset();
+      } catch (error) {
+        // A full reload also restores the official script if loading failed.
+        window.location.reload();
+      }
+    });
+    window.setTimeout(function () {
+      if (turnstileState === "loading") {
+        turnstileMessage("La vérification prend plus de temps que prévu. Rechargez-la si nécessaire.", true);
+      }
+    }, 20000);
   }
 
   function bindQuoteForm() {
@@ -416,7 +334,7 @@
     function resetTurnstile() {
       if (window.turnstile && typeof window.turnstile.reset === "function") {
         try {
-          window.turnstile.reset(quoteWidgetId === null ? undefined : quoteWidgetId);
+          window.turnstile.reset();
         } catch (error) {
           // A fresh challenge will be rendered on the next attempt.
         }

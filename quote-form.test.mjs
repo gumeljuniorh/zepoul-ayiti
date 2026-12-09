@@ -179,16 +179,13 @@ test('local WhatsApp preview cannot transmit and keeps the message', () => {
 });
 
 
-test('Turnstile action and visibility match the production verification contract', () => {
+test('Turnstile uses the official implicit widget and preserves the backend action', () => {
   const html = readFileSync(new URL('./cotation.html', import.meta.url), 'utf8');
   assert.match(html, /data-action="quote"/);
   assert.doesNotMatch(html, /data-action="\/quote"/);
   assert.match(html, /data-appearance="always"/);
-  assert.match(source, /turnstile\/v0\/api\.js\?render=explicit/);
-  assert.match(source, /action: "quote"/);
-  assert.match(source, /appearance: "always"/);
-  assert.match(source, /"error-callback"/);
-  assert.match(source, /"expired-callback"/);
+  assert.match(html, /data-callback="zepoulTurnstileSuccess"/);
+  assert.match(html, /data-error-callback="zepoulTurnstileError"/);
+  assert.match(html, /src="https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js"/);
+  assert.doesNotMatch(source, /turnstile\.render\(/);
 });
-
-test('Turnstile handles cached markup and reports challenge errors',()=>{assert.match(source,/verification\.querySelector\("\.cf-turnstile"\)/);assert.match(source,/showFailure\(code\)/);assert.match(source,/window\.turnstile\.ready\(renderWidget\)/);});
