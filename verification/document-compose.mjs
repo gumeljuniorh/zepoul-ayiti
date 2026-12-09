@@ -1,8 +1,8 @@
 import qrcode from "./qrcode.mjs";
 import {logoB64} from "./graham-logo.mjs";
-import {inspectPdfContent} from "./pdf-content-bounds.mjs?v=20261209-docs3";
+import {inspectPdfContent} from "./pdf-content-bounds.mjs?v=20261209-docs4";
 
-// Preserve vector artwork and natural text size. Only verified blank margins
+// Preserve vector artwork and normalize small body text to Graham letterhead proportions. Only verified blank margins
 // may be cropped; use a separate authentication page when no safe band exists.
 export async function composeAuthenticatedPdf(source,reg,mode,lib=globalThis.PDFLib,inspect=inspectPdfContent){
  if(!lib)throw Error("Le moteur PDF n’est pas disponible.");
@@ -27,6 +27,17 @@ export async function composeAuthenticatedPdf(source,reg,mode,lib=globalThis.PDF
    ![a.left,a.right,a.bottom,a.top].every(Number.isFinite)||a.left<0||a.bottom<0||a.right>b.width+.5||a.top>b.height+.5||a.right<=a.left||a.top<=a.bottom)
    throw Error("Analyse des marges non conforme au PDF.");
  }
+ // Use a common proportional scale for the whole document. Fit visible content,
+ // not the source paper rectangle. Small body type can grow toward 12 pt,
+ // but never stretch text independently or cover the signature/QR zone.
+ const bodySizes=metrics.map(m=>m.bodySize).filter(v=>Number.isFinite(v)&&v>0).sort((a,b)=>a-b);
+ const bodySize=bodySizes.length?bodySizes[Math.floor(bodySizes.length/2)]:null;
+ const preferredScale=bodySize===null?1.25:Math.max(1,Math.min(2,12/bodySize));
+ const grahamScale=Math.min(preferredScale,...metrics.map((m,i)=>{
+   const a=m.bounds,room=657-(i===metrics.length-1?193:60);
+   return Math.min(472/(a.right-a.left),room/(a.top-a.bottom));
+ }));
+ if(mode==="graham"&&grahamScale<.85)throw Error("Le contenu est trop dense pour le papier Graham sans réduction excessive. Choisissez « conserver l’original » ou réorganisez le PDF source.");
  const out=await PDFDocument.create();
  out.setTitle(reg.reference+" — GL Zepoul Peyi");out.setAuthor("GL Zepoul Peyi");out.setSubject("Original authentifié — ZEPOUL VERIFY");
  const font=await out.embedFont(StandardFonts.Helvetica),bold=await out.embedFont(StandardFonts.HelveticaBold),mono=await out.embedFont(StandardFonts.Courier);
@@ -76,8 +87,7 @@ export async function composeAuthenticatedPdf(source,reg,mode,lib=globalThis.PDF
   if(mode==="graham"){
    const p=out.addPage([612,792]);letterhead(p);
    const width=a.right-a.left,height=a.top-a.bottom,top=657,bottom=last?193:60;
-   const scale=Math.min(1,472/width,(top-bottom)/height);
-   if(scale<.85)throw Error("Le contenu est trop dense pour le papier Graham sans réduction excessive. Choisissez « conserver l’original » ou réorganisez le PDF source.");
+   const scale=grahamScale;
    const embedded=await out.embedPage(src,{left:box.x+a.left,bottom:box.y+a.bottom,right:box.x+a.right,top:box.y+a.top});
    const dw=width*scale,dh=height*scale;
    // Maintain the original horizontal placement as far as the letterhead permits.

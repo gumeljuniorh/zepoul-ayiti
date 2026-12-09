@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
   <link rel="preload" href="plus-jakarta-sans-variable-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="site.css?v=20261024-finish1" />
-  <link rel="stylesheet" href="admin.css?v=20261209-docs3" />
+  <link rel="stylesheet" href="admin.css?v=20261209-docs4" />
 </head>
 <body class="admin-page" data-page="admin">
   <a class="skip-link" href="#admin-content">Aller au contenu principal</a>
@@ -49,14 +49,15 @@
     <label class="admin-field"><span>Type de document</span><select><option>Attestation de travail — 30 jours</option></select></label>
     <label class="admin-field"><span>Présentation du PDF</span><select id="doc-layout"><option value="graham">PDF sans en-tête — ajouter Graham</option><option value="original">PDF avec en-tête — conserver l’original</option></select></label>
     <label class="admin-field"><span>Importer le document PDF (1 Mo maximum)</span><input type="file" id="doc-pdf" accept="application/pdf,.pdf" /></label>
-    <p><small>Le texte conserve sa taille d’origine lorsque le format le permet. Le QR est placé dans le corps du document, à droite, au-dessus du pied de page. Un espace libre est réservé à la signature à gauche. Si le PDF original ne présente pas assez d’espace libre, une annexe est ajoutée. Ne pas utiliser de PDF signé numériquement ou contenant un formulaire actif.</small></p>
+    <p><small>Sans en-tête, le contenu est redimensionné proportionnellement à la zone utile Graham pour améliorer la lisibilité, sans recouvrir les zones de signature et de vérification. Avec en-tête, le format original est conservé. Le QR est placé dans le corps du document, à droite, au-dessus du pied de page. Un espace libre est réservé à la signature à gauche. Si le PDF original ne présente pas assez d’espace libre, une annexe est ajoutée. Ne pas utiliser de PDF signé numériquement ou contenant un formulaire actif.</small></p>
     <button class="admin-button admin-button-primary" type="button" id="doc-generate">Générer l’aperçu authentifié</button>
     <p id="doc-register-status" role="status" aria-live="polite"></p>
     <div id="doc-preview-step" hidden>
       <h3>Aperçu avant enregistrement</h3>
       <p>Référence : <span id="doc-preview-ref"></span></p>
-      <iframe id="doc-preview-frame" title="Aperçu du PDF final" referrerpolicy="no-referrer"></iframe>
-      <p><a id="doc-preview-open" target="_blank" rel="noopener noreferrer">Ouvrir l’aperçu en grand</a></p>
+      <div id="doc-preview-pages" aria-label="Aperçu du PDF final"></div>
+      <p id="doc-preview-note" role="status"></p>
+      <p><a id="doc-preview-open" download="apercu-provisoire.pdf">Télécharger l’aperçu provisoire (PDF)</a></p>
       <p><label><input type="checkbox" id="doc-confirm-share" /> J’ai vérifié l’aperçu et j’autorise l’accès au PDF par toute personne qui détient son code de vérification.</label></p>
       <button class="admin-button admin-button-primary" type="submit" id="doc-publish">Authentifier et enregistrer</button>
     </div>
@@ -215,6 +216,6 @@
   <script defer src="admin.js?v=20261209-admin-validation2"></script>
   <script defer src="admin-verify.js?v=20261209-auto"></script>
   <script defer src="/verification/vendor/pdf-lib-1.17.1.min.js"></script>
-  <script type="module" src="admin-documents.mjs?v=20261209-docs2"></script>
+  <script type="module" src="admin-documents.mjs?v=20261209-docs4"></script>
 </body>
 </html>

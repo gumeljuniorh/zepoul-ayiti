@@ -13,15 +13,15 @@ const token="a".repeat(64),reg={reference:"ZP-ATT-20261209-ABCDEF123456",token,u
 const sha=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
 const root=resolve(".");
 const mime={".html":"text/html",".js":"text/javascript",".mjs":"text/javascript",".css":"text/css",".bcmap":"application/octet-stream",".wasm":"application/wasm",".woff2":"font/woff2",".jpg":"image/jpeg",".png":"image/png",".pfb":"application/octet-stream",".ttf":"application/octet-stream"};
-async function fixture(header=false,dense=false){
+async function fixture(header=false,dense=false,small=false){
  const doc=await lib.PDFDocument.create(),font=await doc.embedFont(lib.StandardFonts.Helvetica),bold=await doc.embedFont(lib.StandardFonts.HelveticaBold);
  for(let i=0;i<2;i++){
   const p=doc.addPage([595.28,841.89]);
   if(header){p.drawText("ENTETE ORIGINAL",{x:72,y:793,size:11,font:bold});p.drawText("PIED DE PAGE ORIGINAL",{x:210,y:21,size:9,font});}
-  p.drawText("ATTESTATION DE TRAVAIL - TEST",{x:147,y:690,size:16,font:bold});
-  p.drawText("Premiere ligne du texte original "+(i+1),{x:72,y:646,size:11.5,font});
-  p.drawText("Document de test fictif - aucun document reel.",{x:72,y:618,size:11.5,font});
-  p.drawText("Derniere ligne du contenu original "+(i+1),{x:72,y:385,size:11.5,font});
+  p.drawText("ATTESTATION DE TRAVAIL - TEST",{x:147,y:690,size:small?10:16,font:bold});
+  p.drawText("Premiere ligne du texte original "+(i+1),{x:72,y:646,size:small?7.5:11.5,font});
+  p.drawText("Document de test fictif - aucun document reel.",{x:72,y:618,size:small?7.5:11.5,font});
+  p.drawText("Derniere ligne du contenu original "+(i+1),{x:72,y:small?500:385,size:small?7.5:11.5,font});
   if(dense)for(let y=12;y<250;y+=12)p.drawText("Contenu dans le bas de la page",{x:72,y,size:10,font});
  }
  return doc.save();
@@ -51,17 +51,17 @@ test("real browser: one upload, natural font size, two presentation modes, safe 
   });
   await page.goto("http://127.0.0.1:"+server.address().port+"/admin.html");
   assert.equal(await page.evaluate(()=>Boolean(window.PDFLib)),true);
-  const source=await fixture(),original=await fixture(true),dense=await fixture(true,true);
+  const source=await fixture(),original=await fixture(true),dense=await fixture(true,true),small=await fixture(false,false,true);
   // Exercise actual local PDF.js worker on both formats, using fixed synthetic references.
-  const results=await page.evaluate(async({source,original,dense,reg})=>{
+  const results=await page.evaluate(async({source,original,dense,small,reg})=>{
    const {composeAuthenticatedPdf}=await import("/verification/document-compose.mjs");
    const pdfjs=await import("/verification/vendor/pdfjs-4.10.38/pdf.mjs");
    pdfjs.GlobalWorkerOptions.workerSrc="/verification/vendor/pdfjs-4.10.38/pdf.worker.mjs";
    const result={};
-   for(const [mode,src] of [["graham",source],["original",original],["annex",dense]]){
+   for(const [mode,src] of [["graham",source],["original",original],["annex",dense],["small",small]]){
     const {inspectPdfContent}=await import("/verification/pdf-content-bounds.mjs");
     const metrics=await inspectPdfContent(Uint8Array.from(src));
-    let bytes;try{bytes=await composeAuthenticatedPdf(Uint8Array.from(src),reg,mode==="annex"?"original":mode,window.PDFLib,async()=>metrics);}catch(e){throw Error(mode+" "+e.message+" metrics="+JSON.stringify(metrics));}
+    let bytes;try{bytes=await composeAuthenticatedPdf(Uint8Array.from(src),reg,mode==="annex"?"original":mode==="small"?"graham":mode,window.PDFLib,async()=>metrics);}catch(e){throw Error(mode+" "+e.message+" metrics="+JSON.stringify(metrics));}
     const task=pdfjs.getDocument({data:bytes.slice(),isEvalSupported:false});
     try{
      const doc=await task.promise,p=await doc.getPage(2),text=(await p.getTextContent()).items;
@@ -72,15 +72,15 @@ test("real browser: one upload, natural font size, two presentation modes, safe 
     }finally{await task.destroy();}
    }
    return result;
-  },{source:Array.from(source),original:Array.from(original),dense:Array.from(dense),reg});
-  for(const mode of ["graham","original","annex"]){
+  },{source:Array.from(source),original:Array.from(original),dense:Array.from(dense),small:Array.from(small),reg});
+  for(const mode of ["graham","original","annex","small"]){
    const result=results[mode];
    assert.equal(result.pageCount,mode==="annex"?3:2);
-   assert.ok(Math.abs(result.size-11.5)<.15,mode+" body text "+result.size);
+   assert.ok(Math.abs(result.size-((mode==="graham"||mode==="small")?12:11.5))<.15,mode+" body text "+result.size);
    assert.match(result.text,/Derniere ligne du contenu original 2/);
    assert.ok(result.blockX>=250,mode+" signature space "+result.blockX);
-   if(mode==="graham")assert.ok(Math.abs(result.blockY-159)<.2,"quotation-style authentication position");
-   if(mode!=="graham")assert.match(result.text,/PIED DE PAGE ORIGINAL/);
+   if(mode==="graham"||mode==="small")assert.ok(Math.abs(result.blockY-159)<.2,"quotation-style authentication position");
+   if(mode==="original"||mode==="annex")assert.match(result.text,/PIED DE PAGE ORIGINAL/);
    if(process.env.ZEPOUL_DOC_TEST_DIR)writeFileSync(process.env.ZEPOUL_DOC_TEST_DIR+"/"+mode+".pdf",Buffer.from(result.bytes));
   }
   await page.locator("#doc-layout").selectOption("graham");
@@ -88,7 +88,13 @@ test("real browser: one upload, natural font size, two presentation modes, safe 
   await page.locator("#doc-generate").click();
   await page.locator("#doc-preview-step").waitFor({state:"visible",timeout:30000});
   assert.match(reference,/^ZP-ATT-[0-9]{8}-[A-F0-9]{12}$/);
-  const preview=Uint8Array.from(await page.evaluate(async()=>Array.from(new Uint8Array(await (await fetch(document.getElementById("doc-preview-frame").src)).arrayBuffer()))));
+  await page.locator("#doc-generate").waitFor({state:"visible"});
+  await page.locator("#doc-preview-pages canvas").nth(1).waitFor({state:"visible",timeout:30000});
+  assert.equal(await page.locator("#doc-preview-pages canvas").count(),2);
+  assert.equal(await page.locator("#doc-preview-step iframe").count(),0);
+  const visibleInk=await page.locator("#doc-preview-pages canvas").first().evaluate(canvas=>{const d=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;let ink=0;for(let i=0;i<d.length;i+=4)if(d[i]<100&&d[i+1]<100&&d[i+2]<100)ink++;return ink;});
+  assert.ok(visibleInk>1000,"actual PDF canvas contains visible content");
+  const preview=Uint8Array.from(await page.evaluate(async()=>Array.from(new Uint8Array(await (await fetch(document.getElementById("doc-preview-open").href)).arrayBuffer()))));
   await page.locator("#doc-publish").click();assert.deepEqual(calls,["reserve"]);
   await page.locator("#doc-confirm-share").check();await page.locator("#doc-publish").click();
   await page.locator("#doc-publish-result").waitFor({state:"visible"});

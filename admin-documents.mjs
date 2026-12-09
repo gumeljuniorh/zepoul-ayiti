@@ -1,4 +1,5 @@
-import {composeAuthenticatedPdf} from "./verification/document-compose.mjs?v=20261209-docs3";
+import {composeAuthenticatedPdf} from "./verification/document-compose.mjs?v=20261209-docs4";
+import {renderPdfPreview} from "./verification/pdf-preview.mjs?v=20261209-docs4";
 const $=id=>document.getElementById(id),form=$("doc-register-form");
 let prepared=null,busy=false,published=false,previewUrl=null;
 const message=text=>{$("doc-register-status").textContent=text;};
@@ -16,7 +17,8 @@ function lock(value){
 function clearPreview(){
  if(previewUrl)URL.revokeObjectURL(previewUrl);
  previewUrl=null;prepared=null;published=false;
- $("doc-preview-frame").removeAttribute("src");
+ $("doc-preview-pages").replaceChildren();
+ $("doc-preview-note").textContent="";
  $("doc-preview-open").removeAttribute("href");
  $("doc-preview-step").hidden=true;$("doc-publish-result").hidden=true;$("doc-confirm-share").checked=false;
 }
@@ -43,9 +45,11 @@ $("doc-generate").addEventListener("click",async()=>{
   const checksum=await hash(bytes);
   prepared={reg,bytes,checksum};
   previewUrl=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));
-  $("doc-preview-frame").src=previewUrl;$("doc-preview-open").href=previewUrl;$("doc-preview-ref").textContent=reg.reference;
+  $("doc-preview-open").href=previewUrl;$("doc-preview-ref").textContent=reg.reference;
   $("doc-preview-step").hidden=false;
-  message("Aperçu prêt. Vérifiez le texte, l’en-tête et le QR avant l’enregistrement définitif.");
+  message("Affichage des pages du PDF…");
+  try{await renderPdfPreview(bytes,$("doc-preview-pages"));message("Aperçu prêt. Vérifiez le texte, l’en-tête et le QR avant l’enregistrement définitif.");}
+  catch{$("doc-preview-note").textContent="Aperçu graphique indisponible. Téléchargez le PDF provisoire pour vérifier sa présentation avant de l’enregistrer.";message("PDF préparé. Vérifiez le fichier avant publication.");}
  }catch(e){message(e.message||"Impossible de préparer le document.");}
  finally{lock(false);}
 });
