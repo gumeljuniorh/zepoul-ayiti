@@ -1,0 +1,38 @@
+name: Vendor pinned browser PDF library
+on:
+  push:
+    branches: [feature/automatic-document-authentication]
+    paths:
+      - '.github/workflows/vendor-document-pdf.yml'
+permissions:
+  contents: write
+jobs:
+  vendor:
+    if: github.ref == 'refs/heads/feature/automatic-document-authentication'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch pinned official package and retain license
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          cd "$tmp"
+          npm pack pdf-lib@1.17.1 --ignore-scripts --registry=https://registry.npmjs.org --json > pack.json
+          file=$(jq -er '.[0].filename' pack.json)
+          test "$(jq -r '.[0].version' pack.json)" = 1.17.1
+          tar -xzf "$file" package/dist/pdf-lib.min.js package/LICENSE.md
+          mkdir -p "$GITHUB_WORKSPACE/verification/vendor"
+          cp package/dist/pdf-lib.min.js "$GITHUB_WORKSPACE/verification/vendor/pdf-lib-1.17.1.min.js"
+          cp package/LICENSE.md "$GITHUB_WORKSPACE/verification/vendor/pdf-lib-LICENSE.md"
+      - name: Commit only vendor assets on feature branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add verification/vendor/pdf-lib-1.17.1.min.js verification/vendor/pdf-lib-LICENSE.md
+          git diff --cached --quiet && exit 0
+          git commit -m 'Vendor pdf-lib 1.17.1 and its MIT license for local PDF processing'
+          git push origin HEAD:refs/heads/feature/automatic-document-authentication
