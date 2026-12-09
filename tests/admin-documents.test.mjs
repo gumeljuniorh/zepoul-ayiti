@@ -2,41 +2,92 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {writeFileSync} from "node:fs";
-import {composeAuthenticatedPdf} from "../verification/document-compose.mjs";
-const require=createRequire(import.meta.url),lib=require("../verification/vendor/pdf-lib-1.17.1.min.js");
+import {readFile} from "node:fs/promises";
+import {createServer} from "node:http";
+import {resolve,extname,sep} from "node:path";
+const require=createRequire(import.meta.url);
+const lib=require("../verification/vendor/pdf-lib-1.17.1.min.js");
+const pwRequire=createRequire("/tmp/zepoul-browser-test/package.json");
+const {chromium}=pwRequire("playwright-core");
 const token="a".repeat(64),reg={reference:"ZP-ATT-20261209-ABCDEF123456",token,url:"https://www.zepoulayiti.com/verification/#"+token,validityDays:30};
-const pdf=await lib.PDFDocument.create();
-for(let i=0;i<2;i++){const page=pdf.addPage([612,792]);page.drawText("Document de test fictif "+(i+1),{x:50,y:680,size:11});page.drawText("Derniere ligne du contenu original "+(i+1),{x:50,y:30,size:10});}
-const bytes=await pdf.save();
-test("both presentation modes produce actual two-page PDFs with a reserved QR strip",async()=>{
- for(const mode of ["graham","original"]){
-  const final=await composeAuthenticatedPdf(bytes,reg,mode,lib);
-  assert.ok(final.length<1000000);const parsed=await lib.PDFDocument.load(final);assert.equal(parsed.getPageCount(),2);
-  if(process.env.ZEPOUL_DOC_TEST_DIR)writeFileSync(process.env.ZEPOUL_DOC_TEST_DIR+"/"+mode+".pdf",final);
+const sha=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
+const root=resolve(".");
+const mime={".html":"text/html",".js":"text/javascript",".mjs":"text/javascript",".css":"text/css",".bcmap":"application/octet-stream",".wasm":"application/wasm",".woff2":"font/woff2",".jpg":"image/jpeg",".png":"image/png",".pfb":"application/octet-stream",".ttf":"application/octet-stream"};
+async function fixture(header=false,dense=false){
+ const doc=await lib.PDFDocument.create(),font=await doc.embedFont(lib.StandardFonts.Helvetica),bold=await doc.embedFont(lib.StandardFonts.HelveticaBold);
+ for(let i=0;i<2;i++){
+  const p=doc.addPage([595.28,841.89]);
+  if(header){p.drawText("ENTETE ORIGINAL",{x:72,y:793,size:11,font:bold});p.drawText("PIED DE PAGE ORIGINAL",{x:210,y:21,size:9,font});}
+  p.drawText("ATTESTATION DE TRAVAIL - TEST",{x:147,y:690,size:16,font:bold});
+  p.drawText("Premiere ligne du texte original "+(i+1),{x:72,y:646,size:11.5,font});
+  p.drawText("Document de test fictif - aucun document reel.",{x:72,y:618,size:11.5,font});
+  p.drawText("Derniere ligne du contenu original "+(i+1),{x:72,y:385,size:11.5,font});
+  if(dense)for(let y=12;y<190;y+=12)p.drawText("Contenu dans le bas de la page",{x:72,y,size:10,font});
  }
-});
-test("one upload: prepare preview, then require consent and publish exact prepared bytes",async()=>{
- globalThis.PDFLib=lib;
- const elements=new Map();
- const node=id=>{if(!elements.has(id))elements.set(id,{id,hidden:false,disabled:false,checked:false,files:[],value:"",textContent:"",listeners:{},addEventListener(k,f){this.listeners[k]=f;},querySelectorAll(){return [];},removeAttribute(k){delete this[k];}});return elements.get(id);};
- globalThis.document={getElementById:node};globalThis.window={addEventListener(){}};
- node("doc-layout").value="graham";node("doc-pdf").files=[new File([bytes],"fixture.pdf",{type:"application/pdf"})];
- const calls=[];let reference,stored;
- globalThis.fetch=async(url,options)=>{
-  assert.equal(url,"/api/admin/documents");assert.equal(options.credentials,"same-origin");const p=JSON.parse(options.body);calls.push(p.action);
-  if(p.action==="reserve"){assert.equal(p.type,"employment");reference=p.reference;return Response.json({...reg,reference});}
-  assert.equal(p.action,"publish");assert.equal(p.token,token);assert.equal(p.confirmFinal,true);
-  stored=new Uint8Array(Buffer.from(p.pdfBase64,"base64"));const parsed=await lib.PDFDocument.load(stored);assert.equal(parsed.getPageCount(),2);
-  const sha=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",stored)),b=>b.toString(16).padStart(2,"0")).join("");
-  return Response.json({reference,sha256:sha,expiresAt:"2027-01-08T00:00:00Z",status:"valid"});
- };
- await import("../admin-documents.mjs");
- await node("doc-generate").listeners.click();
- assert.match(reference,/^ZP-ATT-[0-9]{8}-[A-F0-9]{12}$/);assert.equal(node("doc-preview-step").hidden,false);
- const preview=new Uint8Array(await (await (await import("node:buffer")).resolveObjectURL(node("doc-preview-frame").src)).arrayBuffer());
- const e={preventDefault(){}};
- await node("doc-register-form").listeners.submit(e);assert.deepEqual(calls,["reserve"]);
- node("doc-confirm-share").checked=true;await node("doc-register-form").listeners.submit(e);
- assert.deepEqual(calls,["reserve","publish"]);assert.deepEqual(stored,preview);assert.equal(node("doc-publish-result").hidden,false);assert.equal(node("doc-publish").disabled,true);
- await node("doc-register-form").listeners.submit(e);assert.equal(calls.length,2);
+ return doc.save();
+}
+test("real browser: one upload, natural font size, two presentation modes, safe annex and byte-identical publication",async()=>{
+ const server=createServer(async(req,res)=>{
+  try{
+   const pathname=decodeURIComponent(new URL(req.url,"http://localhost").pathname);
+   const f=resolve(root,"."+pathname);
+   if(!f.startsWith(root+sep))throw Error("invalid path");
+   res.setHeader("Content-Type",mime[extname(f)]||"application/octet-stream");
+   res.end(await readFile(f));
+  }catch{res.statusCode=404;res.end();}
+ });
+ await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+ const browser=await chromium.launch({executablePath:process.env.ZEPOUL_CHROME,headless:true,args:["--no-sandbox"]});
+ try{
+  const page=await browser.newPage();const calls=[];let reference,stored;
+  const errors=[];page.on("pageerror",e=>errors.push(String(e)));
+  await page.route("**/api/**",async route=>{
+   if(!route.request().url().endsWith("/api/admin/documents"))return route.fulfill({status:503,body:"{}"});
+   const p=route.request().postDataJSON();calls.push(p.action);
+   if(p.action==="reserve"){assert.equal(p.type,"employment");reference=p.reference;return route.fulfill({json:{...reg,reference}});}
+   assert.equal(p.action,"publish");assert.equal(p.token,token);assert.equal(p.confirmFinal,true);
+   stored=new Uint8Array(Buffer.from(p.pdfBase64,"base64"));
+   return route.fulfill({json:{reference,sha256:await sha(stored),expiresAt:"2027-01-08T00:00:00Z",status:"valid"}});
+  });
+  await page.goto("http://127.0.0.1:"+server.address().port+"/admin.html");
+  await page.waitForFunction(()=>Boolean(window.PDFLib));
+  const source=await fixture(),original=await fixture(true),dense=await fixture(true,true);
+  // Exercise actual local PDF.js worker on both formats, using fixed synthetic references.
+  const results=await page.evaluate(async({source,original,dense,reg})=>{
+   const {composeAuthenticatedPdf}=await import("/verification/document-compose.mjs");
+   const pdfjs=await import("/verification/vendor/pdfjs-4.10.38/pdf.mjs");
+   pdfjs.GlobalWorkerOptions.workerSrc="/verification/vendor/pdfjs-4.10.38/pdf.worker.mjs";
+   const result={};
+   for(const [mode,src] of [["graham",source],["original",original],["annex",dense]]){
+    const bytes=await composeAuthenticatedPdf(Uint8Array.from(src),reg,mode==="annex"?"original":mode);
+    const task=pdfjs.getDocument({data:bytes.slice(),isEvalSupported:false});
+    try{
+     const doc=await task.promise,p=await doc.getPage(2),text=(await p.getTextContent()).items;
+     const line=text.find(item=>item.str==="Premiere ligne du texte original 2");
+     result[mode]={bytes:Array.from(bytes),pageCount:doc.numPages,size:Math.hypot(line.transform[0],line.transform[1]),text:text.map(i=>i.str).join(" ")};
+    }finally{await task.destroy();}
+   }
+   return result;
+  },{source:Array.from(source),original:Array.from(original),dense:Array.from(dense),reg});
+  for(const mode of ["graham","original","annex"]){
+   const result=results[mode];
+   assert.equal(result.pageCount,mode==="annex"?3:2);
+   assert.ok(Math.abs(result.size-11.5)<.15,mode+" body text "+result.size);
+   assert.match(result.text,/Derniere ligne du contenu original 2/);
+   if(mode!=="graham")assert.match(result.text,/PIED DE PAGE ORIGINAL/);
+   if(process.env.ZEPOUL_DOC_TEST_DIR)writeFileSync(process.env.ZEPOUL_DOC_TEST_DIR+"/"+mode+".pdf",Buffer.from(result.bytes));
+  }
+  await page.locator("#doc-layout").selectOption("graham");
+  await page.locator("#doc-pdf").setInputFiles({name:"fixture.pdf",mimeType:"application/pdf",buffer:Buffer.from(source)});
+  await page.locator("#doc-generate").click();
+  await page.waitForFunction(()=>!document.getElementById("doc-preview-step").hidden,{},{timeout:30000});
+  assert.match(reference,/^ZP-ATT-[0-9]{8}-[A-F0-9]{12}$/);
+  const preview=Uint8Array.from(await page.evaluate(async()=>Array.from(new Uint8Array(await (await fetch(document.getElementById("doc-preview-frame").src)).arrayBuffer()))));
+  await page.locator("#doc-publish").click();assert.deepEqual(calls,["reserve"]);
+  await page.locator("#doc-confirm-share").check();await page.locator("#doc-publish").click();
+  await page.waitForFunction(()=>!document.getElementById("doc-publish-result").hidden);
+  assert.deepEqual(calls,["reserve","publish"]);assert.deepEqual(stored,preview);
+  assert.equal(await page.locator("#doc-publish").isDisabled(),true);
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
