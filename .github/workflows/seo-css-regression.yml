@@ -25,3 +25,5 @@ jobs:
         run: node scripts/build-page-css.mjs --check
       - name: Audit all public SEO metadata and internal links
         run: node scripts/seo-audit.mjs
+      - name: Test quote submission and Turnstile contract
+        run: node --test quote-form.test.mjs

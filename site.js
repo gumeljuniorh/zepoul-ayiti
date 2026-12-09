@@ -260,13 +260,14 @@
   }
 
   var turnstileLoadPromise = null;
+  var quoteWidgetId = null;
 
   function isLocalPreview() {
     return window.location.protocol === "file:" || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname);
   }
 
   function loadTurnstileScript() {
-    if (window.turnstile) return Promise.resolve();
+    if (window.turnstile && typeof window.turnstile.render === "function") return Promise.resolve();
     if (turnstileLoadPromise) return turnstileLoadPromise;
 
     turnstileLoadPromise = new Promise(function (resolve, reject) {
@@ -283,7 +284,7 @@
       }
 
       var script = document.createElement("script");
-      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js";
+      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
       script.async = true;
       script.defer = true;
       script.setAttribute("data-turnstile-loader", "true");
@@ -314,35 +315,61 @@
     retry.addEventListener("click", requestTurnstile);
 
     var requested = false;
+    var container = document.getElementById("quote-turnstile");
+    if (!container) return;
+
+    function showFailure() {
+      if (note) note.textContent = "La vérification de sécurité est indisponible. Rechargez-la pour continuer.";
+      retry.hidden = false;
+    }
+
     function requestTurnstile() {
       if (requested) return;
       requested = true;
       retry.hidden = true;
+      if (note) note.textContent = "Chargement de la vérification de sécurité...";
       loadTurnstileScript().then(function () {
-        if (note) note.textContent = "Vérification de sécurité.";
+        if (!window.turnstile || typeof window.turnstile.render !== "function") throw new Error("verification_unavailable");
+        if (quoteWidgetId !== null) {
+          window.turnstile.reset(quoteWidgetId);
+          return;
+        }
+        quoteWidgetId = window.turnstile.render(container, {
+          sitekey: container.getAttribute("data-sitekey"),
+          action: "quote",
+          appearance: "always",
+          size: "flexible",
+          theme: "auto",
+          language: "fr",
+          callback: function () {
+            retry.hidden = true;
+            if (note) note.textContent = "Vérification de sécurité réussie.";
+          },
+          "error-callback": function () {
+            requested = false;
+            showFailure();
+          },
+          "expired-callback": function () {
+            requested = false;
+            if (note) note.textContent = "La vérification a expiré. Rechargez-la.";
+            retry.hidden = false;
+          },
+          "timeout-callback": function () {
+            requested = false;
+            showFailure();
+          }
+        });
       }).catch(function () {
         requested = false;
         turnstileLoadPromise = null;
-        var failedScript = document.querySelector("script[data-turnstile-loader]");
-        if (failedScript) failedScript.remove();
-        if (note) note.textContent = "La vérification de sécurité n’a pas pu se charger. Vérifiez votre connexion, puis réessayez.";
-        retry.hidden = false;
+        if (!window.turnstile) {
+          var failedScript = document.querySelector("script[data-turnstile-loader]");
+          if (failedScript) failedScript.remove();
+        }
+        showFailure();
       });
     }
-
-    form.addEventListener("focusin", requestTurnstile, { once: true });
-    verification.addEventListener("pointerenter", requestTurnstile, { once: true });
-
-    if ("IntersectionObserver" in window) {
-      var observer = new IntersectionObserver(function (entries) {
-        if (!entries.some(function (entry) { return entry.isIntersecting; })) return;
-        requestTurnstile();
-        observer.disconnect();
-      }, { rootMargin: "500px 0px" });
-      observer.observe(verification);
-    } else {
-      window.setTimeout(requestTurnstile, 1800);
-    }
+    requestTurnstile();
   }
 
   function bindQuoteForm() {
@@ -370,7 +397,7 @@
     function resetTurnstile() {
       if (window.turnstile && typeof window.turnstile.reset === "function") {
         try {
-          window.turnstile.reset();
+          window.turnstile.reset(quoteWidgetId === null ? undefined : quoteWidgetId);
         } catch (error) {
           // A fresh challenge will be rendered on the next attempt.
         }

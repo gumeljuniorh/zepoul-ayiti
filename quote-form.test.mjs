@@ -177,3 +177,16 @@ test('local WhatsApp preview cannot transmit and keeps the message', () => {
   assert.equal(app.requests.length, 0);
   assert.match(app.statusEl.textContent, /Aperçu local/);
 });
+
+
+test('Turnstile action and visibility match the production verification contract', () => {
+  const html = readFileSync(new URL('./cotation.html', import.meta.url), 'utf8');
+  assert.match(html, /data-action="quote"/);
+  assert.doesNotMatch(html, /data-action="\/quote"/);
+  assert.match(html, /data-appearance="always"/);
+  assert.match(source, /turnstile\/v0\/api\.js\?render=explicit/);
+  assert.match(source, /action: "quote"/);
+  assert.match(source, /appearance: "always"/);
+  assert.match(source, /"error-callback"/);
+  assert.match(source, /"expired-callback"/);
+});
