@@ -8,7 +8,7 @@ export async function inspectPdfContent(source){
   data:source.slice(),isEvalSupported:false,enableXfa:false,stopAtErrors:true,
   cMapUrl:new URL("cmaps/",base).href,cMapPacked:true,
   standardFontDataUrl:new URL("standard_fonts/",base).href,
-  useSystemFonts:true,disableFontFace:true
+  useSystemFonts:false,disableFontFace:false
  });
  const results=[];
  try{
@@ -34,6 +34,7 @@ export async function inspectPdfContent(source){
       rows[y]=1;if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;
      }
     }
+    if(maxX<0&&(await p.getTextContent()).items.some(t=>t.str?.trim()))throw Error("Le rendu des polices n’a pas pu être confirmé. Réexportez le PDF avec les polices incorporées.");
     const pad=8;
     // Conservative padding around all visible marks. Empty pages are retained in full.
     const bounds=maxX<0?{left:0,right:width,bottom:0,top:height}:{
