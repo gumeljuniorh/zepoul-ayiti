@@ -59,7 +59,9 @@ test("real browser: one upload, natural font size, two presentation modes, safe 
    pdfjs.GlobalWorkerOptions.workerSrc="/verification/vendor/pdfjs-4.10.38/pdf.worker.mjs";
    const result={};
    for(const [mode,src] of [["graham",source],["original",original],["annex",dense]]){
-    const bytes=await composeAuthenticatedPdf(Uint8Array.from(src),reg,mode==="annex"?"original":mode);
+    const {inspectPdfContent}=await import("/verification/pdf-content-bounds.mjs");
+    const metrics=await inspectPdfContent(Uint8Array.from(src));
+    let bytes;try{bytes=await composeAuthenticatedPdf(Uint8Array.from(src),reg,mode==="annex"?"original":mode,window.PDFLib,async()=>metrics);}catch(e){throw Error(mode+" "+e.message+" metrics="+JSON.stringify(metrics));}
     const task=pdfjs.getDocument({data:bytes.slice(),isEvalSupported:false});
     try{
      const doc=await task.promise,p=await doc.getPage(2),text=(await p.getTextContent()).items;
