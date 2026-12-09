@@ -53,7 +53,7 @@ export async function composeAuthenticatedPdf(source,reg,mode,lib=globalThis.PDF
   const p=out.addPage([w,h]);
   const margin=mode==="graham"?50:0;
   const top=mode==="graham"?h-122:h;
-  const bottom=last?(mode==="graham"?169:132):(mode==="graham"?60:0);
+  const bottom=last?(mode==="graham"?185:137):(mode==="graham"?60:0);
   if(mode==="graham"){
    p.drawImage(logo,{x:57,y:h-101,width:55,height:55});
    write(p,"GL ZEPOUL PEYI",125,h-64,14,bold);
