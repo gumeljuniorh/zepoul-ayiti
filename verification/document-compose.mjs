@@ -6,7 +6,7 @@ import {inspectPdfContent} from "./pdf-content-bounds.mjs?v=20261209-docs6";
 // may be cropped; never add a page solely for authentication.
 export async function composeAuthenticatedPdf(source,reg,mode,lib=globalThis.PDFLib,inspect=inspectPdfContent,placement=null){
  if(!lib)throw Error("Le moteur PDF n’est pas disponible.");
- const {PDFDocument,StandardFonts,rgb}=lib;
+ const {PDFDocument,StandardFonts,rgb,PDFString}=lib;
  if(!["graham","original"].includes(mode))throw Error("Présentation non reconnue.");
  if(!reg||!/^[A-Z0-9-]{3,80}$/.test(reg.reference)||!/^[a-f0-9]{64}$/.test(reg.token)||reg.url!=="https://www.zepoulayiti.com/verification/#"+reg.token)throw Error("Référence de vérification invalide.");
  let original;
@@ -65,8 +65,17 @@ export async function composeAuthenticatedPdf(source,reg,mode,lib=globalThis.PDF
   write(p,first,tx,y+53*s,fit(first,7.5),font,rgb(0,0,0));
   write(p,second,tx,y+41*s,fit(second,7.5),font,rgb(0,0,0));
   const url="www.zepoulayiti.com/verification/";
-  write(p,url,tx,y+24*s,fit(url,8),font,navy);
-  write(p,"Scannez le QR code ou saisissez le code.",tx,y+11*s,fit("Scannez le QR code ou saisissez le code.",7.5),font,slate);
+  const linkSize=fit(url,8),linkWidth=font.widthOfTextAtSize(url,linkSize);
+  write(p,url,tx,y+24*s,linkSize,font,navy);
+  line(p,tx,tx+linkWidth,y+22.5*s,navy,.45*s);
+  // Use the same validated per-document URL as the QR, not the generic landing page.
+  const addLink=rect=>p.node.addAnnot(out.context.register(out.context.obj({
+   Type:"Annot",Subtype:"Link",Rect:rect,Border:[0,0,0],
+   A:{Type:"Action",S:"URI",URI:PDFString.of(reg.url)}
+  })));
+  addLink([tx,y+21*s,tx+linkWidth,y+33*s]);
+  addLink([x,y,x+size,y+size]);
+  write(p,"Cliquez sur le lien ou scannez le QR.",tx,y+11*s,fit("Cliquez sur le lien ou scannez le QR.",7.5),font,slate);
   write(p,reg.reference,tx,y+94*s,fit(reg.reference,7.5),font,slate);
   if([1,3,6,9,18].includes(reg.validityMonths))write(p,"Vérification : "+reg.validityMonths+" mois",tx,y,7*s,font,slate);
  }
