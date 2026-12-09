@@ -1,0 +1,37 @@
+name: Verify Pages origin certificate and public DNS security
+on:
+  push:
+    branches: [diagnostics/turnstile-browser-20261209]
+    paths: ['.github/workflows/pages-origin-audit.yml']
+permissions:
+  contents: read
+  pages: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Inspect Pages metadata and validate origin certificates
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/pages" --jq '{status,cname,build_type,source,https_enforced,https_certificate:(.https_certificate|{state,description,domains,expires_at})}' || echo "PAGES_METADATA_UNAVAILABLE"
+          gh api "repos/$GITHUB_REPOSITORY/pages/builds/latest" --jq '{status,commit,updated_at}' || true
+          gh api "repos/$GITHUB_REPOSITORY/pages/health" --jq '{domain:(.domain|{host,is_proxied,is_cloudflare_ip,is_served_by_pages,is_valid,reason,responds_to_https,enforces_https,https_error,is_https_eligible,caa_error}),alt_domain:(.alt_domain|{host,is_proxied,is_served_by_pages,is_valid,reason,responds_to_https,https_error,is_https_eligible,caa_error})}' || true
+          for host in zepoulayiti.com www.zepoulayiti.com; do
+            for ip in 185.199.108.153 185.199.109.153 185.199.110.153 185.199.111.153; do
+              if curl -fsS --max-time 8 --resolve "$host:443:$ip" -o /dev/null "https://$host/site.js"; then echo "ORIGIN_TLS_OK $host $ip"; else echo "ORIGIN_TLS_FAILED $host $ip"; fi
+            done
+          done
+          echo "Public DNSSEC parent DS:"
+          dig +short zepoulayiti.com DS
+          echo "Public DNSKEY count:"
+          dig +short zepoulayiti.com DNSKEY | wc -l
+          echo "Public CAA:"
+          dig +short zepoulayiti.com CAA
+          echo "Public DMARC:"
+          dig +short _dmarc.zepoulayiti.com TXT
+          echo "SPF records:"
+          dig +short zepoulayiti.com TXT | grep 'v=spf1' || true
