@@ -41,12 +41,12 @@ export async function inspectPdfContent(source){
      left:Math.max(0,minX/scale-pad),right:Math.min(width,(maxX+1)/scale+pad),
      bottom:Math.max(0,height-(maxY+1)/scale-pad),top:Math.min(height,height-minY/scale+pad)
     };
-    // Find a completely clear band in the bottom 190 pt, with safety margins.
+    // Find a completely clear band in the bottom 250 pt, above the institutional footer, with safety margins.
     // An existing footer remains intact; no QR is drawn on top of existing marks.
     let blankFooter=null;
-    if(width>=420&&height>=220){
-     for(let y=12;y+84<=Math.min(190,height);y+=1){
-      const a=Math.max(0,Math.floor((height-(y+84+4))*scale));
+    if(width>=576&&height>=280){
+     for(let y=77;y+110<=Math.min(250,height);y+=1){
+      const a=Math.max(0,Math.floor((height-(y+110+4))*scale));
       const b=Math.min(rows.length,Math.ceil((height-(y-4))*scale));
       let clear=true;for(let j=a;j<b;j++)if(rows[j]){clear=false;break;}
       if(clear){blankFooter=y;break;}
