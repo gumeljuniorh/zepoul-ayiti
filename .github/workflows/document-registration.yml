@@ -60,19 +60,20 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq poppler-utils zbar-tools
-          for mode in graham original annex; do
+          for mode in graham original dense; do
             pdfinfo /tmp/document-tests/$mode.pdf
             pdftotext -layout /tmp/document-tests/$mode.pdf /tmp/document-tests/$mode.txt
             grep -F 'Derniere ligne du contenu original 2' /tmp/document-tests/$mode.txt
             grep -F 'ZP-ATT-20261209-ABCDEF123456' /tmp/document-tests/$mode.txt
-            page=2; if [[ "$mode" == annex ]]; then page=3; fi
+            page=2
             pdftoppm -r 200 -png -f "$page" -l "$page" /tmp/document-tests/$mode.pdf /tmp/document-tests/$mode
             test "$(zbarimg --quiet --raw /tmp/document-tests/$mode-$page.png 2>/dev/null)" = "https://www.zepoulayiti.com/verification/#$(printf 'a%.0s' {1..64})"
           done
           grep -F 'GL ZEPOUL PEYI' /tmp/document-tests/graham.txt
           ! grep -F 'GL ZEPOUL PEYI' /tmp/document-tests/original.txt
           grep -F 'PIED DE PAGE ORIGINAL' /tmp/document-tests/original.txt
-          grep -F 'Annexe de vérification' /tmp/document-tests/annex.txt
+          grep -F 'PIED DE PAGE ORIGINAL' /tmp/document-tests/dense.txt
+          ! grep -F 'Annexe de vérification' /tmp/document-tests/dense.txt
       - uses: actions/upload-artifact@v4
         with:
           name: synthetic-authenticated-document-previews
