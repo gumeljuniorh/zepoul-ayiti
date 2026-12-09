@@ -36,22 +36,26 @@ export async function composeAuthenticatedPdf(source,reg,mode,lib=globalThis.PDF
  const right=(page,t,x,y,size=9,face=font,color=navy)=>write(page,t,x-face.widthOfTextAtSize(t,size),y,size,face,color);
  const line=(p,x1,x2,y,color=navy,thickness=.6)=>p.drawLine({start:{x:x1,y},end:{x:x2,y},color,thickness});
  const qr=qrcode(0,"M");qr.addData(reg.url);qr.make();
+ // Authentication is part of the document body, separate from the Graham footer.
+ // Match the commercial quotation geometry: x=257, QR x=451, y=77 on US Letter.
+ // The left side is deliberately unprinted for a handwritten signature or stamp.
  function authentication(p,w,y,margin){
-  const size=72,x=w-margin-size,n=qr.getModuleCount(),step=size/(n+8),top=y+size;
-  line(p,margin,w-margin,y+79,gold,.8);
+  const size=91,x=w-margin-size,n=qr.getModuleCount(),step=size/(n+8),top=y+size;
+  const tx=x-194,avail=x-tx-8;
+  if(tx-margin<150)throw Error("Page trop étroite pour réserver un espace de signature.");
   p.drawRectangle({x,y,width:size,height:size,color:rgb(1,1,1)});
   for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(qr.isDark(r,c))p.drawRectangle({x:x+(c+4)*step,y:top-(r+5)*step,width:step,height:step,color:rgb(0,0,0)});
-  const avail=x-margin-12,fit=(t,s,f=font)=>Math.min(s,avail/f.widthOfTextAtSize(t,s)*s);
-  const title="ZEPOUL VERIFY — Vérification du document";
-  write(p,title,margin,y+59,fit(title,8.5,bold),bold);
-  write(p,reg.reference,margin,y+46,fit(reg.reference,8,bold),bold);
-  const url="www.zepoulayiti.com/verification/";
-  write(p,url,margin,y+34,fit(url,7.5),font,slate);
+  const fit=(t,s,f=font)=>Math.min(s,avail/f.widthOfTextAtSize(t,s)*s);
+  const title="AUTHENTIFICATION DU DOCUMENT";
+  write(p,title,tx,y+82,fit(title,8,bold),bold);
+  write(p,"Code de vérification :",tx,y+66,8,font,slate);
   const first=reg.token.slice(0,32),second=reg.token.slice(32);
-  write(p,first,margin,y+23,fit(first,7,mono),mono,slate);
-  write(p,second,margin,y+14,fit(second,7,mono),mono,slate);
-  const validity=reg.validityDays===30?"Validité : 30 jours.":reg.validityDays===15?"Validité : 15 jours.":"Validité : voir le registre.";
-  write(p,validity,margin,y+3,7,font,slate);
+  write(p,first,tx,y+53,fit(first,7.5),font,rgb(0,0,0));
+  write(p,second,tx,y+41,fit(second,7.5),font,rgb(0,0,0));
+  const url="www.zepoulayiti.com/verification/";
+  write(p,url,tx,y+24,fit(url,8),font,navy);
+  write(p,"Scannez le QR code ou saisissez le code.",tx,y+11,7.5,font,slate);
+  write(p,reg.reference,tx,y+94,fit(reg.reference,7.5),font,slate);
  }
  function letterhead(p){
   p.drawImage(logo,{x:77,y:695,width:49,height:49});
@@ -62,14 +66,16 @@ export async function composeAuthenticatedPdf(source,reg,mode,lib=globalThis.PDF
   right(p,"commercial@zepoulayiti.com",542,718,8,font,slate);
   right(p,"www.zepoulayiti.com",542,704,8,font,slate);
   line(p,70,542,684,navy,.7);line(p,70,123,684,gold,1.7);
-  const footer="GL Zepoul Peyi  |  Port-de-Paix, Haïti";
-  write(p,footer,(612-font.widthOfTextAtSize(footer,8))/2,17,8,font,slate);
+  line(p,70,542,45,rgb(.85,.87,.89),.65);line(p,70,112.5,45,gold,2);
+  const name="GL Zepoul Peyi",location="  |  Port-de-Paix, Haïti";
+  const nameWidth=bold.widthOfTextAtSize(name,9),footerX=(612-nameWidth-font.widthOfTextAtSize(location,9))/2;
+  write(p,name,footerX,28.3,9,bold,slate);write(p,location,footerX+nameWidth,28.3,9,font,slate);
  }
  for(let i=0;i<pages.length;i++){
   const src=pages[i],box=src.getCropBox(),m=metrics[i],a=m.bounds,last=i===pages.length-1;
   if(mode==="graham"){
    const p=out.addPage([612,792]);letterhead(p);
-   const width=a.right-a.left,height=a.top-a.bottom,top=657,bottom=last?123:40;
+   const width=a.right-a.left,height=a.top-a.bottom,top=657,bottom=last?193:60;
    const scale=Math.min(1,472/width,(top-bottom)/height);
    if(scale<.85)throw Error("Le contenu est trop dense pour le papier Graham sans réduction excessive. Choisissez « conserver l’original » ou réorganisez le PDF source.");
    const embedded=await out.embedPage(src,{left:box.x+a.left,bottom:box.y+a.bottom,right:box.x+a.right,top:box.y+a.top});
@@ -77,13 +83,13 @@ export async function composeAuthenticatedPdf(source,reg,mode,lib=globalThis.PDF
    // Maintain the original horizontal placement as far as the letterhead permits.
    const x=Math.max(70,Math.min(542-dw,306+(a.left-box.width/2)*scale));
    p.drawPage(embedded,{x,y:top-dh,width:dw,height:dh});
-   if(last)authentication(p,612,32,70);
+   if(last)authentication(p,612,77,70);
   }else{
    const w=box.width,h=box.height,p=out.addPage([w,h]);
    const embedded=await out.embedPage(src,{left:box.x,bottom:box.y,right:box.x+w,top:box.y+h});
    p.drawPage(embedded,{x:0,y:0,width:w,height:h});
    if(last){
-    if(Number.isFinite(m.blankFooter)&&m.blankFooter>=12&&m.blankFooter+84<=Math.min(190,h)){
+    if(w>=576&&Number.isFinite(m.blankFooter)&&m.blankFooter>=77&&m.blankFooter+110<=Math.min(250,h)){
      authentication(p,w,m.blankFooter,Math.min(70,Math.max(24,w*.09)));
     }else{
      const ap=out.addPage([612,792]);
