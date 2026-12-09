@@ -14,6 +14,8 @@ try {
   if(p==="/api/health")return r.fulfill({json:{success:true,storage:"operational"}});
   if(p==="/api/admin/quotes")return r.fulfill({json:{success:true,quotes:[quote]}});
   if(p==="/api/admin/stock")return r.fulfill({json:{success:true,stock:{cartons:null,published:false,status:"Sur demande",message:"",updatedAt:""}}});
+  if(p==="/api/admin/commercial/documents"&&method==="GET")return r.fulfill({json:{success:true,assetsReady:true}});
+  if(p==="/api/admin/commercial/documents/issue"&&method==="POST"){assert.deepEqual(r.request().postDataJSON(),{estimateId:1,confirmed:true});return r.fulfill({status:200,contentType:"application/pdf",body:"%PDF-1.4\n% fictional download fixture"});}
   if(p==="/api/admin/commercial"&&method==="GET")return r.fulfill({json:{success:true,...store}});
   if(method==="POST"&&p.startsWith("/api/admin/commercial/")){
    const body=r.request().postDataJSON();writes.push({p,body});
@@ -44,6 +46,13 @@ try {
  await f.locator('button[type=submit]').click();
  await page.locator("[data-crm-estimates]").getByText("DEV-2026-12-0001").waitFor();
  await page.getByRole("button",{name:"Aperçu / PDF"}).click();
+ await page.locator("[data-official-issue]").waitFor({state:"visible"});
+ page.once("dialog",d=>d.dismiss());
+ await page.locator("[data-official-issue]").click();
+ page.once("dialog",d=>d.accept());
+ const downloadPromise=page.waitForEvent("download");
+ await page.locator("[data-official-issue]").click();
+ const download=await downloadPromise;assert.equal(download.suggestedFilename(),"DEV-2026-12-0001.pdf");
  assert.match(await page.locator("[data-print-total]").innerText(),/18[^0-9]*000/);
  assert.match(await page.locator("[data-email-subject]").inputValue(),/DEV-2026-12-0001/);
  assert.match(await page.locator("[data-email-body]").inputValue(),/commercial@zepoulayiti.com/);
