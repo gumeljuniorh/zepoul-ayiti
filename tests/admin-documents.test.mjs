@@ -88,7 +88,13 @@ test("real browser: one upload, natural font size, two presentation modes, safe 
   await page.locator("#doc-generate").click();
   await page.locator("#doc-preview-step").waitFor({state:"visible",timeout:30000});
   assert.match(reference,/^ZP-ATT-[0-9]{8}-[A-F0-9]{12}$/);
-  const preview=Uint8Array.from(await page.evaluate(async()=>Array.from(new Uint8Array(await (await fetch(document.getElementById("doc-preview-frame").src)).arrayBuffer()))));
+  await page.locator("#doc-generate").waitFor({state:"visible"});
+  await page.locator("#doc-preview-pages canvas").nth(1).waitFor({state:"visible",timeout:30000});
+  assert.equal(await page.locator("#doc-preview-pages canvas").count(),2);
+  assert.equal(await page.locator("#doc-preview-step iframe").count(),0);
+  const visibleInk=await page.locator("#doc-preview-pages canvas").first().evaluate(canvas=>{const d=canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;let ink=0;for(let i=0;i<d.length;i+=4)if(d[i]<100&&d[i+1]<100&&d[i+2]<100)ink++;return ink;});
+  assert.ok(visibleInk>1000,"actual PDF canvas contains visible content");
+  const preview=Uint8Array.from(await page.evaluate(async()=>Array.from(new Uint8Array(await (await fetch(document.getElementById("doc-preview-open").href)).arrayBuffer()))));
   await page.locator("#doc-publish").click();assert.deepEqual(calls,["reserve"]);
   await page.locator("#doc-confirm-share").check();await page.locator("#doc-publish").click();
   await page.locator("#doc-publish-result").waitFor({state:"visible"});
