@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
   <link rel="preload" href="plus-jakarta-sans-variable-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="site.css?v=20261024-finish1" />
-  <link rel="stylesheet" href="admin.css?v=20261209-docs4" />
+  <link rel="stylesheet" href="admin.css?v=20261209-tabs1" />
 </head>
 <body class="admin-page" data-page="admin">
   <a class="skip-link" href="#admin-content">Aller au contenu principal</a>
@@ -25,7 +25,6 @@
       </a>
       <div class="admin-header-actions">
         <span class="system-pill" data-system-pill>Vérification du système</span>
-        <a class="admin-button admin-button-secondary" href="#gestion-documentaire">Gestion documentaire</a>
         <button class="admin-button admin-button-secondary" type="button" data-refresh>Actualiser</button>
         <a class="admin-button admin-button-primary" href="index.html">Voir le site</a>
       </div>
@@ -36,42 +35,19 @@
     <section class="admin-intro" aria-labelledby="dashboard-title">
       <div>
         <p class="admin-eyebrow">Espace protégé</p>
-        <h1 id="dashboard-title">Suivi des demandes de cotation</h1>
-        <p>Consultez les demandes reçues, attribuez leur suivi et actualisez leur statut commercial.</p>
+        <h1 id="dashboard-title">Administration</h1>
+        <p>Gérez vos demandes, votre stock et vos documents depuis un seul espace.</p>
       </div>
       <p class="admin-sync" data-last-sync>Dernière synchronisation : en attente</p>
     </section>
 
-    <section class="admin-panel" id="gestion-documentaire" aria-labelledby="doc-register-title">
-  <div class="panel-heading"><div><p class="admin-eyebrow">ZEPOUL VERIFY</p><h2 id="doc-register-title">Gestion documentaire</h2></div></div>
-  <p>Importez un PDF. Le système ajoute automatiquement le QR, le code et la référence de vérification.</p>
-  <form id="doc-register-form">
-    <label class="admin-field"><span>Type de document</span><select><option>Attestation de travail — 30 jours</option></select></label>
-    <label class="admin-field"><span>Présentation du PDF</span><select id="doc-layout"><option value="graham">PDF sans en-tête — ajouter Graham</option><option value="original">PDF avec en-tête — conserver l’original</option></select></label>
-    <label class="admin-field"><span>Importer le document PDF (1 Mo maximum)</span><input type="file" id="doc-pdf" accept="application/pdf,.pdf" /></label>
-    <p><small>Sans en-tête, le contenu est redimensionné proportionnellement à la zone utile Graham pour améliorer la lisibilité, sans recouvrir les zones de signature et de vérification. Avec en-tête, le format original est conservé. Le QR est placé dans le corps du document, à droite, au-dessus du pied de page. Un espace libre est réservé à la signature à gauche. Si le PDF original ne présente pas assez d’espace libre, une annexe est ajoutée. Ne pas utiliser de PDF signé numériquement ou contenant un formulaire actif.</small></p>
-    <button class="admin-button admin-button-primary" type="button" id="doc-generate">Générer l’aperçu authentifié</button>
-    <p id="doc-register-status" role="status" aria-live="polite"></p>
-    <div id="doc-preview-step" hidden>
-      <h3>Aperçu avant enregistrement</h3>
-      <p>Référence : <span id="doc-preview-ref"></span></p>
-      <div id="doc-preview-pages" aria-label="Aperçu du PDF final"></div>
-      <p id="doc-preview-note" role="status"></p>
-      <p><a id="doc-preview-open" download="apercu-provisoire.pdf">Télécharger l’aperçu provisoire (PDF)</a></p>
-      <p><label><input type="checkbox" id="doc-confirm-share" /> J’ai vérifié l’aperçu et j’autorise l’accès au PDF par toute personne qui détient son code de vérification.</label></p>
-      <button class="admin-button admin-button-primary" type="submit" id="doc-publish">Authentifier et enregistrer</button>
-    </div>
-    <div id="doc-publish-result" hidden>
-      <h3>Document enregistré</h3>
-      <p>Référence : <span id="doc-result-ref"></span></p>
-      <p>Expiration : <span id="doc-result-expiry"></span></p>
-      <p>SHA-256 : <span id="doc-result-hash" class="doc-break"></span></p>
-      <div class="dialog-actions"><a class="admin-button admin-button-secondary" id="doc-open-verify" target="_blank" rel="noopener noreferrer">Vérifier l’original</a><button class="admin-button admin-button-primary" type="button" id="doc-download-final">Télécharger le PDF authentifié</button></div>
-    </div>
-  </form>
-  <p><small>Traitement local du PDF dans votre navigateur. Seul le PDF définitif est transmis au registre lors de l’enregistrement. Les documents nécessitant un accès nominatif ne doivent pas être publiés ici.</small></p>
-</section>
-
+    <nav class="admin-tabs" aria-label="Navigation de l’administration" role="tablist">
+      <button id="tab-demandes" type="button" role="tab" aria-selected="true" aria-controls="demandes" data-admin-tab="demandes">Demandes</button>
+      <button id="tab-stock" type="button" role="tab" aria-selected="false" aria-controls="stock" tabindex="-1" data-admin-tab="stock">Stock</button>
+      <button id="tab-devis" type="button" role="tab" aria-selected="false" aria-controls="devis" tabindex="-1" data-admin-tab="devis">Devis</button>
+      <button id="tab-gestion-documentaire" type="button" role="tab" aria-selected="false" aria-controls="gestion-documentaire" tabindex="-1" data-admin-tab="gestion-documentaire">Documents</button>
+    </nav>
+    <div class="admin-tab-panel" id="demandes" role="tabpanel" aria-labelledby="tab-demandes">
     <section class="metric-grid" aria-label="Indicateurs commerciaux">
       <article class="metric-card">
         <span>Demandes affichées</span>
@@ -89,30 +65,6 @@
         <span>Confirmées</span>
         <strong data-metric="Confirmée">0</strong>
       </article>
-    </section>
-
-    <section class="admin-panel admin-stock-panel" aria-labelledby="stock-title">
-      <div class="panel-heading">
-        <div><p class="admin-eyebrow">Inventaire</p><h2 id="stock-title">Stock public</h2></div>
-      </div>
-      <form class="admin-stock-form" data-stock-form hidden>
-        <label class="admin-field"><span>Cartons disponibles</span><input type="number" min="0" max="9007199254740991" step="1" name="cartons" placeholder="Non renseigné" /></label>
-        <label class="admin-field"><span>Statut public</span><select name="status" required><option>Disponible</option><option>Stock limité</option><option>Sur demande</option><option>Indisponible</option></select></label>
-        <label class="admin-field admin-stock-wide"><span>Message public</span><textarea name="message" maxlength="240" rows="2"></textarea></label>
-        <label class="admin-stock-wide admin-stock-check"><input type="checkbox" name="published" /> Publier la quantité sur le site</label>
-        <div class="admin-stock-wide dialog-actions"><button class="admin-button admin-button-primary" type="submit">Enregistrer le stock</button></div>
-      </form>
-      <p class="admin-stock-message" data-stock-message role="status" aria-live="polite">Vérification de la disponibilité du stock...</p>
-    </section>
-
-    <section class="admin-panel" aria-labelledby="verify-admin-title">
-      <div class="panel-heading"><div><p class="admin-eyebrow">ZEPOUL VERIFY</p><h2 id="verify-admin-title">Gestion des devis</h2></div></div>
-      <p>Les devis sont enregistrés et validés automatiquement à leur création. Consultez l’original ou révoquez un devis si nécessaire. Aucun envoi au client n’est déclenché.</p>
-      <form id="verify-admin-form" class="admin-stock-form">
-        <label class="admin-field admin-stock-wide"><span>Code de vérification du PDF (64 caractères)</span><textarea name="token" rows="2" maxlength="80" autocomplete="off" spellcheck="false" required></textarea></label>
-        <div class="dialog-actions admin-stock-wide"><button class="admin-button admin-button-secondary" type="submit" value="inspect">Consulter l’original</button><button class="admin-button admin-button-secondary" type="submit" value="revoke">Révoquer</button></div>
-      </form>
-      <p id="verify-admin-status" role="status" aria-live="polite"></p>
     </section>
 
     <section class="admin-panel" aria-labelledby="requests-title">
@@ -166,6 +118,67 @@
         <p>Modifiez les filtres ou actualisez les données.</p>
       </div>
     </section>
+    </div>
+    <div class="admin-tab-panel" id="stock" role="tabpanel" aria-labelledby="tab-stock" hidden>
+    <section class="admin-panel admin-stock-panel" aria-labelledby="stock-title">
+      <div class="panel-heading">
+        <div><p class="admin-eyebrow">Inventaire</p><h2 id="stock-title">Stock public</h2></div>
+      </div>
+      <form class="admin-stock-form" data-stock-form hidden>
+        <label class="admin-field"><span>Cartons disponibles</span><input type="number" min="0" max="9007199254740991" step="1" name="cartons" placeholder="Non renseigné" /></label>
+        <label class="admin-field"><span>Statut public</span><select name="status" required><option>Disponible</option><option>Stock limité</option><option>Sur demande</option><option>Indisponible</option></select></label>
+        <label class="admin-field admin-stock-wide"><span>Message public</span><textarea name="message" maxlength="240" rows="2"></textarea></label>
+        <label class="admin-stock-wide admin-stock-check"><input type="checkbox" name="published" /> Publier la quantité sur le site</label>
+        <div class="admin-stock-wide dialog-actions"><button class="admin-button admin-button-primary" type="submit">Enregistrer le stock</button></div>
+      </form>
+      <p class="admin-stock-message" data-stock-message role="status" aria-live="polite">Vérification de la disponibilité du stock...</p>
+    </section>
+
+    </div>
+    <div class="admin-tab-panel" id="devis" role="tabpanel" aria-labelledby="tab-devis" hidden>
+    <section class="admin-panel" aria-labelledby="verify-admin-title">
+      <div class="panel-heading"><div><p class="admin-eyebrow">ZEPOUL VERIFY</p><h2 id="verify-admin-title">Gestion des devis</h2></div></div>
+      <p>Les devis sont enregistrés et validés automatiquement à leur création. Consultez l’original ou révoquez un devis si nécessaire. Aucun envoi au client n’est déclenché.</p>
+      <form id="verify-admin-form" class="admin-stock-form">
+        <label class="admin-field admin-stock-wide"><span>Code de vérification du PDF (64 caractères)</span><textarea name="token" rows="2" maxlength="80" autocomplete="off" spellcheck="false" required></textarea></label>
+        <div class="dialog-actions admin-stock-wide"><button class="admin-button admin-button-secondary" type="submit" value="inspect">Consulter l’original</button><button class="admin-button admin-button-secondary" type="submit" value="revoke">Révoquer</button></div>
+      </form>
+      <p id="verify-admin-status" role="status" aria-live="polite"></p>
+    </section>
+
+    </div>
+    <div class="admin-tab-panel" id="gestion-documentaire" role="tabpanel" aria-labelledby="tab-gestion-documentaire" hidden>
+    <section class="admin-panel" aria-labelledby="doc-register-title">
+  <div class="panel-heading"><div><p class="admin-eyebrow">ZEPOUL VERIFY</p><h2 id="doc-register-title">Gestion documentaire</h2></div></div>
+  <p>Importez un PDF. Le système ajoute automatiquement le QR, le code et la référence de vérification.</p>
+  <form id="doc-register-form">
+    <label class="admin-field"><span>Type de document</span><select><option>Attestation de travail — 30 jours</option></select></label>
+    <label class="admin-field"><span>Présentation du PDF</span><select id="doc-layout"><option value="graham">PDF sans en-tête — ajouter Graham</option><option value="original">PDF avec en-tête — conserver l’original</option></select></label>
+    <label class="admin-field"><span>Importer le document PDF (1 Mo maximum)</span><input type="file" id="doc-pdf" accept="application/pdf,.pdf" /></label>
+    <p><small>Sans en-tête, le contenu est redimensionné proportionnellement à la zone utile Graham pour améliorer la lisibilité, sans recouvrir les zones de signature et de vérification. Avec en-tête, le format original est conservé. Le QR est placé dans le corps du document, à droite, au-dessus du pied de page. Un espace libre est réservé à la signature à gauche. Si le PDF original ne présente pas assez d’espace libre, une annexe est ajoutée. Ne pas utiliser de PDF signé numériquement ou contenant un formulaire actif.</small></p>
+    <button class="admin-button admin-button-primary" type="button" id="doc-generate">Générer l’aperçu authentifié</button>
+    <p id="doc-register-status" role="status" aria-live="polite"></p>
+    <div id="doc-preview-step" hidden>
+      <h3>Aperçu avant enregistrement</h3>
+      <p>Référence : <span id="doc-preview-ref"></span></p>
+      <div id="doc-preview-pages" aria-label="Aperçu du PDF final"></div>
+      <p id="doc-preview-note" role="status"></p>
+      <p><a id="doc-preview-open" download="apercu-provisoire.pdf">Télécharger l’aperçu provisoire (PDF)</a></p>
+      <p><label><input type="checkbox" id="doc-confirm-share" /> J’ai vérifié l’aperçu et j’autorise l’accès au PDF par toute personne qui détient son code de vérification.</label></p>
+      <button class="admin-button admin-button-primary" type="submit" id="doc-publish">Authentifier et enregistrer</button>
+    </div>
+    <div id="doc-publish-result" hidden>
+      <h3>Document enregistré</h3>
+      <p>Référence : <span id="doc-result-ref"></span></p>
+      <p>Expiration : <span id="doc-result-expiry"></span></p>
+      <p>SHA-256 : <span id="doc-result-hash" class="doc-break"></span></p>
+      <div class="dialog-actions"><a class="admin-button admin-button-secondary" id="doc-open-verify" target="_blank" rel="noopener noreferrer">Vérifier l’original</a><button class="admin-button admin-button-primary" type="button" id="doc-download-final">Télécharger le PDF authentifié</button></div>
+    </div>
+  </form>
+  <p><small>Traitement local du PDF dans votre navigateur. Seul le PDF définitif est transmis au registre lors de l’enregistrement. Les documents nécessitant un accès nominatif ne doivent pas être publiés ici.</small></p>
+</section>
+
+    </div>
   </main>
 
   <dialog class="quote-dialog" data-quote-dialog aria-labelledby="dialog-title">
@@ -213,6 +226,7 @@
     </form>
   </dialog>
 
+  <script defer src="admin-tabs.js?v=20261209-tabs1"></script>
   <script defer src="admin.js?v=20261209-admin-validation2"></script>
   <script defer src="admin-verify.js?v=20261209-auto"></script>
   <script defer src="/verification/vendor/pdf-lib-1.17.1.min.js"></script>
