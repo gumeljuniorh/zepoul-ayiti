@@ -45,6 +45,8 @@
 
   function setLoading(loading) {
     state.loading = loading;
+    var exportButton = query("[data-export]");
+    if (exportButton) exportButton.disabled = loading || !state.quotes.length;
     queryAll("[data-refresh]").forEach(function (button) {
       button.disabled = loading;
       button.textContent = loading ? "Actualisation..." : "Actualiser";
@@ -172,7 +174,7 @@
       if (error.status === 403) {
         setMessage("Accès administratif non autorisé. Vérifiez la politique Cloudflare Access et l’adresse autorisée.", true);
       } else {
-        setMessage("Les données commerciales ne sont pas disponibles. Vérifiez le Worker, Apps Script et leurs secrets partagés.", true);
+        setMessage("Les données commerciales ne sont pas disponibles. Vérifiez le Worker et son service de stockage.", true);
       }
     } finally {
       setLoading(false);
@@ -284,6 +286,76 @@
     }
   }
 
+  var stockLoading = false;
+
+  function stockMessage(message) {
+    query("[data-stock-message]").textContent = message;
+  }
+
+  function renderStock(stock) {
+    var form = query("[data-stock-form]");
+    form.elements.cartons.value = stock.cartons == null ? "" : stock.cartons;
+    form.elements.status.value = stock.status || "Sur demande";
+    form.elements.message.value = stock.message || "";
+    form.elements.published.checked = stock.published === true;
+    form.hidden = false;
+    stockMessage("Dernière mise à jour : " + formatDate(stock.updatedAt, true));
+  }
+
+  async function loadStock() {
+    if (stockLoading) return;
+    stockLoading = true;
+    try {
+      var response = await fetch("/api/admin/stock", {headers:{"Accept":"application/json"},credentials:"same-origin",cache:"no-store"});
+      var data = await parseApiResponse(response);
+      if (!data.stock) throw new Error("stock_unavailable");
+      renderStock(data.stock);
+    } catch (error) {
+      query("[data-stock-form]").hidden = true;
+      stockMessage("Gestion du stock indisponible. Vérifiez le service ou attendez l'activation D1.");
+    } finally {stockLoading = false;}
+  }
+
+  async function saveStock(event) {
+    event.preventDefault();
+    if (stockLoading) return;
+    var form = event.currentTarget;
+    var raw = form.elements.cartons.value;
+    var cartons = raw === "" ? null : Number(raw);
+    if ((cartons !== null && (!Number.isSafeInteger(cartons) || cartons < 0)) || (form.elements.published.checked && cartons === null)) {
+      stockMessage("Saisissez une quantité entière valide avant de publier.");
+      return;
+    }
+    var submit = form.querySelector("button[type=submit]");
+    var payload = {cartons:cartons,status:form.elements.status.value,message:form.elements.message.value.trim(),published:form.elements.published.checked};
+    stockLoading = true; submit.disabled = true;
+    try {
+      var response = await fetch("/api/admin/stock", {method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},credentials:"same-origin",body:JSON.stringify(payload)});
+      var data = await parseApiResponse(response);
+      if (!data.stock) throw new Error("stock_unavailable");
+      renderStock(data.stock);
+      stockMessage("Stock enregistré. " + (data.stock.published ? "Publication active." : "Publication désactivée."));
+    } catch (error) {
+      stockMessage("Enregistrement non confirmé. Actualisez le stock avant de réessayer.");
+    } finally {stockLoading=false;submit.disabled=false;}
+  }
+
+  function exportQuotes() {
+    if (state.loading || !state.quotes.length) return;
+    var keys = ["rowNumber","submittedAt","institution","volume","email","phone","details","source","status","responsible","notes","zone","frequency","quoteId","updatedAt"];
+    var headers = ["Ligne","Date et heure","Client","Volume hebdomadaire","E-mail","WhatsApp","Précisions","Source","Statut","Responsable","Notes","Zone","Fréquence","Identifiant","Mise à jour"];
+    function csvCell(value) {
+      var s = String(value == null ? "" : value);
+      // Prevent spreadsheet formula execution, including leading control characters.
+      if (/^[\s\u0000-\u001f]*[=+\-@]/.test(s) || /^[\t\r\n]/.test(s)) s = "'" + s;
+      return '"' + s.replace(/"/g,'""') + '"';
+    }
+    var csv = [headers.map(csvCell).join(";")].concat(state.quotes.map(function (q) {return keys.map(function (k) {return csvCell(q[k]);}).join(";");})).join("\r\n");
+    var url = URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}));
+    var a = document.createElement("a"); a.href=url; a.download="zepoul-demandes-affichees.csv"; document.body.appendChild(a); a.click(); a.remove();
+    window.setTimeout(function(){URL.revokeObjectURL(url);},1000);
+  }
+
   function debounce(callback, delay) {
     var timer;
     return function () {
@@ -297,6 +369,7 @@
       button.addEventListener("click", function () {
         loadQuotes();
         checkHealth();
+        loadStock();
       });
     });
 
@@ -319,7 +392,12 @@
     var form = query("[data-quote-form]");
     if (form) form.addEventListener("submit", saveQuote);
 
+    var stockForm = query("[data-stock-form]");
+    if (stockForm) stockForm.addEventListener("submit", saveStock);
+    var exportButton = query("[data-export]");
+    if (exportButton) exportButton.addEventListener("click", exportQuotes);
     loadQuotes();
     checkHealth();
+    loadStock();
   });
 })();

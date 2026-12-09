@@ -342,3 +342,12 @@
 @media (prefers-reduced-motion: reduce) {
   .admin-button { transition: none; }
 }
+
+.admin-stock-panel { margin-bottom:22px; }
+.admin-stock-form { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:24px; }
+.admin-stock-form[hidden] { display:none; }
+.admin-stock-wide { grid-column:1/-1; }
+.admin-stock-check { display:flex;gap:10px;align-items:center; }
+.admin-stock-message { padding:0 24px 18px;margin:0;color:var(--admin-muted);font-size:.86rem; }
+.admin-filters [data-export] { grid-column:1/-1;justify-self:end; }
+@media(max-width:680px){.admin-stock-form {grid-template-columns:1fr;}}
