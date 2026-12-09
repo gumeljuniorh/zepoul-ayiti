@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test admin.test.mjs commercial-admin.test.mjs quote-form.test.mjs
+      - run: node --test admin.test.mjs commercial-admin.test.mjs verification.test.mjs quote-form.test.mjs
       - run: node scripts/seo-audit.mjs
       - name: Browser lifecycle and PDF rendering (fictional data only)
         run: |
@@ -23,3 +23,7 @@ jobs:
           cp scripts/commercial-browser-test.mjs "$RUNNER_TEMP/pw/test.mjs"
           python3 -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/server.log" 2>&1 &
           node "$RUNNER_TEMP/pw/test.mjs"
+          mkdir -p verification
+          sed '1,3d' verification.html > verification/index.html
+          cp scripts/verification-browser-test.mjs "$RUNNER_TEMP/pw/verification.mjs"
+          node "$RUNNER_TEMP/pw/verification.mjs"

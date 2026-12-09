@@ -27,3 +27,7 @@ exclude:
   - _site
   - .jekyll-cache
   - zepoul-cotation-update-20261030 (1)
+  - admin.test.mjs
+  - commercial-admin.test.mjs
+  - verification.test.mjs
+  - docs

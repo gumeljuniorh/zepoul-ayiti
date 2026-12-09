@@ -1,0 +1,39 @@
+---
+permalink: /verification/
+---
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Vérification de documents | Zepoul Ayiti</title>
+  <meta name="description" content="Vérifier un document émis par GL Zepoul Peyi et comparer son empreinte numérique." />
+  <link rel="icon" href="/logo-mark.jpg" />
+  <link rel="stylesheet" href="/verification.css?v=20261209-v1" />
+  <script defer src="/verification.js?v=20261209-v1"></script>
+</head>
+<body>
+  <header><div class="verify-header"><a href="/" aria-label="Zepoul Ayiti — Accueil"><img src="/logo-mark.jpg" width="48" height="48" alt="" /><span><strong>GL ZEPOUL PEYI</strong><small>ZEPOUL AYITI</small></span></a><a class="home-link" href="/">Retour au site</a></div></header>
+  <main>
+    <p class="eyebrow">Direction générale · Contrôle documentaire</p>
+    <h1>Vérification d’un document</h1>
+    <p class="lead">Vérifiez l’émission de votre devis et, si vous disposez du PDF original, son intégrité.</p>
+    <form id="verification-form">
+      <label for="code">Code de vérification</label>
+      <input id="code" name="token" type="text" maxlength="32" minlength="32" pattern="[a-fA-F0-9]{32}" required autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="Code à 32 caractères" aria-describedby="code-help" />
+      <small id="code-help">Le code figure sous le QR Code du document officiel.</small>
+      <label for="pdf">PDF original (facultatif)</label>
+      <input id="pdf" type="file" accept=".pdf,application/pdf" aria-describedby="file-help" />
+      <small id="file-help">Le fichier reste sur votre appareil. Seule son empreinte SHA-256 est transmise, avec le code. Taille maximale : 10 Mo.</small>
+      <button type="submit">Vérifier le document</button>
+    </form>
+    <section class="verify-result" id="result" aria-live="polite" role="status" hidden>
+      <h2 id="result-title"></h2><p id="result-message"></p><dl id="result-details"></dl>
+    </section>
+    <aside><h2>À savoir</h2><p>Un code reconnu confirme qu’un document a été enregistré par GL Zepoul Peyi. Pour vérifier le fichier lui-même, sélectionnez le PDF original. Un document modifié, imprimé puis numérisé ou réenregistré peut ne plus correspondre.</p><p>Ce contrôle interne ne constitue pas une signature électronique certifiée par une autorité indépendante. Il ne confirme ni un paiement, ni une commande, ni l’absence d’annulation ultérieure.</p><p>En cas de doute : <a href="mailto:commercial@zepoulayiti.com">commercial@zepoulayiti.com</a>.</p></aside>
+  </main>
+  <footer>GL Zepoul Peyi · Port-de-Paix, Haïti · <a href="/">www.zepoulayiti.com</a></footer>
+</body>
+</html>
