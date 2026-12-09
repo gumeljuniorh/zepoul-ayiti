@@ -51,6 +51,23 @@ test("real browser: one upload, natural font size, two presentation modes, safe 
   });
   await page.goto("http://127.0.0.1:"+server.address().port+"/admin.html");
   assert.equal(await page.evaluate(()=>Boolean(window.PDFLib)),true);
+  assert.equal(await page.locator("#demandes").isVisible(),true);
+  assert.equal(await page.locator("#gestion-documentaire").isVisible(),false);
+  await page.locator("#tab-stock").click();
+  assert.equal(await page.locator("#stock").isVisible(),true);
+  assert.equal(await page.locator("#demandes").isVisible(),false);
+  await page.locator("#tab-stock").press("ArrowRight");
+  assert.equal(await page.locator("#devis").isVisible(),true);
+  await page.locator("#tab-gestion-documentaire").click();
+  assert.equal(await page.locator("#gestion-documentaire").isVisible(),true);
+  assert.equal(await page.locator(".admin-tab-panel:not([hidden])").count(),1);
+  await page.reload();
+  assert.equal(await page.locator("#tab-gestion-documentaire").getAttribute("aria-selected"),"true");
+  assert.equal(await page.locator("#gestion-documentaire").isVisible(),true);
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.locator("#tab-stock").isVisible(),true);
+  assert.equal(await page.locator("#tab-gestion-documentaire").isVisible(),true);
+  await page.setViewportSize({width:1280,height:800});
   const source=await fixture(),original=await fixture(true),dense=await fixture(true,true),small=await fixture(false,false,true);
   // Exercise actual local PDF.js worker on both formats, using fixed synthetic references.
   const results=await page.evaluate(async({source,original,dense,small,reg})=>{
