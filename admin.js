@@ -4,7 +4,8 @@
   var state = {
     quotes: [],
     activeQuote: null,
-    loading: false
+    loading: false,
+    reloadPending: false
   };
 
   function query(selector, root) {
@@ -105,7 +106,7 @@
       clientCell.appendChild(createTextElement("small", quote.zone || "Zone à confirmer"));
 
       var needCell = document.createElement("td");
-      needCell.appendChild(createTextElement("strong", String(quote.volume || 0) + " cartons / semaine"));
+      needCell.appendChild(createTextElement("strong", String(quote.volume || 0) + " cartons"));
       needCell.appendChild(createTextElement("small", quote.frequency || "Fréquence à confirmer"));
 
       var contactCell = document.createElement("td");
@@ -136,7 +137,7 @@
 
   async function parseApiResponse(response) {
     var data = await response.json().catch(function () { return {}; });
-    if (!response.ok || data.success === false) {
+    if (!response.ok || !data || data.success !== true) {
       var error = new Error(data.error || "request_failed");
       error.status = response.status;
       throw error;
@@ -145,7 +146,7 @@
   }
 
   async function loadQuotes() {
-    if (state.loading) return;
+    if (state.loading) { state.reloadPending = true; return; }
     setLoading(true);
     setMessage("Chargement sécurisé des demandes...", false);
 
@@ -162,22 +163,25 @@
         cache: "no-store"
       });
       var data = await parseApiResponse(response);
-      state.quotes = Array.isArray(data.quotes) ? data.quotes : [];
+      if (!Array.isArray(data.quotes)) throw new Error("invalid_quotes_response");
+      state.quotes = data.quotes;
       renderQuotes();
-      setMessage("", false);
+      setMessage(state.quotes.length === 500 ? "500 demandes affichées au maximum. Affinez les filtres pour consulter d’autres dossiers." : "", false);
 
       var sync = query("[data-last-sync]");
       if (sync) sync.textContent = "Dernière synchronisation : " + formatDate(new Date(), true);
     } catch (error) {
       state.quotes = [];
       renderQuotes();
-      if (error.status === 403) {
+      query("[data-empty]").hidden = true;
+      if (error.status === 401 || error.status === 403) {
         setMessage("Accès administratif non autorisé. Vérifiez la politique Cloudflare Access et l’adresse autorisée.", true);
       } else {
         setMessage("Les données commerciales ne sont pas disponibles. Vérifiez le Worker et son service de stockage.", true);
       }
     } finally {
       setLoading(false);
+      if (state.reloadPending) { state.reloadPending = false; await loadQuotes(); }
     }
   }
 
@@ -223,10 +227,11 @@
     form.elements.responsible.value = quote.responsible || "";
     form.elements.notes.value = quote.notes || "";
     query("[data-dialog-status]").textContent = "";
+    query("[data-dialog-status]").classList.remove("is-error");
 
     summary.replaceChildren();
     addSummaryItem(summary, "Réception", formatDate(quote.submittedAt, true));
-    addSummaryItem(summary, "Volume", String(quote.volume || 0) + " cartons / semaine");
+    addSummaryItem(summary, "Volume", String(quote.volume || 0) + " cartons");
     addSummaryItem(summary, "Zone", quote.zone);
     addSummaryItem(summary, "Fréquence", quote.frequency);
     addSummaryItem(summary, "E-mail", quote.email);
@@ -312,7 +317,7 @@
       renderStock(data.stock);
     } catch (error) {
       query("[data-stock-form]").hidden = true;
-      stockMessage("Gestion du stock indisponible. Vérifiez le service ou attendez l'activation D1.");
+      stockMessage("Gestion du stock indisponible. Vérifiez votre accès administratif et le service de stockage.");
     } finally {stockLoading = false;}
   }
 
@@ -343,7 +348,7 @@
   function exportQuotes() {
     if (state.loading || !state.quotes.length) return;
     var keys = ["rowNumber","submittedAt","institution","volume","email","phone","details","source","status","responsible","notes","zone","frequency","reference","quoteId","updatedAt"];
-    var headers = ["Ligne","Date et heure","Client","Volume hebdomadaire","E-mail","WhatsApp","Précisions","Source","Statut","Responsable","Notes","Zone","Fréquence","Référence commerciale","Identifiant technique","Mise à jour"];
+    var headers = ["Ligne","Date et heure","Client","Quantité (cartons)","E-mail","WhatsApp","Précisions","Source","Statut","Responsable","Notes","Zone","Fréquence","Référence commerciale","Identifiant technique","Mise à jour"];
     function csvCell(value) {
       var s = String(value == null ? "" : value);
       // Prevent spreadsheet formula execution, including leading control characters.

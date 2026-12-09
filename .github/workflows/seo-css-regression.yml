@@ -27,3 +27,6 @@ jobs:
         run: node scripts/seo-audit.mjs
       - name: Test quote submission and Turnstile contract
         run: node --test quote-form.test.mjs
+
+      - name: Test administrative data contracts
+        run: node --test admin.test.mjs
