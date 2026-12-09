@@ -34,7 +34,8 @@ export async function inspectPdfContent(source){
       rows[y]=1;if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;
      }
     }
-    if(maxX<0&&(await p.getTextContent()).items.some(t=>t.str?.trim()))throw Error("Le rendu des polices n’a pas pu être confirmé. Réexportez le PDF avec les polices incorporées.");
+    const text=(await p.getTextContent()).items;
+    if(maxX<0&&text.some(t=>t.str?.trim()))throw Error("Le rendu des polices n’a pas pu être confirmé. Réexportez le PDF avec les polices incorporées.");
     const pad=8;
     // Conservative padding around all visible marks. Empty pages are retained in full.
     const bounds=maxX<0?{left:0,right:width,bottom:0,top:height}:{
@@ -52,7 +53,12 @@ export async function inspectPdfContent(source){
       if(clear){blankFooter=y;break;}
      }
     }
-    results.push({width,height,bounds,blankFooter});
+    // A character-weighted median estimates body text without letting a short
+    // large heading determine the scale of the entire letter.
+    const sizes=text.filter(t=>typeof t.str==="string"&&t.str.trim().length>=12&&t.transform?.length>=6).map(t=>({size:Math.hypot(t.transform[2],t.transform[3]),weight:t.str.trim().length})).filter(t=>Number.isFinite(t.size)&&t.size>=3&&t.size<=30).sort((a,b)=>a.size-b.size);
+    let bodySize=null,weight=0;const half=sizes.reduce((n,t)=>n+t.weight,0)/2;
+    for(const t of sizes){weight+=t.weight;if(weight>=half){bodySize=t.size;break;}}
+    results.push({width,height,bounds,blankFooter,bodySize});
    }finally{canvas.width=canvas.height=0;p.cleanup();}
   }
   return results;
