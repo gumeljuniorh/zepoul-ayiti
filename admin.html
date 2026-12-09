@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
   <link rel="preload" href="plus-jakarta-sans-variable-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="site.css?v=20261024-finish1" />
-  <link rel="stylesheet" href="admin.css?v=20261209-tabs1" />
+  <link rel="stylesheet" href="admin.css?v=20261209-verify4" />
 </head>
 <body class="admin-page" data-page="admin">
   <a class="skip-link" href="#admin-content">Aller au contenu principal</a>
@@ -44,7 +44,7 @@
     <nav class="admin-tabs" aria-label="Navigation de l’administration" role="tablist">
       <button id="tab-demandes" type="button" role="tab" aria-selected="true" aria-controls="demandes" data-admin-tab="demandes">Demandes</button>
       <button id="tab-stock" type="button" role="tab" aria-selected="false" aria-controls="stock" tabindex="-1" data-admin-tab="stock">Stock</button>
-      <button id="tab-devis" type="button" role="tab" aria-selected="false" aria-controls="devis" tabindex="-1" data-admin-tab="devis">Devis</button>
+      <button id="tab-devis" type="button" role="tab" aria-selected="false" aria-controls="devis" tabindex="-1" data-admin-tab="devis">Vérification</button>
       <button id="tab-gestion-documentaire" type="button" role="tab" aria-selected="false" aria-controls="gestion-documentaire" tabindex="-1" data-admin-tab="gestion-documentaire">Documents</button>
     </nav>
     <div class="admin-tab-panel" id="demandes" role="tabpanel" aria-labelledby="tab-demandes">
@@ -136,14 +136,37 @@
 
     </div>
     <div class="admin-tab-panel" id="devis" role="tabpanel" aria-labelledby="tab-devis" hidden>
-    <section class="admin-panel" aria-labelledby="verify-admin-title">
-      <div class="panel-heading"><div><p class="admin-eyebrow">ZEPOUL VERIFY</p><h2 id="verify-admin-title">Gestion des devis</h2></div></div>
-      <p>Les devis sont enregistrés et validés automatiquement à leur création. Consultez l’original ou révoquez un devis si nécessaire. Aucun envoi au client n’est déclenché.</p>
-      <form id="verify-admin-form" class="admin-stock-form">
-        <label class="admin-field admin-stock-wide"><span>Code de vérification du PDF (64 caractères)</span><textarea name="token" rows="2" maxlength="80" autocomplete="off" spellcheck="false" required></textarea></label>
-        <div class="dialog-actions admin-stock-wide"><button class="admin-button admin-button-secondary" type="submit" value="inspect">Consulter l’original</button><button class="admin-button admin-button-secondary" type="submit" value="revoke">Révoquer</button></div>
-      </form>
-      <p id="verify-admin-status" role="status" aria-live="polite"></p>
+    <section class="admin-panel admin-verification" aria-labelledby="verify-admin-title">
+      <div class="panel-heading"><div><p class="admin-eyebrow">ZEPOUL VERIFY</p><h2 id="verify-admin-title">Vérification des documents</h2></div></div>
+      <div class="admin-verification-content">
+        <p>Vérifiez tous les PDF enregistrés dans le registre, qu’il s’agisse d’un devis ou d’une attestation de travail. Saisissez le code figurant sur le document, téléchargez l’original et comparez le fichier reçu.</p>
+        <form id="lookup" data-admin-lookup><label for="token">Code de vérification</label><input id="token" name="token" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80" required><button>Vérifier</button></form>
+<p id="status" role="status" aria-live="polite">Aucun document sélectionné.</p>
+<div id="result" hidden>
+<dl id="metadata"></dl>
+<div class="document-panel">
+<h3>Original enregistré par GL Zepoul Peyi</h3>
+<p id="preview-status" role="status" aria-live="polite"></p>
+<div class="document-actions">
+<a id="download" class="action primary" download hidden>Télécharger le PDF original</a>
+<a id="open" class="action secondary" target="_blank" rel="noopener noreferrer" hidden>Ouvrir le PDF original</a>
+</div>
+<p class="preview-help">Vérifiez que toutes les informations du document reçu correspondent à celles de l’original : texte, noms, dates, montants, référence et, le cas échéant, signatures et cachets. En cas de différence, contactez GL Zepoul Peyi avant d’accepter le document.</p>
+<div id="preview-pages" aria-label="Aperçu de l’original enregistré" hidden></div>
+<p id="preview-note" role="status" aria-live="polite"></p>
+</div>
+<hr>
+<h3>Comparer le document reçu</h3>
+<p>Si vous disposez du PDF reçu, sélectionnez-le pour comparer son empreinte SHA-256 à celle de l’original. Le fichier reste sur votre appareil. Pour un document papier, comparez visuellement son contenu, sa date et sa référence avec l’original affiché.</p>
+<label for="check">Sélectionner le PDF reçu</label>
+<input type="file" accept="application/pdf,.pdf" id="check" disabled><p id="integrity" role="status" aria-live="polite"></p>
+</div>
+
+        <div class="admin-verification-actions" id="verify-admin-actions" hidden>
+          <button class="admin-button admin-button-secondary" type="button" id="verify-admin-revoke" disabled>Révoquer ce document</button>
+          <p id="verify-admin-status" role="status" aria-live="polite"></p>
+        </div>
+      </div>
     </section>
 
     </div>
@@ -226,9 +249,10 @@
     </form>
   </dialog>
 
-  <script defer src="admin-tabs.js?v=20261209-tabs1"></script>
+  <script defer src="admin-tabs.js?v=20261209-verify4"></script>
   <script defer src="admin.js?v=20261209-admin-validation2"></script>
-  <script defer src="admin-verify.js?v=20261209-auto"></script>
+  <script defer src="/verification/verify.js?v=20261209-verify4"></script>
+  <script defer src="admin-verify.js?v=20261209-verify4"></script>
   <script defer src="/verification/vendor/pdf-lib-1.17.1.min.js"></script>
   <script type="module" src="admin-documents.mjs?v=20261209-docs4"></script>
 </body>
