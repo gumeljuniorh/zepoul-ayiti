@@ -351,3 +351,5 @@
 .admin-stock-message { padding:0 24px 18px;margin:0;color:var(--admin-muted);font-size:.86rem; }
 .admin-filters [data-export] { grid-column:1/-1;justify-self:end; }
 @media(max-width:680px){.admin-stock-form {grid-template-columns:1fr;}}
+
+.doc-qr-canvas{display:block;max-width:100%;width:320px;height:auto;border:1px solid #d9dee5;margin:12px 0}.doc-break{overflow-wrap:anywhere}#doc-register-form .admin-field{margin:12px 0}#doc-register-form p{margin:12px 0}#doc-register-form [hidden]{display:none!important}#doc-publish-result{border-top:1px solid #d9dee5;padding-top:16px}
