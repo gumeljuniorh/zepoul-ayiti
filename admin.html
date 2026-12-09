@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
   <link rel="preload" href="plus-jakarta-sans-variable-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="site.css?v=20261024-finish1" />
-  <link rel="stylesheet" href="admin.css?v=20261209-verify5" />
+  <link rel="stylesheet" href="admin.css?v=20261209-docs6" />
 </head>
 <body class="admin-page" data-page="admin">
   <a class="skip-link" href="#admin-content">Aller au contenu principal</a>
@@ -180,7 +180,16 @@
     <p><small>La période de vérification commence à la publication et ne modifie pas la durée juridique du contrat ou du document. Les devis automatiques restent valables 15 jours.</small></p>
     <label class="admin-field"><span>Présentation du PDF</span><select id="doc-layout"><option value="graham">PDF sans en-tête — ajouter Graham</option><option value="original">PDF avec en-tête — conserver l’original</option></select></label>
     <label class="admin-field"><span>Importer le document PDF (1 Mo maximum)</span><input type="file" id="doc-pdf" accept="application/pdf,.pdf" /></label>
-    <p><small>Sans en-tête, le contenu est redimensionné proportionnellement à la zone utile Graham pour améliorer la lisibilité, sans recouvrir les zones de signature et de vérification. Avec en-tête, le format original est conservé. Le QR est placé dans le corps du document, à droite, au-dessus du pied de page. Un espace libre est réservé à la signature à gauche. Si le PDF original ne présente pas assez d’espace libre, une annexe est ajoutée. Ne pas utiliser de PDF signé numériquement ou contenant un formulaire actif.</small></p>
+    <div id="doc-placement-controls" hidden>
+      <label class="admin-field"><span>Position de l’authentification</span><select id="doc-placement"><option value="auto">Automatique — même page</option><option value="manual">Choisir la position sur le PDF</option></select></label>
+      <div id="doc-manual-placement" hidden>
+        <p>Choisissez le centre du bloc de vérification sur la dernière page. Le système vérifie que cette zone ne recouvre aucun contenu.</p>
+        <button class="admin-button admin-button-secondary" type="button" id="doc-place-preview">Afficher la dernière page et choisir</button>
+        <div id="doc-placement-pages" aria-label="Dernière page du PDF source"></div>
+        <div class="doc-position-grid"><label class="admin-field"><span>Horizontal (%)</span><input id="doc-position-x" type="number" min="0" max="100" step="0.1" value="68"></label><label class="admin-field"><span>Vertical (%) depuis le haut</span><input id="doc-position-y" type="number" min="0" max="100" step="0.1" value="66"></label></div>
+      </div>
+    </div>
+    <p><small>Sans en-tête, le contenu est redimensionné proportionnellement à la zone utile Graham pour améliorer la lisibilité, sans recouvrir les zones de signature et de vérification. Avec en-tête, le format original est conservé. Le QR est placé dans le corps du document, à droite, au-dessus du pied de page. Un espace libre est réservé à la signature à gauche. Aucune page supplémentaire n’est ajoutée : choisissez une zone libre ou ajustez le PDF source si nécessaire. Ne pas utiliser de PDF signé numériquement ou contenant un formulaire actif.</small></p>
     <button class="admin-button admin-button-primary" type="button" id="doc-generate">Générer l’aperçu authentifié</button>
     <p id="doc-register-status" role="status" aria-live="polite"></p>
     <div id="doc-preview-step" hidden>
@@ -255,6 +264,6 @@
   <script defer src="admin.js?v=20261209-admin-validation2"></script>
   <script defer src="/verification/verify.js?v=20261209-verify5"></script>
   <script defer src="/verification/vendor/pdf-lib-1.17.1.min.js"></script>
-  <script type="module" src="admin-documents.mjs?v=20261209-docs5"></script>
+  <script type="module" src="admin-documents.mjs?v=20261209-docs6"></script>
 </body>
 </html>
