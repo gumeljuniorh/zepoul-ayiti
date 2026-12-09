@@ -1,6 +1,6 @@
 import qrcode from "./qrcode.mjs";
 import {logoB64} from "./graham-logo.mjs";
-import {inspectPdfContent} from "./pdf-content-bounds.mjs";
+import {inspectPdfContent} from "./pdf-content-bounds.mjs?v=20261209-docs3";
 
 // Preserve vector artwork and natural text size. Only verified blank margins
 // may be cropped; use a separate authentication page when no safe band exists.
