@@ -206,7 +206,9 @@
       <p>Référence : <span id="doc-result-ref"></span></p>
       <p>Expiration : <span id="doc-result-expiry"></span></p>
       <p>SHA-256 : <span id="doc-result-hash" class="doc-break"></span></p>
-      <div class="dialog-actions"><a class="admin-button admin-button-secondary" id="doc-open-verify" target="_blank" rel="noopener noreferrer">Vérifier l’original</a><button class="admin-button admin-button-primary" type="button" id="doc-download-final">Télécharger le PDF authentifié</button></div>
+      <label class="admin-field"><span>Lien direct de vérification</span><input id="doc-result-link" type="url" readonly autocomplete="off" spellcheck="false"></label>
+      <p><small>Partagez ce lien uniquement avec les destinataires autorisés à consulter le document.</small></p>
+      <div class="dialog-actions"><button class="admin-button admin-button-secondary" type="button" id="doc-copy-link">Copier le lien</button><a class="admin-button admin-button-secondary" id="doc-open-verify" target="_blank" rel="noopener noreferrer">Vérifier l’original</a><button class="admin-button admin-button-primary" type="button" id="doc-download-final">Télécharger le PDF authentifié</button></div>
     </div>
   </form>
   <p><small>Traitement local du PDF dans votre navigateur. Seul le PDF définitif est transmis au registre lors de l’enregistrement. Les documents nécessitant un accès nominatif ne doivent pas être publiés ici.</small></p>
@@ -264,6 +266,6 @@
   <script defer src="admin.js?v=20261209-admin-validation2"></script>
   <script defer src="/verification/verify.js?v=20261209-verify5"></script>
   <script defer src="/verification/vendor/pdf-lib-1.17.1.min.js"></script>
-  <script type="module" src="admin-documents.mjs?v=20261209-docs6"></script>
+  <script type="module" src="admin-documents.mjs?v=20261209-docs7"></script>
 </body>
 </html>
