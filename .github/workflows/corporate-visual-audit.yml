@@ -1,0 +1,100 @@
+name: Corporate 2.0 browser regression
+on:
+  push:
+    branches: [diagnostics/turnstile-browser-20261209]
+    paths: ['.github/workflows/corporate-visual-audit.yml']
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6543dd50c18554f55d2922de09f8a2a5756c7e96
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run browser layout and interaction checks against local fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/pw" --no-package-lock playwright
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install chromium
+          mkdir -p "$RUNNER_TEMP/screens"
+          python3 - <<'PY'
+          import pathlib,re
+          for p in pathlib.Path('.').glob('*.html'):
+              s=p.read_text()
+              m=re.match(r'^---\n(.*?)\n---\n',s,re.S)
+              if m:
+                  route=re.search(r'^permalink:\s*(/[^\n]*)',m[1],re.M)
+                  if route:
+                      dest=pathlib.Path(route[1].strip('/'))/'index.html'
+                      dest.parent.mkdir(parents=True,exist_ok=True)
+                      dest.write_text(s[m.end():])
+          PY
+          python3 -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/server.log" 2>&1 &
+          cat > "$RUNNER_TEMP/pw/test.cjs" <<'JS'
+          const {chromium}=require('playwright');
+          const assert=require('node:assert/strict');
+          const urls=['/','/entreprise/','/produits/','/expertise/','/vision/','/communications/','/contact/','/cotation/','/social/','/fournisseur-oeufs-haiti/','/mentions-legales/','/politique-confidentialite/','/merci/','/404.html','/girard-gumel-j-henry/','/admin.html'];
+          (async()=>{
+            const browser=await chromium.launch({headless:true});
+            let failures=[];
+            try{
+              for(const width of [390,768,1440]) for(const scheme of ['light','dark']){
+                const ctx=await browser.newContext({viewport:{width,height:900},colorScheme:scheme});
+                await ctx.route('**/*',async r=>{
+                  const u=new URL(r.request().url());
+                  if(u.hostname!=='127.0.0.1')return r.abort();
+                  if(u.pathname==='/api/inventory')return r.fulfill({json:{success:true,published:false,cartons:null,status:'',updatedAt:'',message:''}});
+                  if(u.pathname==='/api/health')return r.fulfill({json:{success:true,storage:'operational'}});
+                  if(u.pathname.startsWith('/api/admin/'))return r.fulfill({json:u.pathname.endsWith('stock')?{success:true,stock:{cartons:23,published:false,status:'Sur demande',message:'',updatedAt:''}}:{success:true,quotes:[{rowNumber:2,quoteId:'fixture-id',reference:'ZP-2026-12-0001',institution:'Client fictif',volume:23,status:'Nouvelle',zone:'Port-de-Paix',frequency:'Régulier',submittedAt:'2026-12-09T09:10:15Z'}]}});
+                  if(u.pathname.startsWith('/api/'))return r.abort();
+                  return r.continue();
+                });
+                const page=await ctx.newPage();
+                for(const path of urls){
+                  try {
+                    const response=await page.goto('http://127.0.0.1:8765'+path,{waitUntil:'domcontentloaded'});
+                    assert.equal(response.status(),200);
+                    await page.evaluate(()=>document.fonts.ready);
+                    if(path==='/admin.html')await page.locator('[data-stock-form]').waitFor({state:'visible',timeout:4000});
+                    const result=await page.evaluate(()=>{
+                      const css=[...document.styleSheets].some(s=>s.href?.includes('/corporate.css'));
+                      const h=document.querySelector('h1');
+                      const main=document.querySelector('main');
+                      return {doc:document.documentElement.scrollWidth,css,heading:h?.innerText,headingCount:document.querySelectorAll('h1').length,mainWidth:main?.getBoundingClientRect().width,overflow:[...document.querySelectorAll('main *')].filter(e=>e.getBoundingClientRect().right>innerWidth+2&&e.getBoundingClientRect().width>0&&!e.closest('.table-scroll')).slice(0,5).map(e=>e.className?.toString())};
+                    });
+                    console.log(JSON.stringify({path,width,scheme,...result}));
+                    assert(result.css,'stylesheet missing');assert.equal(result.headingCount,1);assert(result.doc<=width+1,JSON.stringify(result));
+                    if(path==='/cotation/'){
+                      assert.equal(await page.locator('#quote-turnstile').getAttribute('data-action'),'quote');
+                      assert.equal(await page.locator('#quote-form').getAttribute('action'),'/api/quote');
+                      assert(await page.locator('#quote-form button[type=submit]').isVisible());
+                      assert.equal(await page.locator('#quote-whatsapp-preview').isVisible(),false);
+                      const dimensions=await page.locator('.turnstile-verification').evaluate(el=>({width:el.clientWidth,padding:parseFloat(getComputedStyle(el).paddingLeft)+parseFloat(getComputedStyle(el).paddingRight)}));
+                      assert(dimensions.width-dimensions.padding>=300,'Turnstile widget space insufficient '+JSON.stringify(dimensions));
+                    }
+                    if(path==='/communications/'){await page.locator('[data-lightbox-open]').first().click();assert(await page.locator('.lightbox.open').isVisible());await page.keyboard.press('Escape');assert.equal(await page.locator('.lightbox.open').count(),0);}
+                    if(path==='/admin.html')assert(await page.locator('[data-table-container]').isVisible());
+                    if(width===390&&path==='/entreprise/'){await page.locator('.menu-toggle').click();assert.equal(await page.locator('#mobile-menu').getAttribute('aria-hidden'),'false');await page.locator('.menu-toggle').click();}
+                    if([390,1440].includes(width)&&scheme==='light'&&['/','/entreprise/','/produits/','/cotation/','/communications/','/admin.html'].includes(path))await page.screenshot({path:process.env.RUNNER_TEMP+'/screens/'+width+'-'+(path==='/'?'home':path.replaceAll('/','').replace('.html',''))+'.png',fullPage:true});
+                  }catch(e){failures.push({path,width,scheme,error:String(e).slice(0,500)});}
+                }
+                await ctx.close();
+              }
+            }finally{await browser.close();}
+            console.log('FAILURES='+JSON.stringify(failures));assert.equal(failures.length,0);
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node "$RUNNER_TEMP/pw/test.cjs"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: corporate-2-visuals
+          path: ${{ runner.temp }}/screens
+          retention-days: 2
