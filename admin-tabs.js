@@ -9,10 +9,10 @@ function select(id,updateHash=false,focus=false){
   t.setAttribute("aria-selected",String(active));t.tabIndex=active?0:-1;
   const panel=document.getElementById(t.getAttribute("aria-controls"));if(panel)panel.hidden=!active;
  }
- if(updateHash&&location.hash!=="#"+id)history.replaceState(null,"","#"+id);
+ if(updateHash){const hash="#"+(id==="devis"?"verification":id);if(location.hash!==hash)history.replaceState(null,"",hash);}
  if(focus)tab.focus();
 }
-function initial(){const id=location.hash.slice(1);select(byId.has(id)?id:"demandes");}
+function initial(){const id=location.hash.slice(1);select(id==="verification"?"devis":byId.has(id)?id:"demandes");}
 for(const [i,tab] of tabs.entries()){
  tab.addEventListener("click",()=>select(tab.dataset.adminTab,true));
  tab.addEventListener("keydown",e=>{

@@ -119,8 +119,38 @@ test("real browser: one upload, natural font size, two presentation modes, safe 
   assert.deepEqual(calls,["reserve","publish"]);assert.deepEqual(stored,preview);
   assert.equal(await page.locator("#doc-publish").isDisabled(),true);
   assert.deepEqual(errors,[]);
-  // Check the recipient-facing viewer with the actual configured CSP.
+  // The protected verification tab accepts all registered document types,
+  // keeps document creation independent, and allows a local comparison.
   await page.unroute("**/api/**");
+  let registryType="employment",registryStatus="valid";
+  await page.route("**/api/verification",async route=>{
+   const p=route.request().postDataJSON();assert.equal(p.token,token);
+   if(p.kind==="pdf")return route.fulfill({status:200,contentType:"application/pdf",body:Buffer.from(stored)});
+   return route.fulfill({json:{reference,type:registryType,status:registryStatus,issuedAt:"2026-12-09",expiresAt:"2027-01-08",sha256:await sha(stored)}});
+  });
+  await page.route("**/api/admin/documents",async route=>{
+   const p=route.request().postDataJSON();assert.equal(p.action,"revoke");assert.equal(p.token,token);
+   registryStatus="revoked";return route.fulfill({json:{reference,status:"revoked"}});
+  });
+  await page.locator("#tab-devis").click();
+  assert.match(page.url(),/#verification$/);
+  await page.locator("#token").fill(token);
+  await page.locator("#lookup button").click();
+  await page.locator("#preview-pages canvas").nth(1).waitFor({state:"visible",timeout:30000});
+  assert.match(await page.locator("#metadata").textContent(),/Attestation de travail/);
+  await page.locator("#check").setInputFiles({name:"received.pdf",mimeType:"application/pdf",buffer:Buffer.from(stored)});
+  await page.locator("#integrity").filter({hasText:"strictement identique"}).waitFor();
+  registryType="quotation";
+  await page.locator("#lookup button").click();
+  await page.locator("#metadata").filter({hasText:"Devis commercial"}).waitFor();
+  await page.locator("#preview-pages canvas").nth(1).waitFor({state:"visible",timeout:30000});
+  assert.equal(await page.locator("#verify-admin-revoke").isEnabled(),true);
+  page.once("dialog",dialog=>dialog.accept());
+  await page.locator("#verify-admin-revoke").click();
+  await page.locator("#status").filter({hasText:"révoqué"}).waitFor();
+  assert.equal(await page.locator("#verify-admin-revoke").isDisabled(),true);
+  await page.unroute("**/api/verification");await page.unroute("**/api/admin/documents");
+  // Check the recipient-facing viewer with the actual configured CSP.
   await page.route("**/api/verification",async route=>{
    const p=route.request().postDataJSON();assert.equal(p.token,token);
    if(p.kind==="pdf")return route.fulfill({status:200,contentType:"application/pdf",body:Buffer.from(stored)});
