@@ -5,6 +5,9 @@ on:
       - 'admin-documents.mjs'
       - 'verification/qrcode.mjs'
       - 'verification/document-compose.mjs'
+      - 'verification/pdf-content-bounds.mjs'
+      - 'verification/vendor/pdfjs-4.10.38/**'
+      - 'admin.html'
       - 'verification/graham-logo.mjs'
       - 'verification/vendor/pdf-lib-1.17.1.min.js'
       - 'tests/admin-documents.test.mjs'
@@ -18,6 +21,9 @@ on:
       - 'admin-documents.mjs'
       - 'verification/qrcode.mjs'
       - 'verification/document-compose.mjs'
+      - 'verification/pdf-content-bounds.mjs'
+      - 'verification/vendor/pdfjs-4.10.38/**'
+      - 'admin.html'
       - 'verification/graham-logo.mjs'
       - 'verification/vendor/pdf-lib-1.17.1.min.js'
       - 'tests/admin-documents.test.mjs'
@@ -30,7 +36,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,6 +44,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install pinned browser test runner
+        run: |
+          npm install --prefix /tmp/zepoul-browser-test --no-audit --no-fund --ignore-scripts playwright-core@1.51.1
+          if command -v google-chrome >/dev/null; then echo "ZEPOUL_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"; else /tmp/zepoul-browser-test/node_modules/.bin/playwright-core install chromium; fi
       - name: Test automatic PDF preparation and exact publication
         run: |
           mkdir -p /tmp/document-tests
@@ -48,16 +58,19 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq poppler-utils zbar-tools
-          for mode in graham original; do
+          for mode in graham original annex; do
             pdfinfo /tmp/document-tests/$mode.pdf
             pdftotext -layout /tmp/document-tests/$mode.pdf /tmp/document-tests/$mode.txt
             grep -F 'Derniere ligne du contenu original 2' /tmp/document-tests/$mode.txt
             grep -F 'ZP-ATT-20261209-ABCDEF123456' /tmp/document-tests/$mode.txt
-            pdftoppm -r 200 -png -f 2 -l 2 /tmp/document-tests/$mode.pdf /tmp/document-tests/$mode
-            test "$(zbarimg --quiet --raw /tmp/document-tests/$mode-2.png 2>/dev/null)" = "https://www.zepoulayiti.com/verification/#$(printf 'a%.0s' {1..64})"
+            page=2; if [[ "$mode" == annex ]]; then page=3; fi
+            pdftoppm -r 200 -png -f "$page" -l "$page" /tmp/document-tests/$mode.pdf /tmp/document-tests/$mode
+            test "$(zbarimg --quiet --raw /tmp/document-tests/$mode-$page.png 2>/dev/null)" = "https://www.zepoulayiti.com/verification/#$(printf 'a%.0s' {1..64})"
           done
           grep -F 'GL ZEPOUL PEYI' /tmp/document-tests/graham.txt
           ! grep -F 'GL ZEPOUL PEYI' /tmp/document-tests/original.txt
+          grep -F 'PIED DE PAGE ORIGINAL' /tmp/document-tests/original.txt
+          grep -F 'Annexe de vérification' /tmp/document-tests/annex.txt
       - uses: actions/upload-artifact@v4
         with:
           name: synthetic-authenticated-document-previews
