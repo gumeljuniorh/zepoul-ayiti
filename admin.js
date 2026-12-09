@@ -138,7 +138,7 @@
   async function parseApiResponse(response) {
     var data = await response.json().catch(function () { return {}; });
     if (!response.ok || !data || data.success !== true) {
-      var error = new Error(data.error || "request_failed");
+      var error = new Error((data && data.error) || "request_failed");
       error.status = response.status;
       throw error;
     }
