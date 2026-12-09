@@ -50,7 +50,7 @@ test("real browser: one upload, natural font size, two presentation modes, safe 
    return route.fulfill({json:{reference,sha256:await sha(stored),expiresAt:"2027-01-08T00:00:00Z",status:"valid"}});
   });
   await page.goto("http://127.0.0.1:"+server.address().port+"/admin.html");
-  await page.waitForFunction(()=>Boolean(window.PDFLib));
+  assert.equal(await page.evaluate(()=>Boolean(window.PDFLib)),true);
   const source=await fixture(),original=await fixture(true),dense=await fixture(true,true);
   // Exercise actual local PDF.js worker on both formats, using fixed synthetic references.
   const results=await page.evaluate(async({source,original,dense,reg})=>{
@@ -82,12 +82,12 @@ test("real browser: one upload, natural font size, two presentation modes, safe 
   await page.locator("#doc-layout").selectOption("graham");
   await page.locator("#doc-pdf").setInputFiles({name:"fixture.pdf",mimeType:"application/pdf",buffer:Buffer.from(source)});
   await page.locator("#doc-generate").click();
-  await page.waitForFunction(()=>!document.getElementById("doc-preview-step").hidden,{},{timeout:30000});
+  await page.locator("#doc-preview-step").waitFor({state:"visible",timeout:30000});
   assert.match(reference,/^ZP-ATT-[0-9]{8}-[A-F0-9]{12}$/);
   const preview=Uint8Array.from(await page.evaluate(async()=>Array.from(new Uint8Array(await (await fetch(document.getElementById("doc-preview-frame").src)).arrayBuffer()))));
   await page.locator("#doc-publish").click();assert.deepEqual(calls,["reserve"]);
   await page.locator("#doc-confirm-share").check();await page.locator("#doc-publish").click();
-  await page.waitForFunction(()=>!document.getElementById("doc-publish-result").hidden);
+  await page.locator("#doc-publish-result").waitFor({state:"visible"});
   assert.deepEqual(calls,["reserve","publish"]);assert.deepEqual(stored,preview);
   assert.equal(await page.locator("#doc-publish").isDisabled(),true);
   assert.deepEqual(errors,[]);
