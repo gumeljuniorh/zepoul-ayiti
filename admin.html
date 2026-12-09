@@ -75,12 +75,11 @@
     </section>
 
     <section class="admin-panel" aria-labelledby="verify-admin-title">
-      <div class="panel-heading"><div><p class="admin-eyebrow">ZEPOUL VERIFY</p><h2 id="verify-admin-title">Validation des devis</h2></div></div>
-      <p>Consultez le PDF original reçu par courriel et vérifiez le montant et la date avant de le valider. Aucun envoi au client n’est déclenché.</p>
+      <div class="panel-heading"><div><p class="admin-eyebrow">ZEPOUL VERIFY</p><h2 id="verify-admin-title">Gestion des devis</h2></div></div>
+      <p>Les devis sont enregistrés et validés automatiquement à leur création. Consultez l’original ou révoquez un devis si nécessaire. Aucun envoi au client n’est déclenché.</p>
       <form id="verify-admin-form" class="admin-stock-form">
         <label class="admin-field admin-stock-wide"><span>Code de vérification du PDF (64 caractères)</span><textarea name="token" rows="2" maxlength="80" autocomplete="off" spellcheck="false" required></textarea></label>
-        <label class="admin-stock-wide admin-stock-check"><input type="checkbox" name="confirmFinal"> J’ai contrôlé le document original, le tarif et la date et j’autorise son émission.</label>
-        <div class="dialog-actions admin-stock-wide"><button class="admin-button admin-button-secondary" type="submit" value="inspect">Consulter l’original</button><button class="admin-button admin-button-primary" type="submit" value="approve">Valider le devis</button><button class="admin-button admin-button-secondary" type="submit" value="revoke">Révoquer</button></div>
+        <div class="dialog-actions admin-stock-wide"><button class="admin-button admin-button-secondary" type="submit" value="inspect">Consulter l’original</button><button class="admin-button admin-button-secondary" type="submit" value="revoke">Révoquer</button></div>
       </form>
       <p id="verify-admin-status" role="status" aria-live="polite"></p>
     </section>
@@ -184,6 +183,6 @@
   </dialog>
 
   <script defer src="admin.js?v=20261209-admin-validation2"></script>
-  <script defer src="admin-verify.js?v=20261209"></script>
+  <script defer src="admin-verify.js?v=20261209-auto"></script>
 </body>
 </html>
