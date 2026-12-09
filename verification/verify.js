@@ -5,14 +5,15 @@ const hex=arr=>Array.from(new Uint8Array(arr),b=>b.toString(16).padStart(2,"0"))
 const statuses={
  pending:"Original enregistré — statut en attente",
  demo:"Démonstration — document fictif, sans valeur commerciale",
- valid:"Original enregistré — en cours de validité",
+ valid:"Code reconnu — original enregistré en cours de validité",
  expired:"Original enregistré — expiré",
  revoked:"Original enregistré — révoqué",
  superseded:"Original enregistré — remplacé"
 };
 function releasePdf(){
- $("preview-frame").removeAttribute("src");
- $("preview-frame").hidden=true;
+ $("preview-pages").replaceChildren();
+ $("preview-pages").hidden=true;
+ $("preview-note").textContent="";
  for(const id of ["open","download"]){$(id).removeAttribute("href");$(id).hidden=true;}
  if(pdfUrl){URL.revokeObjectURL(pdfUrl);pdfUrl=null;}
 }
@@ -34,12 +35,25 @@ async function loadPdf(c,n,signal){
  $("open").href=pdfUrl;
  $("download").href=pdfUrl;$("download").download=name+".pdf";
  $("open").hidden=false;$("download").hidden=false;
- $("preview-frame").src=pdfUrl;
- $("preview-frame").hidden=false;
- $("preview-status").textContent="Consultez le document original ci-dessous et comparez-le au document qui vous a été remis.";
+ $("preview-status").textContent="Téléchargez le PDF original enregistré et comparez-le au document qui vous a été remis. Un code valide ne garantit pas que votre document est identique.";
+ $("preview-note").textContent="Chargement de l’aperçu…";
  c.ready=true;
  $("check").disabled=false;
  delete $("preview-status").dataset.state;
+ // A preview is supplementary: a rendering failure must never disable the
+ // already verified original download or the separate local file comparison.
+ const detached=document.createElement("div");
+ try{
+  const {renderPdfPreview}=await import("/verification/pdf-preview.mjs?v=20261209-verify3");
+  await renderPdfPreview(new Uint8Array(bytes),detached);
+  if(n!==seq||c!==current||signal.aborted)return;
+  $("preview-pages").replaceChildren(...detached.children);
+  $("preview-pages").hidden=false;
+  $("preview-note").textContent="";
+ }catch{
+  if(n!==seq||c!==current||signal.aborted)return;
+  $("preview-note").textContent="Aperçu indisponible sur cet appareil. Téléchargez le PDF original pour le consulter et le comparer.";
+ }
 }
 async function lookup(token){
  const n=++seq;
