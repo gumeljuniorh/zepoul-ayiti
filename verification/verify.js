@@ -1,1 +1,93 @@
-"use strict";const $=id=>document.getElementById(id);let current=null;let seq=0;const hex=arr=>Array.from(new Uint8Array(arr),b=>b.toString(16).padStart(2,"0")).join("");async function api(token,kind){return fetch("/api/verification",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(token==="demo"?{demo:true,kind}:{token,kind}),cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer"});}async function lookup(token){const n=++seq;current=null;$("result").hidden=true;$("check").value="";$("integrity").textContent="";if(token!=="demo"&&!/^[a-f0-9]{64}$/.test(token)){$("status").textContent="Code invalide ou document de démonstration non enregistré.";return;}$("status").textContent="Vérification…";try{const r=await api(token,"metadata");if(n!==seq)return;if(r.status===404){$("status").textContent="Document introuvable ou non publié. Ne le considérez pas comme authentifié.";return;}if(!r.ok)throw Error();const d=await r.json();if(!/^[a-f0-9]{64}$/.test(d.sha256)||!["pending","valid","expired","revoked","superseded","demo"].includes(d.status))throw Error();current={token,d};$("status").textContent=({pending:"Original enregistré — en attente de validation commerciale",demo:"Démonstration — document fictif, sans valeur commerciale",valid:"Document enregistré — valide",expired:"Document enregistré — expiré",revoked:"Document révoqué",superseded:"Document remplacé"})[d.status];$("metadata").replaceChildren();for(const [k,v] of [["Référence",d.reference],["Type",d.type==="quotation"?"Devis commercial":"Attestation de travail"],["Date du document",d.issuedAt],["Expiration",d.expiresAt],["SHA-256",d.sha256]]){const dt=document.createElement("dt"),dd=document.createElement("dd");dt.textContent=k;dd.textContent=v;$("metadata").append(dt,dd);}$("result").hidden=false;}catch{if(n===seq)$("status").textContent="Service de vérification indisponible. Aucun document n’a été authentifié.";}}$("lookup").addEventListener("submit",e=>{e.preventDefault();lookup($("token").value.replace(/\s+/g,"").toLowerCase());});$("open").addEventListener("click",async()=>{const c=current;if(!c)return;const b=$("open");b.disabled=true;try{const r=await api(c.token,"pdf");if(!r.ok)throw Error();const bytes=await r.arrayBuffer();if(hex(await crypto.subtle.digest("SHA-256",bytes))!==c.d.sha256)throw Error();if(c!==current)return;const u=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));const a=document.createElement("a");a.href=u;a.download="document-original.pdf";a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);}catch{$("integrity").textContent="Impossible de vérifier ou de récupérer l’original.";}finally{b.disabled=false;}});$("check").addEventListener("change",async()=>{const c=current,f=$("check").files[0];if(!c||!f)return;if(f.size>20000000){$("integrity").textContent="Fichier trop volumineux.";return;}try{const h=hex(await crypto.subtle.digest("SHA-256",await f.arrayBuffer()));if(c===current)$("integrity").textContent=h===c.d.sha256?"Fichier identique à l’original enregistré.":"Fichier différent de l’original enregistré (modifié ou réenregistré).";}catch{$("integrity").textContent="Comparaison impossible.";}});const t=location.hash.slice(1);if(t){$("token").value=t;history.replaceState(null,"",location.pathname);lookup(t);}else if(new URLSearchParams(location.search).get("demo")==="1"){lookup("demo");}else if(new URLSearchParams(location.search).has("demo")){$("status").textContent="Exemple de QR code : document de démonstration non enregistré. Aucun document officiel n’a été authentifié.";}
+"use strict";
+const $=id=>document.getElementById(id);
+let current=null, seq=0, pdfUrl=null, controller=null;
+const hex=arr=>Array.from(new Uint8Array(arr),b=>b.toString(16).padStart(2,"0")).join("");
+const statuses={
+ pending:"Original enregistré — en attente de validation commerciale",
+ demo:"Démonstration — document fictif, sans valeur commerciale",
+ valid:"Document authentique — valide",
+ expired:"Document authentique — expiré",
+ revoked:"Document révoqué",
+ superseded:"Document remplacé"
+};
+function releasePdf(){
+ $("preview-frame").removeAttribute("src");
+ $("preview-frame").hidden=true;
+ for(const id of ["open","download"]){$(id).removeAttribute("href");$(id).hidden=true;}
+ if(pdfUrl){URL.revokeObjectURL(pdfUrl);pdfUrl=null;}
+}
+async function api(token,kind,signal){
+ return fetch("/api/verification",{method:"POST",headers:{"Content-Type":"application/json"},
+  body:JSON.stringify(token==="demo"?{demo:true,kind}:{token,kind}),
+  cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",signal});
+}
+async function loadPdf(c,n,signal){
+ $("preview-status").textContent="Chargement et contrôle de l’intégrité du document…";
+ const r=await api(c.token,"pdf",signal);
+ if(!r.ok)throw Error("pdf_unavailable");
+ const bytes=await r.arrayBuffer();
+ if(bytes.byteLength>1000000||new TextDecoder().decode(bytes.slice(0,5))!=="%PDF-")throw Error("invalid_pdf");
+ if(hex(await crypto.subtle.digest("SHA-256",bytes))!==c.d.sha256)throw Error("integrity");
+ if(n!==seq||c!==current||signal.aborted)return;
+ pdfUrl=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));
+ const name=/^[A-Z0-9-]{3,80}$/.test(c.d.reference||"")?c.d.reference:"document-original";
+ $("open").href=pdfUrl;
+ $("download").href=pdfUrl;$("download").download=name+".pdf";
+ $("open").hidden=false;$("download").hidden=false;
+ $("preview-frame").src=pdfUrl;
+ $("preview-frame").hidden=false;
+ $("preview-status").textContent="Intégrité SHA-256 vérifiée — PDF identique à l’original enregistré.";
+ $("preview-status").dataset.state="verified";
+}
+async function lookup(token){
+ const n=++seq;
+ if(controller)controller.abort();
+ controller=new AbortController();const {signal}=controller;
+ current=null;releasePdf();$("result").hidden=true;$("check").value="";$("integrity").textContent="";
+ $("preview-status").textContent="";delete $("preview-status").dataset.state;
+ $("status").dataset.state="";
+ if(token!=="demo"&&!/^[a-f0-9]{64}$/.test(token)){
+  $("status").textContent="Code de vérification invalide.";return;
+ }
+ $("status").textContent="Vérification…";
+ try{
+  const r=await api(token,"metadata",signal);if(n!==seq)return;
+  if(r.status===404){$("status").textContent="Document introuvable ou non publié. Ne le considérez pas comme authentifié.";return;}
+  if(!r.ok)throw Error("metadata_unavailable");
+  const d=await r.json();
+  if(n!==seq)return;
+  if(!/^[a-f0-9]{64}$/.test(d.sha256)||!Object.hasOwn(statuses,d.status)||!["quotation","employment"].includes(d.type))throw Error("metadata_invalid");
+  current={token,d};
+  $("status").textContent="Document enregistré — contrôle de l’original en cours.";
+  $("metadata").replaceChildren();
+  for(const [k,v] of [["Référence",d.reference],["Type",d.type==="quotation"?"Devis commercial":"Attestation de travail"],["Date du document",d.issuedAt],["Expiration",d.expiresAt],["SHA-256",d.sha256]]){
+   const dt=document.createElement("dt"),dd=document.createElement("dd");dt.textContent=k;dd.textContent=v;$("metadata").append(dt,dd);
+  }
+  $("result").hidden=false;
+  try{
+   await loadPdf(current,n,signal);
+   if(n!==seq||signal.aborted)return;
+   $("status").textContent=statuses[d.status];$("status").dataset.state=d.status;
+  }catch{
+   if(n!==seq||signal.aborted)return;
+   releasePdf();$("status").textContent="Original non vérifié — consultation indisponible.";
+   $("preview-status").textContent="Impossible de récupérer ou de confirmer l’intégrité du PDF original. Veuillez réessayer.";
+   $("preview-status").dataset.state="error";
+  }
+ }catch{
+  if(n===seq&&!signal.aborted)$("status").textContent="Service de vérification indisponible. Aucun document n’a été authentifié.";
+ }
+}
+$("lookup").addEventListener("submit",e=>{e.preventDefault();lookup($("token").value.replace(/\s+/g,"").toLowerCase());});
+$("check").addEventListener("change",async()=>{
+ const c=current,f=$("check").files[0];
+ if(!c||!f)return;
+ if(f.size>20000000){$("integrity").textContent="Fichier trop volumineux.";return;}
+ try{const h=hex(await crypto.subtle.digest("SHA-256",await f.arrayBuffer()));if(c===current)$("integrity").textContent=h===c.d.sha256?"Fichier identique à l’original enregistré.":"Fichier différent de l’original enregistré (modifié ou réenregistré).";}
+ catch{if(c===current)$("integrity").textContent="Comparaison impossible.";}
+});
+window.addEventListener("pagehide",e=>{if(!e.persisted){if(controller)controller.abort();if(pdfUrl)URL.revokeObjectURL(pdfUrl);}});
+const t=location.hash.slice(1);
+if(t){$("token").value=t;history.replaceState(null,"",location.pathname);lookup(t);}
+else if(new URLSearchParams(location.search).get("demo")==="1")lookup("demo");
+else if(new URLSearchParams(location.search).has("demo"))$("status").textContent="Exemple de QR code : document de démonstration non enregistré.";
