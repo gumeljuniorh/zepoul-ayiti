@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
   <link rel="preload" href="plus-jakarta-sans-variable-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="site.css?v=20261024-finish1" />
-  <link rel="stylesheet" href="admin.css?v=20261209-d1" />
+  <link rel="stylesheet" href="admin.css?v=20261209-docs1" />
 </head>
 <body class="admin-page" data-page="admin">
   <a class="skip-link" href="#admin-content">Aller au contenu principal</a>
@@ -25,6 +25,7 @@
       </a>
       <div class="admin-header-actions">
         <span class="system-pill" data-system-pill>Vérification du système</span>
+        <a class="admin-button admin-button-secondary" href="#gestion-documentaire">Gestion documentaire</a>
         <button class="admin-button admin-button-secondary" type="button" data-refresh>Actualiser</button>
         <a class="admin-button admin-button-primary" href="index.html">Voir le site</a>
       </div>
@@ -40,6 +41,38 @@
       </div>
       <p class="admin-sync" data-last-sync>Dernière synchronisation : en attente</p>
     </section>
+
+    <section class="admin-panel" id="gestion-documentaire" aria-labelledby="doc-register-title">
+  <div class="panel-heading"><div><p class="admin-eyebrow">ZEPOUL VERIFY</p><h2 id="doc-register-title">Gestion documentaire</h2></div></div>
+  <p>Enregistrer une attestation de travail originale avec un code de vérification unique et une validité de 30 jours.</p>
+  <form id="doc-register-form">
+    <div id="doc-reserve-step">
+      <label class="admin-field"><span>Type de document</span><select disabled><option>Attestation de travail — 30 jours</option></select></label>
+      <p>Générez le visuel d’authentification, insérez-le dans votre document Word (avec votre en-tête habituel), puis exportez le document final en PDF.</p>
+      <button class="admin-button admin-button-primary" type="button" id="doc-generate">Générer le QR et la référence</button>
+    </div>
+    <div id="doc-upload-step" hidden>
+      <p><strong>Référence :</strong> <span id="doc-ref-display"></span></p>
+      <canvas id="doc-qr" class="doc-qr-canvas" aria-label="Visuel QR et code de vérification"></canvas>
+      <label class="admin-field"><span>Code de vérification</span><textarea id="doc-code-display" rows="2" readonly></textarea></label>
+      <button class="admin-button admin-button-secondary" type="button" id="doc-download-qr">Télécharger le visuel QR (PNG)</button>
+      <p>Insérez le visuel dans Word sans le déformer ni masquer le code. Exportez ensuite votre document en PDF.</p>
+      <label class="admin-field"><span>Importer le PDF final (maximum 1 Mo)</span><input type="file" id="doc-pdf" accept="application/pdf,.pdf" /></label>
+      <p><label><input type="checkbox" id="doc-confirm-qr" /> J’ai inséré le QR et le code dans le PDF final, et vérifié sa présentation.</label></p>
+      <p><label><input type="checkbox" id="doc-confirm-share" /> J’autorise la consultation du PDF par toute personne disposant du code. Ce fichier ne contient pas de données dont l’accès doit être limité à des personnes nommées.</label></p>
+      <div class="dialog-actions"><button class="admin-button admin-button-primary" type="submit" id="doc-publish">Authentifier et enregistrer le PDF</button><button class="admin-button admin-button-secondary" type="button" id="doc-new">Nouveau document</button></div>
+    </div>
+    <p id="doc-register-status" role="status" aria-live="polite"></p>
+    <div id="doc-publish-result" hidden>
+      <h3>Document enregistré</h3>
+      <p>Référence : <span id="doc-result-ref"></span></p>
+      <p>Expiration : <span id="doc-result-expiry"></span></p>
+      <p>SHA-256 : <span id="doc-result-hash" class="doc-break"></span></p>
+      <div class="dialog-actions"><a class="admin-button admin-button-secondary" id="doc-open-verify" target="_blank" rel="noopener noreferrer">Vérifier l’original</a><button class="admin-button admin-button-primary" type="button" id="doc-download-final">Télécharger le PDF original</button></div>
+    </div>
+  </form>
+  <p><small>Cette première version ne modifie ni le PDF, ni son en-tête. L’import direct Word et la mise en page automatique ne sont pas encore disponibles. La publication est réservée aux administrateurs autorisés.</small></p>
+</section>
 
     <section class="metric-grid" aria-label="Indicateurs commerciaux">
       <article class="metric-card">
@@ -184,5 +217,6 @@
 
   <script defer src="admin.js?v=20261209-admin-validation2"></script>
   <script defer src="admin-verify.js?v=20261209-auto"></script>
+  <script type="module" src="admin-documents.mjs?v=20261209-docs1"></script>
 </body>
 </html>
