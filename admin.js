@@ -91,6 +91,7 @@
 
     body.replaceChildren();
     setMetrics(state.quotes);
+    document.dispatchEvent(new CustomEvent("zepoul:quotes", {detail:state.quotes.map(function(q){return {rowNumber:q.rowNumber,reference:q.reference||q.quoteId||"",institution:q.institution,volume:q.volume};})}));
     container.hidden = state.quotes.length === 0;
     empty.hidden = state.quotes.length !== 0;
 

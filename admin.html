@@ -13,6 +13,7 @@
   <link rel="preload" href="plus-jakarta-sans-variable-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="site.css?v=20261024-finish1" />
   <link rel="stylesheet" href="admin.css?v=20261209-d1" />
+  <link rel="stylesheet" href="/commercial-admin.css?v=20261209-v1" />
 </head>
 <body class="admin-page" data-page="admin">
   <a class="skip-link" href="#admin-content">Aller au contenu principal</a>
@@ -125,6 +126,50 @@
         <p>Modifiez les filtres ou actualisez les données.</p>
       </div>
     </section>
+      <section class="admin-panel crm-panel" aria-labelledby="commercial-title">
+      <div class="panel-heading"><div><p class="admin-eyebrow">Gestion commerciale</p><h2 id="commercial-title">Clients, devis et commandes</h2></div><button type="button" class="admin-button admin-button-secondary" data-crm-refresh>Actualiser les dossiers</button></div>
+      <p class="crm-message" data-crm-message role="status" aria-live="polite">Vérification du module commercial...</p>
+      <div data-crm-content hidden>
+        <div class="crm-tabs" role="group" aria-label="Sections commerciales">
+          <button type="button" data-crm-tab="clients" aria-pressed="true">Clients</button>
+          <button type="button" data-crm-tab="estimates" aria-pressed="false">Devis</button>
+          <button type="button" data-crm-tab="orders" aria-pressed="false">Commandes</button>
+        </div>
+        <section class="crm-pane" data-crm-pane="clients" aria-label="Registre des clients">
+          <form data-crm-client-form class="crm-form">
+            <label class="admin-field"><span>Créer un client à partir d’une demande</span><select name="quoteRow" required data-crm-quote-options><option value="">Choisir une demande</option></select></label>
+            <button type="submit" class="admin-button admin-button-primary">Créer la fiche client</button>
+          </form>
+          <p class="crm-help">Vérifiez si le client existe déjà. Aucune fusion automatique des contacts.</p>
+          <div class="table-scroll"><table class="quote-table"><thead><tr><th scope="col">Client</th><th scope="col">Contact</th><th scope="col">Zone</th><th scope="col">Dossier</th></tr></thead><tbody data-crm-clients></tbody></table></div>
+        </section>
+        <section class="crm-pane" data-crm-pane="estimates" aria-label="Devis" hidden>
+          <form data-crm-estimate-form class="crm-form crm-estimate-form">
+            <label class="admin-field"><span>Demande</span><select name="quoteRow" required data-crm-quote-options><option value="">Choisir une demande</option></select></label>
+            <label class="admin-field"><span>Client vérifié</span><select name="clientId" required data-crm-client-options><option value="">Choisir un client</option></select></label>
+            <label class="admin-field"><span>Quantité (cartons)</span><input name="quantity" type="number" min="1" max="1000000" step="1" required /></label>
+            <label class="admin-field"><span>Prix unitaire par carton (HTG)</span><input name="unit" type="number" min="0.01" max="10000000" step="0.01" required /></label>
+            <label class="admin-field"><span>Taxes (HTG, saisir 0 si aucune)</span><input name="tax" type="number" min="0" max="10000000000000" step="0.01" required /></label>
+            <label class="admin-field"><span>Valable jusqu’au</span><input name="validUntil" type="date" required /></label>
+            <label class="admin-field crm-full"><span>Conditions commerciales et livraison</span><textarea name="terms" maxlength="2000" rows="3"></textarea></label>
+            <p class="crm-full crm-total" data-crm-total>Total : à calculer</p>
+            <p class="crm-full crm-help">Un devis enregistré est immuable dans cette version. Vérifiez les informations avant de confirmer.</p>
+            <button type="submit" class="admin-button admin-button-primary">Enregistrer le devis</button>
+          </form>
+          <div class="table-scroll"><table class="quote-table"><thead><tr><th scope="col">Référence</th><th scope="col">Client</th><th scope="col">Total HTG</th><th scope="col">Validité</th><th scope="col">Action</th></tr></thead><tbody data-crm-estimates></tbody></table></div>
+        </section>
+        <section class="crm-pane" data-crm-pane="orders" aria-label="Commandes" hidden>
+          <form data-crm-order-form class="crm-form">
+            <label class="admin-field"><span>Devis accepté</span><select name="estimateId" required data-crm-estimate-options><option value="">Choisir un devis</option></select></label>
+            <label class="admin-field crm-full"><span>Preuve ou référence de l’accord du client</span><textarea name="approvalNote" maxlength="1000" rows="2" required></textarea></label>
+            <label class="crm-full"><input type="checkbox" name="confirmed" required /> Je confirme avoir reçu l’accord du client.</label>
+            <button type="submit" class="admin-button admin-button-primary">Créer la commande</button>
+          </form>
+          <p class="crm-help">Aucun mouvement de stock, paiement ou envoi automatique.</p>
+          <div class="table-scroll"><table class="quote-table"><thead><tr><th scope="col">Commande</th><th scope="col">Client</th><th scope="col">Quantité</th><th scope="col">Total HTG</th></tr></thead><tbody data-crm-orders></tbody></table></div>
+        </section>
+      </div>
+    </section>
   </main>
 
   <dialog class="quote-dialog" data-quote-dialog aria-labelledby="dialog-title">
@@ -172,6 +217,18 @@
     </form>
   </dialog>
 
-  <script defer src="admin.js?v=20261209-admin-validation2"></script>
+  <script defer src="admin.js?v=20261209-commercial-v1"></script>
+  <section class="crm-print" data-crm-print hidden aria-label="Aperçu du devis">
+    <div class="crm-print-actions"><button type="button" class="admin-button admin-button-primary" data-crm-do-print>Imprimer / Enregistrer en PDF</button><button type="button" class="admin-button admin-button-secondary" data-crm-close-print>Fermer</button></div>
+    <article class="crm-document">
+      <header><img src="/logo-mark.jpg" width="64" height="64" alt="Zepoul Ayiti" /><div><strong>GL Zepoul Peyi · Zepoul Ayiti</strong><p>Port-de-Paix, Haïti<br />commercial@zepoulayiti.com</p></div></header>
+      <h2>Devis commercial</h2><p data-print-reference></p>
+      <dl data-print-details></dl>
+      <table><thead><tr><th>Désignation</th><th>Quantité</th><th>Prix unitaire HTG</th><th>Montant HTG</th></tr></thead><tbody><tr><td>Carton de 30 œufs</td><td data-print-quantity></td><td data-print-unit></td><td data-print-subtotal></td></tr></tbody></table>
+      <p data-print-tax></p><p class="crm-print-total" data-print-total></p><h3>Conditions commerciales</h3><p data-print-terms></p>
+      <p>Ce devis ne constitue ni une facture ni une confirmation de paiement.</p>
+    </article>
+  </section>
+  <script defer src="/commercial-admin.js?v=20261209-v1"></script>
 </body>
 </html>

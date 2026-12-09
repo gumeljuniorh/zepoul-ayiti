@@ -1,0 +1,18 @@
+name: Commercial admin isolated validation
+on:
+  push:
+    branches: [feat/commercial-workspace-v1]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test admin.test.mjs commercial-admin.test.mjs quote-form.test.mjs
+      - run: node scripts/seo-audit.mjs

@@ -26,7 +26,7 @@ test('preserves commercial and technical references and frequency-neutral volume
  assert(js.includes('state.reloadPending = true'));
  assert(js.includes('await loadQuotes(); }'));
  assert(js.includes('invalid_quotes_response'));
- assert(html.includes('admin.js?v=20261209-admin-validation2'));
+ assert(html.includes('admin.js?v=20261209-commercial-v1'));
 });
 test('stock publication validation and spreadsheet formula guard retained',()=>{
  assert(js.includes('form.elements.published.checked && cartons === null'));
