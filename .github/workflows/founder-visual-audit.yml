@@ -1,0 +1,62 @@
+name: Verify founder profile responsive layout
+on:
+  push:
+    branches: [diagnostics/turnstile-browser-20261209]
+    paths: ['.github/workflows/founder-visual-audit.yml']
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0656a1eebb3792b40606ef84089bb0447f85d416
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test desktop and mobile with real Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/pw" --no-package-lock playwright
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install chromium
+          mkdir -p "$RUNNER_TEMP/screens"
+          cp girard-gumel-j-henry.html "$RUNNER_TEMP/profile.html"
+          sed '1,3d' "$RUNNER_TEMP/profile.html" > "$RUNNER_TEMP/profile-body.html"
+          mkdir -p girard-gumel-j-henry
+          cp "$RUNNER_TEMP/profile-body.html" girard-gumel-j-henry/index.html
+          python3 -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/server.log" 2>&1 &
+          cat > "$RUNNER_TEMP/pw/test.cjs" <<'JS'
+          const {chromium}=require('playwright');
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const browser=await chromium.launch({headless:true});
+            try {
+              for(const width of [390,768,1440]) for(const scheme of ['light','dark']){
+                const page=await browser.newPage({viewport:{width,height:900},colorScheme:scheme});
+                const response=await page.goto('http://127.0.0.1:8765/girard-gumel-j-henry/');
+                assert.equal(response.status(),200);
+                await page.evaluate(()=>document.fonts.ready);
+                await page.locator('.founder-portrait img').evaluate(img=>img.decode());
+                const result=await page.evaluate(()=>{
+                  const el=document.querySelector('.founder-hero'),img=document.querySelector('.founder-portrait img'),name=document.querySelector('h1');
+                  return {width:innerWidth,doc:document.documentElement.scrollWidth,theme:document.documentElement.dataset.theme,heading:name.innerText,portrait:img.naturalWidth,layout:getComputedStyle(el).gridTemplateColumns,headingCount:document.querySelectorAll('h1').length,links:document.querySelectorAll('.founder-actions a').length};
+                });
+                assert(result.doc<=width+1,JSON.stringify(result));assert.equal(result.portrait,732);assert.equal(result.headingCount,1);assert.equal(result.links,2);
+                console.log(JSON.stringify({scheme,...result}));
+                await page.screenshot({path:process.env.RUNNER_TEMP+'/screens/founder-'+width+'-'+scheme+'.png',fullPage:true});
+                await page.close();
+              }
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node "$RUNNER_TEMP/pw/test.cjs"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: founder-layout-screenshots
+          path: ${{ runner.temp }}/screens
+          retention-days: 1
