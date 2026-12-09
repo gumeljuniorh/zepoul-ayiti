@@ -1,4 +1,4 @@
-import {composeAuthenticatedPdf} from "./verification/document-compose.mjs?v=20261209-docs4";
+import {composeAuthenticatedPdf} from "./verification/document-compose.mjs?v=20261209-docs5";
 import {renderPdfPreview} from "./verification/pdf-preview.mjs?v=20261209-docs4";
 const $=id=>document.getElementById(id),form=$("doc-register-form");
 let prepared=null,busy=false,published=false,previewUrl=null;
@@ -27,10 +27,11 @@ function download(bytes,name){
  a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
-for(const id of ["doc-pdf","doc-layout"]){$(id).addEventListener("change",()=>{if(!busy){clearPreview();message("");}});}
+for(const id of ["doc-pdf","doc-layout","doc-type","doc-validity"]){$(id).addEventListener("change",()=>{if(!busy){clearPreview();message("");}});}
 $("doc-generate").addEventListener("click",async()=>{
  if(busy)return;
- const f=$("doc-pdf").files[0],mode=$("doc-layout").value;
+ const f=$("doc-pdf").files[0],mode=$("doc-layout").value,type=$("doc-type").value,validityMonths=Number($("doc-validity").value);
+ if(![1,3,6,9,18].includes(validityMonths)||!type){message("Sélectionnez le type et la durée de validité.");return;}
  if(!f||f.size<8||f.size>1000000){message("Sélectionnez un PDF de 1 Mo maximum.");return;}
  lock(true);clearPreview();message("Analyse des marges et préparation locale du document…");
  try{
@@ -38,14 +39,14 @@ $("doc-generate").addEventListener("click",async()=>{
   if(new TextDecoder().decode(source.slice(0,5))!=="%PDF-")throw Error("Le fichier sélectionné n’est pas un PDF.");
   const date=new Date().toISOString().slice(0,10).replaceAll("-","");
   const suffix=Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>b.toString(16).padStart(2,"0")).join("").toUpperCase();
-  const reference="ZP-ATT-"+date+"-"+suffix;
-  const reg=await api({action:"reserve",reference,type:"employment"});
-  if(reg.reference!==reference||reg.validityDays!==30||!/^[a-f0-9]{64}$/.test(reg.token)||reg.url!=="https://www.zepoulayiti.com/verification/#"+reg.token)throw Error("Réservation non conforme.");
+  const reference="ZP-DOC-"+date+"-"+suffix;
+  const reg=await api({action:"reserve",reference,type,validityMonths});
+  if(reg.reference!==reference||reg.type!==type||reg.validityMonths!==validityMonths||!/^[a-f0-9]{64}$/.test(reg.token)||reg.url!=="https://www.zepoulayiti.com/verification/#"+reg.token)throw Error("Réservation non conforme.");
   const bytes=await composeAuthenticatedPdf(source,reg,mode);
   const checksum=await hash(bytes);
   prepared={reg,bytes,checksum};
   previewUrl=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));
-  $("doc-preview-open").href=previewUrl;$("doc-preview-ref").textContent=reg.reference;
+  $("doc-preview-open").href=previewUrl;$("doc-preview-ref").textContent=reg.reference;$("doc-preview-validity").textContent=reg.validityMonths+" mois après publication";
   $("doc-preview-step").hidden=false;
   message("Affichage des pages du PDF…");
   try{await renderPdfPreview(bytes,$("doc-preview-pages"));message("Aperçu prêt. Vérifiez le texte, l’en-tête et le QR avant l’enregistrement définitif.");}
@@ -66,7 +67,7 @@ form.addEventListener("submit",async e=>{
    const response=await fetch("/api/verification",{method:"POST",cache:"no-store",credentials:"omit",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind:"metadata",token:reg.token})}).catch(()=>null);
    if(!response?.ok)throw error;meta=await response.json();
   }
-  if(meta.reference!==reg.reference||meta.sha256!==checksum||meta.status!=="valid")throw Error("L’enregistrement ou l’intégrité n’a pas pu être confirmé.");
+  if(meta.reference!==reg.reference||meta.sha256!==checksum||meta.status!=="valid"||meta.type!==reg.type||meta.validityMonths!==reg.validityMonths)throw Error("L’enregistrement ou l’intégrité n’a pas pu être confirmé.");
   published=true;$("doc-publish-result").hidden=false;$("doc-result-ref").textContent=meta.reference;$("doc-result-hash").textContent=checksum;$("doc-result-expiry").textContent=String(meta.expiresAt).slice(0,10);
   $("doc-open-verify").href=reg.url;$("doc-download-final").onclick=()=>download(bytes,reg.reference+".pdf");
   message("Document original authentifié et enregistré. Téléchargez le PDF final ci-dessous.");
