@@ -1,0 +1,39 @@
+name: Vendor pinned local PDF renderer
+on:
+  push:
+    branches: [fix/professional-document-layout]
+    paths: ['.github/workflows/vendor-pdf-renderer.yml']
+permissions:
+  contents: write
+jobs:
+  vendor:
+    if: github.ref == 'refs/heads/fix/professional-document-layout'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Vendor pinned official renderer and support assets
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          cd "$tmp"
+          npm pack pdfjs-dist@4.10.38 --ignore-scripts --registry=https://registry.npmjs.org --json > pack.json
+          file=$(jq -er '.[0].filename' pack.json)
+          test "$(jq -r '.[0].version' pack.json)" = 4.10.38
+          tar -xzf "$file"
+          target="$GITHUB_WORKSPACE/verification/vendor/pdfjs-4.10.38"
+          mkdir -p "$target"
+          cp package/build/pdf.mjs package/build/pdf.worker.mjs package/LICENSE "$target/"
+          cp -r package/cmaps package/standard_fonts "$target/"
+          if test -d package/wasm; then cp -r package/wasm "$target/"; fi
+      - name: Commit only vendor assets to feature branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add verification/vendor/pdfjs-4.10.38
+          git diff --cached --quiet && exit 0
+          git commit -m 'Vendor pinned PDF.js 4.10.38 and local rendering assets'
+          git push origin HEAD:refs/heads/fix/professional-document-layout
