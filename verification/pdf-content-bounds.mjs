@@ -27,10 +27,13 @@ export async function inspectPdfContent(source){
    try{
     await p.render({canvasContext:ctx,viewport:vp,background:"rgb(255,255,255)",annotationMode:pdfjs.AnnotationMode.DISABLE}).promise;
     const image=ctx.getImageData(0,0,canvas.width,canvas.height),rows=new Uint8Array(canvas.height);
+    const cell=2,gw=Math.ceil(width/cell),gh=Math.ceil(height/cell),stride=gw+1;
+    const occupied=new Uint8Array(gw*gh);
     let minX=canvas.width,minY=canvas.height,maxX=-1,maxY=-1;
     for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++){
      const k=(y*canvas.width+x)*4;
      if(image.data[k+3]!==0&&(image.data[k]<254||image.data[k+1]<254||image.data[k+2]<254)){
+      occupied[Math.min(gh-1,Math.floor(y/scale/cell))*gw+Math.min(gw-1,Math.floor(x/scale/cell))]=1;
       rows[y]=1;if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;
      }
     }
@@ -58,7 +61,16 @@ export async function inspectPdfContent(source){
     const sizes=text.filter(t=>typeof t.str==="string"&&t.str.trim().length>=12&&t.transform?.length>=6).map(t=>({size:Math.hypot(t.transform[2],t.transform[3]),weight:t.str.trim().length})).filter(t=>Number.isFinite(t.size)&&t.size>=3&&t.size<=30).sort((a,b)=>a.size-b.size);
     let bodySize=null,weight=0;const half=sizes.reduce((n,t)=>n+t.weight,0)/2;
     for(const t of sizes){weight+=t.weight;if(weight>=half){bodySize=t.size;break;}}
-    results.push({width,height,bounds,blankFooter,bodySize});
+    // Summed area table enables conservative rectangular collision checks,
+    // including existing images, signatures, stamps and vector lines.
+    const integral=new Uint32Array((gw+1)*(gh+1));
+    for(let yy=0;yy<gh;yy++){let run=0;for(let xx=0;xx<gw;xx++){run+=occupied[yy*gw+xx];integral[(yy+1)*stride+xx+1]=integral[yy*stride+xx+1]+run;}}
+    const isClear=(left,bottom,right,top)=>{
+     if(left<0||bottom<0||right>width||top>height||right<=left||top<=bottom)return false;
+     const x0=Math.floor(left/cell),x1=Math.min(gw,Math.ceil(right/cell)),y0=Math.floor((height-top)/cell),y1=Math.min(gh,Math.ceil((height-bottom)/cell));
+     return integral[y1*stride+x1]-integral[y0*stride+x1]-integral[y1*stride+x0]+integral[y0*stride+x0]===0;
+    };
+    results.push({width,height,bounds,blankFooter,bodySize,isClear});
    }finally{canvas.width=canvas.height=0;p.cleanup();}
   }
   return results;
