@@ -25,9 +25,10 @@ async function verify(event){
   const response=await fetch("/api/verify-document",{method:"POST",credentials:"omit",cache:"no-store",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(payload)});
   const d=await response.json().catch(()=>null);if(!response.ok||d?.success!==true||typeof d.found!=="boolean")throw Error("verification_unavailable");
   if(!d.found){show("Code non reconnu","Aucun document correspondant n’a été trouvé. Vérifiez le code ou contactez GL Zepoul Peyi.");return;}
-  if(typeof d.reference!=="string"||typeof d.issuedOn!=="string"||typeof d.validUntil!=="string"||typeof d.type!=="string"||d.fileMatches!==(f?true:null)&&d.fileMatches!==(f?false:null))throw Error("verification_unavailable");
+  if(typeof d.revoked!=="boolean"||typeof d.reference!=="string"||typeof d.issuedOn!=="string"||typeof d.validUntil!=="string"||typeof d.type!=="string"||d.fileMatches!==(f?true:null)&&d.fileMatches!==(f?false:null))throw Error("verification_unavailable");
   const details=[["Type",d.type],["Référence",d.reference],["Émis le",d.issuedOn],["Valable jusqu’au",d.validUntil]];
-  if(d.fileMatches===true)show("PDF conforme au registre","L’empreinte SHA-256 de ce fichier correspond exactement à celle du document émis.",details);
+  if(d.revoked)show("Document révoqué","Ce devis a été révoqué par GL Zepoul Peyi. Ne l’utilisez pas, même si son empreinte correspond au PDF original.",details);
+  else if(d.fileMatches===true)show("PDF conforme au registre","L’empreinte SHA-256 de ce fichier correspond exactement à celle du document émis.",details);
   else if(d.fileMatches===false)show("PDF non conforme","Le code est reconnu, mais ce fichier diffère du PDF original enregistré. Ne vous fiez pas à ce fichier sans vérification auprès de l’entreprise.",details);
   else show("Document enregistré","Le code correspond à un document émis. L’intégrité du fichier n’a pas été contrôlée : sélectionnez le PDF original pour la vérifier.",details);
  }catch(e){

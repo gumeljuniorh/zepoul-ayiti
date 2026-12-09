@@ -31,3 +31,5 @@ exclude:
   - commercial-admin.test.mjs
   - verification.test.mjs
   - docs
+
+  - commercial-ledger.test.mjs

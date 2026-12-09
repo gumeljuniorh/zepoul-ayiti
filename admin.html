@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="site.css?v=20261024-finish1" />
   <link rel="stylesheet" href="admin.css?v=20261209-d1" />
   <link rel="stylesheet" href="/commercial-admin.css?v=20261209-cachet-v2" />
+  <link rel="stylesheet" href="/commercial-ledger.css?v=20261209-v1" />
 </head>
 <body class="admin-page" data-page="admin">
   <a class="skip-link" href="#admin-content">Aller au contenu principal</a>
@@ -171,6 +172,37 @@
         </section>
       </div>
     </section>
+  <section class="admin-panel ledger-panel" aria-labelledby="ledger-title">
+ <div class="panel-heading"><div><p class="admin-eyebrow">Gestion et suivi</p><h2 id="ledger-title">Factures, paiements et livraisons</h2></div><button type="button" class="admin-button admin-button-secondary" data-ledger-refresh>Actualiser</button></div>
+ <p class="crm-message" data-ledger-message role="status" aria-live="polite">Vérification du registre...</p>
+ <div data-ledger-content hidden>
+  <div class="ledger-totals" aria-label="Synthèse du mois"><div><small>Mois (UTC)</small><strong data-ledger-month>—</strong></div><div><small>Facturé</small><strong data-ledger-total="invoiced_cents">—</strong></div><div><small>Encaissements</small><strong data-ledger-total="receipts_cents">—</strong></div><div><small>Dépenses saisies</small><strong data-ledger-total="expenses_cents">—</strong></div><div><small>Différence de trésorerie</small><strong data-ledger-cash>—</strong></div></div>
+  <p class="crm-help">La différence de trésorerie n'est pas un bénéfice comptable. Les paiements, livraisons et dépenses sont saisis après confirmation réelle.</p>
+  <nav class="crm-tabs" aria-label="Registres de gestion">
+   <button type="button" data-ledger-tab="invoices" aria-pressed="true">Factures</button><button type="button" data-ledger-tab="payments" aria-pressed="false">Paiements</button><button type="button" data-ledger-tab="deliveries" aria-pressed="false">Livraisons</button><button type="button" data-ledger-tab="expenses" aria-pressed="false">Dépenses</button><button type="button" data-ledger-tab="stock" aria-pressed="false">Historique stock</button><button type="button" data-ledger-tab="audit" aria-pressed="false">Journal</button><button type="button" data-ledger-tab="revoke" aria-pressed="false" hidden>Révocations</button>
+  </nav>
+  <section data-ledger-pane="invoices">
+   <form class="crm-form" data-ledger-form="invoices"><label class="admin-field"><span>Commande confirmée</span><select name="orderId" data-ledger-orders required></select></label><label><input name="confirmed" type="checkbox" required /> Je confirme la création de la facture au registre.</label><button type="submit" class="admin-button admin-button-primary">Créer la facture</button></form>
+   <p class="crm-help">Registre interne. Le document fiscal final reste à valider avant transmission au client.</p>
+   <div class="table-scroll"><table class="quote-table"><thead><tr><th>Référence</th><th>Commande</th><th>Total HTG</th><th>Encaissé HTG</th><th>Solde HTG</th></tr></thead><tbody data-ledger-rows="invoices"></tbody></table></div>
+  </section>
+  <section data-ledger-pane="payments" hidden>
+   <form class="crm-form" data-ledger-form="payments"><label class="admin-field"><span>Facture</span><select name="invoiceId" data-ledger-invoices required></select></label><label class="admin-field"><span>Montant reçu (HTG)</span><input name="amount" type="number" min="0.01" step="0.01" required /></label><label class="admin-field"><span>Date de réception</span><input name="occurredOn" type="date" required /></label><label class="admin-field"><span>Mode de paiement</span><select name="method"><option>Espèces</option><option>Virement</option><option>Mobile money</option><option>Chèque</option><option>Autre</option></select></label><label class="admin-field crm-full"><span>Preuve / référence du paiement</span><textarea name="evidence" required maxlength="500" rows="2"></textarea></label><button type="submit" class="admin-button admin-button-primary">Enregistrer le paiement reçu</button></form>
+   <div class="table-scroll"><table class="quote-table"><thead><tr><th>Date</th><th>Facture</th><th>Montant HTG</th><th>Mode</th><th>Preuve</th></tr></thead><tbody data-ledger-rows="payments"></tbody></table></div>
+  </section>
+  <section data-ledger-pane="deliveries" hidden>
+   <form class="crm-form" data-ledger-form="deliveries"><label class="admin-field"><span>Commande</span><select name="orderId" data-ledger-orders required></select></label><label class="admin-field"><span>Cartons effectivement livrés</span><input name="cartons" type="number" min="1" max="1000000" step="1" required /></label><label class="admin-field"><span>Date de livraison</span><input name="occurredOn" type="date" required /></label><label class="admin-field crm-full"><span>Preuve / référence de livraison</span><textarea name="evidence" required maxlength="500" rows="2"></textarea></label><button type="submit" class="admin-button admin-button-primary">Enregistrer la livraison</button></form>
+   <p class="crm-help">Aucun retrait automatique du stock public.</p><div class="table-scroll"><table class="quote-table"><thead><tr><th>Date</th><th>Commande</th><th>Cartons</th><th>Preuve</th></tr></thead><tbody data-ledger-rows="deliveries"></tbody></table></div>
+  </section>
+  <section data-ledger-pane="expenses" hidden>
+   <form class="crm-form" data-ledger-form="expenses"><label class="admin-field"><span>Montant payé (HTG)</span><input name="amount" type="number" min="0.01" step="0.01" required /></label><label class="admin-field"><span>Date du paiement</span><input name="occurredOn" type="date" required /></label><label class="admin-field"><span>Catégorie</span><select name="category"><option>Alimentation</option><option>Personnel</option><option>Transport</option><option>Équipement</option><option>Énergie</option><option>Autre</option></select></label><label class="admin-field crm-full"><span>Justificatif / description</span><textarea name="evidence" required maxlength="500" rows="2"></textarea></label><button type="submit" class="admin-button admin-button-primary">Enregistrer la dépense</button></form>
+   <div class="table-scroll"><table class="quote-table"><thead><tr><th>Date</th><th>Catégorie</th><th>Montant HTG</th><th>Justificatif</th></tr></thead><tbody data-ledger-rows="expenses"></tbody></table></div>
+  </section>
+  <section data-ledger-pane="stock" hidden><p class="crm-help">Historique des quantités et états publiés après activation, distinct du stock physique.</p><div class="table-scroll"><table class="quote-table"><thead><tr><th>Date</th><th>Ancien stock</th><th>Nouveau stock</th><th>État</th><th>Publié</th></tr></thead><tbody data-ledger-rows="stock"></tbody></table></div></section>
+  <section data-ledger-pane="audit" hidden><p class="crm-help">Événements du nouveau registre, après activation. Pas d’historique rétroactif.</p><div class="table-scroll"><table class="quote-table"><thead><tr><th>Date UTC</th><th>Action</th><th>Dossier</th><th>Administrateur</th></tr></thead><tbody data-ledger-rows="audit"></tbody></table></div></section>
+  <section data-ledger-pane="revoke" hidden><form class="crm-form" data-ledger-form="revoke"><label class="admin-field"><span>Devis officiel émis</span><select name="estimateId" data-ledger-issued required></select></label><label class="admin-field crm-full"><span>Motif interne</span><textarea name="reason" maxlength="500" rows="2" required></textarea></label><label class="crm-full"><input type="checkbox" name="confirmed" required /> Je confirme la révocation définitive du document.</label><button type="submit" class="admin-button admin-button-primary">Révoquer le document</button></form><p class="crm-help">La vérification publique indiquera la révocation. Cette action ne supprime ni la commande, ni la facture, ni les paiements.</p></section>
+ </div>
+</section>
   </main>
 
   <dialog class="quote-dialog" data-quote-dialog aria-labelledby="dialog-title">
@@ -239,5 +271,6 @@
     <section class="crm-email-draft" aria-labelledby="crm-email-title"><h3 id="crm-email-title">Transmission par e-mail — brouillon</h3><p>Vérifiez le destinataire et joignez le PDF validé depuis votre messagerie professionnelle. Aucun envoi automatique.</p><label>Destinataire<input data-email-recipient readonly /></label><label>Objet<input data-email-subject readonly /></label><label>Message<textarea data-email-body rows="10" readonly></textarea></label><button type="button" class="admin-button admin-button-secondary" data-email-copy>Copier le message</button><p data-email-copy-status role="status" aria-live="polite"></p></section>
   </section>
   <script defer src="/commercial-admin.js?v=20261209-cachet-v2"></script>
+  <script defer src="/commercial-ledger.js?v=20261209-v1"></script>
 </body>
 </html>

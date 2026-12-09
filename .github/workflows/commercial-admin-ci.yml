@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test admin.test.mjs commercial-admin.test.mjs verification.test.mjs quote-form.test.mjs
+      - run: node --test admin.test.mjs commercial-admin.test.mjs verification.test.mjs commercial-ledger.test.mjs quote-form.test.mjs
       - run: node scripts/seo-audit.mjs
       - name: Browser lifecycle and PDF rendering (fictional data only)
         run: |

@@ -1,0 +1,4 @@
+import {test} from "node:test";import assert from "node:assert/strict";import vm from "node:vm";import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL(p,import.meta.url),"utf8");
+test("ledger controls and financial distinctions",()=>{const html=read("admin.html"),js=read("commercial-ledger.js");new vm.Script(js);for(const n of ["invoices","payments","deliveries","expenses","revoke"])assert(html.includes('data-ledger-form="'+n+'"'));assert(html.includes("n'est pas un bénéfice comptable"));assert(js.includes("crypto.randomUUID"));assert(js.includes("pending=new WeakMap"));assert(!js.includes("innerHTML"));assert(js.includes("credentials:\"same-origin\""));});
+test("revocation overrides matching PDF",()=>{const js=read("verification.js");assert(js.indexOf('if(d.revoked)show')<js.indexOf('else if(d.fileMatches===true)show'));});
