@@ -33,6 +33,7 @@ test("real browser: one upload, natural font size, two presentation modes, safe 
    const f=resolve(root,"."+pathname);
    if(!f.startsWith(root+sep))throw Error("invalid path");
    res.setHeader("Content-Type",mime[extname(f)]||"application/octet-stream");
+   if(pathname==="/verification/index.html"){const config=JSON.parse(await readFile(resolve(root,"vercel.json"),"utf8"));for(const h of config.headers[0].headers)res.setHeader(h.key,h.value);}
    res.end(await readFile(f));
   }catch{res.statusCode=404;res.end();}
  });
@@ -117,6 +118,30 @@ test("real browser: one upload, natural font size, two presentation modes, safe 
   await page.locator("#doc-publish-result").waitFor({state:"visible"});
   assert.deepEqual(calls,["reserve","publish"]);assert.deepEqual(stored,preview);
   assert.equal(await page.locator("#doc-publish").isDisabled(),true);
+  assert.deepEqual(errors,[]);
+  // Check the recipient-facing viewer with the actual configured CSP.
+  await page.unroute("**/api/**");
+  await page.route("**/api/verification",async route=>{
+   const p=route.request().postDataJSON();assert.equal(p.token,token);
+   if(p.kind==="pdf")return route.fulfill({status:200,contentType:"application/pdf",body:Buffer.from(stored)});
+   return route.fulfill({json:{reference,type:"employment",status:"valid",issuedAt:"2026-12-09",expiresAt:"2027-01-08",sha256:await sha(stored)}});
+  });
+  await page.goto("http://127.0.0.1:"+server.address().port+"/verification/index.html#"+token);
+  await page.locator("#preview-pages canvas").nth(1).waitFor({state:"visible",timeout:30000});
+  assert.equal(await page.locator("#preview-pages canvas").count(),2);
+  assert.equal(await page.locator("iframe").count(),0);
+  assert.match(await page.locator("#preview-status").textContent(),/Téléchargez le PDF original enregistré et comparez-le/);
+  assert.match(await page.locator("#status").textContent(),/Code reconnu/);
+  assert.equal(await page.locator("#integrity").textContent(),"");
+  const dlPromise=page.waitForEvent("download");
+  await page.locator("#download").click();
+  const dl=await dlPromise;
+  assert.equal(dl.suggestedFilename(),reference+".pdf");
+  assert.deepEqual(new Uint8Array(await readFile(await dl.path())),stored);
+  await page.locator("#check").setInputFiles({name:"received.pdf",mimeType:"application/pdf",buffer:Buffer.from(stored)});
+  await page.locator("#integrity").filter({hasText:"strictement identique"}).waitFor();
+  await page.locator("#check").setInputFiles({name:"changed.pdf",mimeType:"application/pdf",buffer:Buffer.concat([Buffer.from(stored),Buffer.from("changed")])});
+  await page.locator("#integrity").filter({hasText:"diffèrent"}).waitFor();
   assert.deepEqual(errors,[]);
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });

@@ -17,10 +17,11 @@ test("opening an archived PDF never asserts that a presented PDF matches; compar
  // Export the exact implementation's lookup function to await its asynchronous completion.
  const mod=await import("data:text/javascript;base64,"+Buffer.from(source+"\nexport {lookup};").toString("base64"));
  await mod.lookup("a".repeat(64));
- assert.equal(node("status").textContent,"Original enregistré — en cours de validité");
- assert.match(node("preview-status").textContent,/comparez-le au document/);
+ assert.equal(node("status").textContent,"Code reconnu — original enregistré en cours de validité");
+ assert.match(node("preview-status").textContent,/Téléchargez le PDF original enregistré et comparez-le/);
  assert.equal(node("integrity").textContent,"");assert.equal(node("check").disabled,false);
- assert.equal(node("preview-frame").hidden,false);
+ assert.equal(node("download").hidden,false);
+ assert.match(node("preview-note").textContent,/Téléchargez le PDF original/);
  node("check").files=[new File([bytes],"original.pdf")];
  await node("check").listeners.change();
  assert.match(node("integrity").textContent,/Correspondance SHA-256 : votre fichier est strictement identique/);
