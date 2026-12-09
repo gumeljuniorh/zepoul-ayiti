@@ -33,5 +33,15 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/verification/preview",
+      "destination": "/verification/index.html"
+    },
+    {
+      "source": "/verification/preview/",
+      "destination": "/verification/index.html"
+    }
   ]
 }
