@@ -5,6 +5,7 @@ const admin=document.body?.dataset?.page==="admin";
 const readToken=()=>$("token").value.replace(/\s+/g,"").toLowerCase();
 function adminActions(){if(!admin)return;const allowed=current?.ready&&["valid","pending","expired"].includes(current.d.status)&&current.token===readToken();$("verify-admin-actions").hidden=!current?.ready;$("verify-admin-revoke").disabled=!allowed;}
 const hex=arr=>Array.from(new Uint8Array(arr),b=>b.toString(16).padStart(2,"0")).join("");
+const documentTypes={"quotation":"Devis commercial","employment":"Attestation de travail","salary":"Attestation de salaire","employment_contract":"Contrat de travail","internship":"Attestation de stage","service_certificate":"Certificat de service","recommendation":"Lettre de recommandation","administrative_letter":"Lettre administrative","mission_order":"Ordre de mission","authorization":"Autorisation","power_of_attorney":"Procuration","meeting_minutes":"Procès-verbal","internal_decision":"Décision interne","invoice":"Facture","receipt":"Reçu de paiement","delivery_note":"Bon de livraison","purchase_order":"Bon de commande","payment_certificate":"Attestation de paiement","commercial_letter":"Correspondance commerciale","partnership_agreement":"Convention de partenariat","service_contract":"Contrat de prestation de services","supplier_certificate":"Attestation fournisseur","stock_certificate":"Attestation de stock","production_report":"Rapport de production","quality_certificate":"Certificat interne de qualité","other":"Autre document"};
 const statuses={
  pending:"Original enregistré — statut en attente",
  demo:"Démonstration — document fictif, sans valeur commerciale",
@@ -76,11 +77,11 @@ async function lookup(token){
   if(!r.ok)throw Error("metadata_unavailable");
   const d=await r.json();
   if(n!==seq)return;
-  if(!/^[a-f0-9]{64}$/.test(d.sha256)||!Object.hasOwn(statuses,d.status)||!["quotation","employment"].includes(d.type))throw Error("metadata_invalid");
+  if(!/^[a-f0-9]{64}$/.test(d.sha256)||!Object.hasOwn(statuses,d.status)||!Object.hasOwn(documentTypes,d.type))throw Error("metadata_invalid");
   current={token,d,ready:false};
   $("status").textContent="Document enregistré — contrôle de l’original en cours.";
   $("metadata").replaceChildren();
-  for(const [k,v] of [["Référence",d.reference],["Type",d.type==="quotation"?"Devis commercial":"Attestation de travail"],["Date du document",d.issuedAt],["Expiration",d.expiresAt],["SHA-256",d.sha256]]){
+  for(const [k,v] of [["Référence",d.reference],["Type",documentTypes[d.type]],["Date du document",d.issuedAt],["Expiration",d.expiresAt],...(d.validityMonths?[["Durée de vérification",d.validityMonths+" mois"]]:[]),["SHA-256",d.sha256]]){
    const dt=document.createElement("dt"),dd=document.createElement("dd");dt.textContent=k;dd.textContent=v;$("metadata").append(dt,dd);
   }
   $("result").hidden=false;
