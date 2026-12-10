@@ -1,5 +1,6 @@
 const money=v=>Number.isSafeInteger(v)?new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG'}).format(v/100):'—';
 const specs={
+ audit:['Journal d’audit du personnel',[['actor_id','Acteur'],['action','Action'],['target_ref','Référence'],['recorded_at','Date et heure']]],
  inventory:['Inventaire',[['eggs_on_hand','Œufs disponibles'],['movement_count','Mouvements enregistrés']]],
  production:['Production',[['day','Date'],['active_hens','Poules actives'],['eggs','Œufs'],['rejected','Rejets'],['feed_grams','Aliment (g)']]],
  orders:['Commandes',[['id','Référence'],['customer_id','Client'],['day','Date'],['status','Statut'],['eggs','Œufs'],['unit_price_centimes','Prix unitaire',money]]],
