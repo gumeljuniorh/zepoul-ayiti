@@ -12,6 +12,11 @@ export async function renderFinance(root){
  for(const [label,value] of [['Valeur du stock valorisé',money(data.valuedStock?.value_centimes)],['Mouvements non valorisés',data.controls?.unvalued_movements],['Écritures en attente',data.controls?.pending_postings],['Écart comptable',money(data.controls?.journal_difference_centimes)]]){
  list.append(node('dt',label),node('dd',value??'Non disponible'));
  }section.append(list);
+ section.append(node('h3','Préparation de la clôture'));
+ const closing=document.createElement('dl');
+ const checks=[['Journaux non validés','draft_journals'],['Écritures en attente','pending_postings'],['Stocks non valorisés','unvalued_movements'],['Opérations bancaires non rapprochées','unmatched_bank_entries']];
+ for(const [label,key] of checks){const v=data.closing?.[key];closing.append(node('dt',label),node('dd',Number.isSafeInteger(v)&&v>=0?String(v):'Non disponible'));}
+ section.append(closing,node('p',checks.every(([,key])=>data.closing?.[key]===0)?'Contrôles affichés à zéro — validation comptable encore requise.':'Contrôles à vérifier avant clôture.'));
  function table(title,columns,rows){
  section.append(node('h3',title));if(!Array.isArray(rows)||!rows.length){section.append(node('p','Aucune donnée disponible.'));return}
  const t=document.createElement('table'),head=document.createElement('thead'),hr=document.createElement('tr');
