@@ -1,8 +1,8 @@
 const money=v=>Number.isSafeInteger(v)?new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG'}).format(v/100):'—';
 const specs={
  audit:['Journal d’audit du personnel',[['actor_id','Acteur'],['action','Action'],['target_ref','Référence'],['recorded_at','Date et heure']]],
- inventory:['Inventaire',[['eggs_on_hand','Œufs disponibles'],['movement_count','Mouvements enregistrés']]],
- production:['Production',[['day','Date'],['active_hens','Poules actives'],['eggs','Œufs'],['rejected','Rejets'],['feed_grams','Aliment (g)']]],
+ inventory:['Inventaire',[['eggs_on_hand','Stock physique'],['reserved_eggs','Œufs réservés'],['available_eggs','Œufs disponibles'],['available_cartons','Cartons complets (30 œufs)'],['loose_eggs','Œufs hors carton'],['movement_count','Mouvements enregistrés']]],
+ production:['Production',[['day','Date'],['active_hens','Poules actives'],['eggs','Œufs'],['rejected','Rejets'],['saleable_eggs','Œufs commercialisables'],['feed_grams','Aliment (g)']]],
  orders:['Commandes',[['id','Référence'],['customer_id','Client'],['day','Date'],['status','Statut'],['eggs','Œufs'],['unit_price_centimes','Prix unitaire',money]]],
  invoices:['Factures',[['id','Référence'],['customer_id','Client'],['day','Date'],['status','Statut'],['total_centimes','Total',money]]],
  'document-approvals':['Approbations documentaires',[['document_kind','Type'],['record_id','Document'],['verification_ref','Référence de vérification'],['approved_at','Approbation']]]
@@ -17,6 +17,7 @@ export async function renderOperational(root,key,{getWriteHeaders}={}){
  const data=await response.json();if(data.success!==true||!Array.isArray(data.records))throw Error('invalid response');
  root.replaceChildren(node('h2',title),node('p','Consultation sécurisée · Données staging'));
  if(key==='orders'&&typeof getWriteHeaders==='function')mountOrderForm(root,getWriteHeaders,()=>renderOperational(root,key,{getWriteHeaders}));
+ if(key==='production'&&typeof getWriteHeaders==='function')mountProductionForm(root,getWriteHeaders,()=>renderOperational(root,key,{getWriteHeaders}));
  if(!data.records.length){root.append(node('p','Aucun enregistrement.'));return}
  const table=document.createElement('table'),head=document.createElement('thead'),hr=document.createElement('tr'),body=document.createElement('tbody');
  for(const [,label] of columns){const th=node('th',label);th.scope='col';hr.append(th)}head.append(hr);
@@ -29,4 +30,23 @@ function mountOrderForm(root,getWriteHeaders,reload){
  const fields={};for(const [key,label,type] of [['customer_id','Référence client','text'],['eggs','Quantité d’œufs','number'],['unit_price_centimes','Prix unitaire (centimes HTG)','number'],['delivery_fee_centimes','Livraison (centimes HTG)','number']]){const l=node('label',label),i=document.createElement('input');i.type=type;i.required=true;if(type==='number'){i.step='1';i.min=key==='delivery_fee_centimes'?'0':'1'}else i.maxLength=128;if(key==='delivery_fee_centimes')i.value='0';fields[key]=i;l.append(i);form.append(l)}
  const mode=document.createElement('select');for(const [value,label] of [['pickup','Retrait'],['delivery','Livraison']]){const o=node('option',label);o.value=value;mode.append(o)}const ml=node('label','Mode de réception');ml.append(mode);form.append(ml,submit,status);root.append(form);
  let pending=null;form.addEventListener('submit',async e=>{e.preventDefault();if(submit.disabled)return;const d={customer_id:fields.customer_id.value.trim(),eggs:Number(fields.eggs.value),unit_price_centimes:Number(fields.unit_price_centimes.value),delivery_fee_centimes:Number(fields.delivery_fee_centimes.value),handover_mode:mode.value};if(d.handover_mode==='pickup'&&d.delivery_fee_centimes!==0){status.textContent='Le retrait ne comporte pas de frais de livraison.';return}const fingerprint=JSON.stringify(d);if(!pending||pending.fingerprint!==fingerprint)pending={fingerprint,id:crypto.randomUUID()};submit.disabled=true;status.textContent='Enregistrement…';try{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const response=await fetch('/api/admin/orders',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...d,id:pending.id})});const result=await response.json();if(!response.ok||result.success!==true)throw Error();pending=null;await reload()}catch{status.textContent='Enregistrement non confirmé. Réessayez avec les mêmes valeurs.'}finally{submit.disabled=false}});
+}
+
+function mountProductionForm(root,getWriteHeaders,reload){
+ const form=document.createElement('form'),status=node('p',''),submit=node('button','Enregistrer la production');status.setAttribute('role','status');submit.type='submit';
+ const fields={};for(const [key,label,type] of [['day','Date de collecte','date'],['active_hens','Poules actives','number'],['eggs','Œufs collectés','number'],['rejected','Œufs rejetés','number'],['feed_grams','Aliments consommés (g)','number']]){
+  const l=node('label',label),i=document.createElement('input');i.type=type;i.required=true;if(type==='number'){i.step='1';i.min='0';i.max='1000000000';}else{i.max=new Date().toISOString().slice(0,10);i.value=i.max;}fields[key]=i;l.append(i);form.append(l);
+ }
+ form.append(submit,status);root.append(form);
+ let pending=null;form.addEventListener('submit',async e=>{
+  e.preventDefault();if(submit.disabled)return;
+  const d={day:fields.day.value};for(const k of ['active_hens','eggs','rejected','feed_grams'])d[k]=Number(fields[k].value);
+  if(d.rejected>d.eggs){status.textContent='Les rejets ne peuvent pas dépasser la collecte.';return;}
+  const fingerprint=JSON.stringify(d);if(!pending||pending.fingerprint!==fingerprint)pending={fingerprint,id:crypto.randomUUID()};
+  submit.disabled=true;status.textContent='Enregistrement…';
+  try{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const response=await fetch('/api/admin/production',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...d,id:pending.id})});const result=await response.json();
+   if(!response.ok||result.success!==true){status.textContent=response.status===409?'Date déjà enregistrée ou période clôturée. Aucun nouvel enregistrement confirmé.':response.status===403?'Autorisation d’écriture requise.':'Enregistrement non confirmé. Réessayez avec les mêmes valeurs.';return;}
+   pending=null;await reload();
+  }catch{status.textContent='Enregistrement non confirmé. Réessayez avec les mêmes valeurs.';}finally{submit.disabled=false;}
+ });
 }
