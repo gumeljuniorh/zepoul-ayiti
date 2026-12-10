@@ -1,38 +1,31 @@
-const labels = {
- revenue_centimes:"Chiffre d’affaires", received_centimes:"Encaissements",
- expense_centimes:"Charges enregistrées", eggs_available:"Stock (œufs)",
- outstanding_centimes:"Créances clients", eggs:"Dernière production (œufs)",
- laying_rate:"Taux de ponte", feed_grams:"Aliments (kg)", profit_centimes:"Résultat net"
-};
-const currency = new Intl.NumberFormat("fr-HT",{style:"currency",currency:"HTG"});
-const number = new Intl.NumberFormat("fr-HT",{maximumFractionDigits:2});
-export async function renderDashboard(container, endpoint="/api/admin/dashboard") {
- container.replaceChildren();
- const heading=document.createElement("h2");
- heading.textContent="Tableau de bord administratif";
- container.append(heading);
- const status=document.createElement("p");
- status.setAttribute("role","status");
- status.textContent="Chargement…";
- container.append(status);
- try {
-  const url=new URL(endpoint,location.origin);
-  if(url.origin!==location.origin) throw Error("invalid origin");
-  const response=await fetch(url,{credentials:"same-origin",cache:"no-store"});
-  if(!response.ok) throw Error("unavailable");
-  const data=await response.json();
-  if(data.success!==true || data.currency!=="HTG" || !data.metrics) throw Error("invalid response");
-  status.textContent="Cumul historique ; production du dernier jour enregistré.";
-  const list=document.createElement("dl");
-  for(const [key,label] of Object.entries(labels)){
-   const dt=document.createElement("dt"),dd=document.createElement("dd");
-   dt.textContent=label;
-   const value=key==="profit_centimes"?data.profit_centimes:data.metrics[key];
-   dd.textContent=typeof value!=="number" || !Number.isFinite(value)?"Non disponible":key.endsWith("_centimes")?currency.format(value/100):key==="laying_rate"?number.format(value)+" %":key==="feed_grams"?number.format(value/1000):number.format(value);
-   list.append(dt,dd);
-  }
-  container.append(list);
- } catch {
-  status.textContent="Données indisponibles ou accès non autorisé.";
+const money=new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG'}),number=new Intl.NumberFormat('fr-HT',{maximumFractionDigits:2});
+const metricLabels={revenue_centimes:'Chiffre d’affaires comptabilisé',received_centimes:'Encaissements',accounted_expense_centimes:'Charges comptabilisées',cogs_centimes:'Coût des ventes comptabilisé',recorded_gross_centimes:'Résultat brut enregistré',recorded_result_centimes:'Résultat net enregistré',recorded_gross_margin_pct:'Marge brute enregistrée',recorded_net_margin_pct:'Marge nette enregistrée',production_days:'Jours de production enregistrés',eggs:'Œufs produits',rejected:'Œufs rejetés',laying_rate:'Taux de ponte pondéré',feed_grams:'Aliments consommés (kg)'};
+const currentLabels={physical_eggs:'Stock physique (œufs)',reserved_eggs:'Œufs réservés',available_eggs:'Œufs disponibles',available_cartons:'Cartons complets disponibles (30 œufs)',valued_stock_eggs:'Quantité valorisée',recorded_stock_value_centimes:'Valeur du stock comptabilisée',outstanding_centimes:'Créances clients ouvertes'};
+const legacyLabels={revenue_centimes:'Chiffre d’affaires',received_centimes:'Encaissements',expense_centimes:'Charges enregistrées',eggs_available:'Stock (œufs)',outstanding_centimes:'Créances clients',eggs:'Dernière production (œufs)',laying_rate:'Taux de ponte',feed_grams:'Aliments (kg)',profit_centimes:'Résultat net'};
+const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
+const format=(key,v)=>typeof v!=='number'||!Number.isFinite(v)?'Non disponible':key.endsWith('_centimes')?money.format(v/100):key.endsWith('_pct')||key==='laying_rate'?number.format(v)+' %':key==='feed_grams'?number.format(v/1000):number.format(v);
+function list(labels,data){const dl=el('dl');for(const [key,label] of Object.entries(labels))dl.append(el('dt',label),el('dd',format(key,data?.[key])));return dl;}
+function table(columns,rows){if(!Array.isArray(rows)||!rows.length)return el('p','Aucun enregistrement sur cette période.');const table=el('table'),head=table.createTHead().insertRow();for(const [,label] of columns){const th=el('th',label);th.scope='col';head.append(th);}const body=table.createTBody();for(const row of rows){const tr=body.insertRow();for(const [key] of columns)tr.insertCell().textContent=['period','classification','category'].includes(key)?String(row[key]??'—'):format(key,row[key]);}const wrap=el('div');wrap.style.overflowX='auto';wrap.append(table);return wrap;}
+function isoDate(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
+export async function renderDashboard(container,endpoint='/api/admin/dashboard'){
+ const url=new URL(endpoint,location.origin);if(url.origin!==location.origin)throw Error('invalid origin');
+ const heading=el('h2','Tableau de bord administratif'),form=el('form'),from=el('input'),to=el('input'),group=el('select'),submit=el('button','Afficher'),status=el('p','Chargement…'),content=el('section');
+ from.type=to.type='date';from.required=to.required=true;const now=new Date();from.value=isoDate(new Date(now.getFullYear(),now.getMonth(),1));to.value=isoDate(now);
+ for(const [key,label] of [['day','Jour'],['week','Semaine (lundi)'],['month','Mois'],['year','Année']]){const option=el('option',label);option.value=key;group.append(option);}group.value='day';submit.type='submit';
+ for(const [label,input] of [['Du',from],['Au',to],['Regroupement',group]]){const l=el('label',label);l.append(input);form.append(l);}form.append(submit);status.setAttribute('role','status');container.replaceChildren(heading,form,status,content);
+ let controller;
+ async function load(){if(from.value>to.value){status.textContent='La date de début doit précéder la date de fin.';return;}controller?.abort();controller=new AbortController();const signal=controller.signal;submit.disabled=true;status.textContent='Chargement…';content.replaceChildren();
+  const report=new URL(url);report.searchParams.set('from',from.value);report.searchParams.set('to',to.value);report.searchParams.set('group',group.value);report.searchParams.delete('format');
+  try{const response=await fetch(report,{credentials:'same-origin',cache:'no-store',signal});if(!response.ok)throw Error('unavailable');const data=await response.json();if(data.success!==true||data.currency!=='HTG'||!data.metrics)throw Error('invalid response');if(signal.aborted)return;
+   if(data.scope!=='selected_period'){status.textContent='Filtres non pris en charge par cette version du serveur. Cumul historique uniquement.';content.append(list(legacyLabels,{...data.metrics,profit_centimes:data.profit_centimes}));return;}
+   status.textContent='Période du '+data.period.from+' au '+data.period.to+' · Résultats provisoires, non certifiés.';
+   content.append(el('h3','Indicateurs de la période'),list(metricLabels,data.metrics),el('h3','Situation actuelle — hors filtre de dates'),list(currentLabels,data.current));
+   content.append(el('p','Valorisation au coût moyen pondéré des mouvements validés. Les mouvements non valorisés ne sont pas compris dans la valeur comptabilisée.'));
+   content.append(el('h3','Contrôles comptables'),list({pending_postings:'Écritures en attente',unvalued_movements:'Mouvements non valorisés',journal_difference_centimes:'Écart comptable'},data.controls));
+   content.append(el('h3','Dépenses enregistrées par catégorie'),table([['classification','Classification'],['category','Catégorie'],['expense_centimes','Montant HTG']],data.expense_breakdown));
+   content.append(el('h3','Évolution de l’activité'),table([['period','Période'],['revenue_centimes','CA'],['accounted_expense_centimes','Charges'],['recorded_result_centimes','Résultat'],['eggs','Œufs'],['laying_rate','Taux de ponte']],data.trends));
+   const csv=el('a','Exporter les séries CSV');const download=new URL(report);download.searchParams.set('format','csv');csv.href=download.pathname+download.search;const print=el('button','Imprimer / Enregistrer en PDF');print.type='button';print.addEventListener('click',()=>window.print());content.append(csv,print);
+  }catch{if(!signal.aborted)status.textContent='Données indisponibles, période invalide ou accès non autorisé.';}finally{if(!signal.aborted)submit.disabled=false;}
  }
+ form.addEventListener('submit',e=>{e.preventDefault();load();});await load();
 }
