@@ -15,8 +15,7 @@ export async function renderSettings(root,{getWriteHeaders}={}){
  reason.required=true;reason.maxLength=128;reason.name='reason';save.type='submit';
  form.append(el('h3','Tarif commercial et durée de vérification'),label('Durée de vérification par défaut',months),label('Tarif officiel par caisse (HTG)',price),el('p','Le tarif enregistré est obligatoire pour les nouveaux devis et commandes. Il ne peut pas être modifié dans les formulaires commerciaux. Un tarif vide bloque les nouvelles créations. Les documents et commandes existants conservent leurs prix.'),label('Motif de modification',reason),save,message);
  root.append(section,form);
- await reservationSettings(root,getWriteHeaders,()=>renderSettings(root,{getWriteHeaders}));
- await renderOfficialMarks(root,{getWriteHeaders});
+ // Attach the settings submit handler before asynchronous secondary panels load.
  if(typeof getWriteHeaders!=='function'){for(const x of [months,price,reason,save])x.disabled=true;return}
  let pending=null;
  form.onsubmit=async e=>{e.preventDefault();if(save.disabled)return;const match=/^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(price.value.trim()),p=price.value===''?null:match?Number(match[1])*100+Number((match[2]||'').padEnd(2,'0')):NaN;
@@ -24,5 +23,45 @@ export async function renderSettings(root,{getWriteHeaders}={}){
  const data={revision:settings.revision,verifyMonths:Number(months.value),quotePriceCentimes:p,reason:reason.value.trim()},signature=JSON.stringify(data);if(pending?.signature!==signature)pending={signature,id:crypto.randomUUID()};save.disabled=true;
  try{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const res=await fetch(api,{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...data,requestId:pending.id})}),result=await res.json();if(!res.ok||!result.success)throw Error(res.status===409?'Version modifiée. Rouvrez les paramètres avant de réessayer.':'Enregistrement non confirmé.');await renderSettings(root,{getWriteHeaders});root.prepend(el('p','Paramètres enregistrés.'))}catch(e){message.textContent=e.message}finally{save.disabled=false}
  };
+ await reservationSettings(root,getWriteHeaders,()=>renderSettings(root,{getWriteHeaders}));
+ await renderOfficialMarks(root,{getWriteHeaders});
+ if(root.isConnected)await renderPriceDelegation(root,getWriteHeaders);
  }catch{status.textContent='Paramètres indisponibles ou accès non autorisé.'}
+}
+
+const tariffApi='/api/admin/pricing';
+async function pricingCall(query='',body,headersForWrite){
+ const headers=new Headers(body?await headersForWrite():undefined);
+ if(body)headers.set('content-type','application/json');
+ const r=await fetch(tariffApi+query,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers,...(body?{body:JSON.stringify(body)}:{})});
+ const d=await r.json();if(!r.ok||!d.success)throw Error(r.status===409?'Les données ont changé. Actualisez avant de réessayer.':r.status===403?'Autorisation refusée.':'Opération non confirmée.');return d;
+}
+export async function renderPricing(root,{getWriteHeaders}={}){
+ root.replaceChildren(el('h2','Tarif commercial'),el('p','Le prix par caisse s’applique aux nouvelles commandes et aux nouveaux devis. Les prix historiques ne changent pas.'));
+ const message=el('p','Chargement…');message.setAttribute('role','status');root.append(message);
+ try{
+  const {defaults}=await pricingCall();
+  const form=el('form'),price=el('input'),reason=el('input'),save=el('button','Enregistrer le tarif');
+  price.name='delegatedPrice';price.inputMode='decimal';price.required=true;price.maxLength=10;price.value=defaults.quotePriceCentimes===null?'':(defaults.quotePriceCentimes/100).toFixed(2);
+  reason.required=true;reason.maxLength=128;save.type='submit';save.disabled=typeof getWriteHeaders!=='function';
+  form.append(label('Tarif officiel par caisse (HTG)',price),label('Motif de modification',reason),save);root.append(form);message.textContent='Version '+defaults.revision;
+  let pending;
+  form.onsubmit=async e=>{e.preventDefault();if(save.disabled)return;const m=/^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(price.value.trim()),p=m?Number(m[1])*100+Number((m[2]||'').padEnd(2,'0')):0;if(!p||!reason.value.trim()){message.textContent='Prix positif et motif obligatoires.';return}
+   const payload={action:'set',revision:defaults.revision,quotePriceCentimes:p,reason:reason.value.trim()},fingerprint=JSON.stringify(payload);if(pending?.fingerprint!==fingerprint)pending={fingerprint,id:crypto.randomUUID()};
+   save.disabled=true;try{await pricingCall('',{...payload,requestId:pending.id},getWriteHeaders);await renderPricing(root,{getWriteHeaders});root.prepend(el('p','Tarif enregistré.'))}catch(e){message.textContent=e.message}finally{save.disabled=false}
+  };
+ }catch(e){message.textContent=e.message}
+}
+async function renderPriceDelegation(root,getWriteHeaders){
+ const section=el('section'),message=el('p','Chargement…');section.append(el('h3','Délégation du tarif commercial'),el('p','Autorisez nominativement un collaborateur à changer uniquement le tarif. Aucun autre droit administratif ne lui est accordé.'),message);root.append(section);
+ try{
+  const {staff}=await pricingCall('?delegates=1');message.textContent=staff.length?'':'Aucun collaborateur éligible.';
+  for(const row of staff){
+   const form=el('form'),reason=el('input'),save=el('button',row.enabled?'Retirer le droit':'Autoriser le tarif'),status=el('p');
+   reason.required=true;reason.maxLength=128;save.type='submit';save.disabled=typeof getWriteHeaders!=='function';
+   form.append(el('p',row.display_name+' · '+row.role+' · '+(row.enabled?'Autorisé':'Non autorisé')),label('Motif',reason),save,status);section.append(form);
+   let pending;
+   form.onsubmit=async e=>{e.preventDefault();if(save.disabled||!reason.value.trim())return;const payload={action:'delegate',targetId:row.id,revision:row.revision,enabled:!row.enabled,reason:reason.value.trim()},fingerprint=JSON.stringify(payload);if(pending?.fingerprint!==fingerprint)pending={fingerprint,id:crypto.randomUUID()};save.disabled=true;try{await pricingCall('',{...payload,requestId:pending.id},getWriteHeaders);section.remove();await renderPriceDelegation(root,getWriteHeaders)}catch(e){status.textContent=e.message}finally{save.disabled=false}};
+  }
+ }catch(e){message.textContent=e.message}
 }
