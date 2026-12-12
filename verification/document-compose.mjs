@@ -8,7 +8,7 @@ export async function composeAuthenticatedPdf(source,reg,mode,lib=globalThis.PDF
  if(!lib)throw Error("Le moteur PDF n’est pas disponible.");
  const {PDFDocument,StandardFonts,rgb,PDFString}=lib;
  if(!["graham","original"].includes(mode))throw Error("Présentation non reconnue.");
- const staging=verificationBase==='https://erp-staging.zepoulayiti.com/erp#verify=';
+ const staging=['https://erp-staging.zepoulayiti.com/erp#verify=','https://erp-staging.zepoulayiti.com/verify/#'].includes(verificationBase);
  if(!staging&&verificationBase!=='https://www.zepoulayiti.com/verification/#')throw Error('Origine de vérification non autorisée.');
  if(!reg||!/^[A-Z0-9-]{3,80}$/.test(reg.reference)||!/^[a-f0-9]{64}$/.test(reg.token)||reg.url!==verificationBase+reg.token||(staging&&!reg.reference.startsWith('ZP-DOC-STG-')))throw Error("Référence de vérification invalide.");
  let original;
@@ -66,7 +66,7 @@ export async function composeAuthenticatedPdf(source,reg,mode,lib=globalThis.PDF
   const first=reg.token.slice(0,32),second=reg.token.slice(32);
   write(p,first,tx,y+53*s,fit(first,7.5),font,rgb(0,0,0));
   write(p,second,tx,y+41*s,fit(second,7.5),font,rgb(0,0,0));
-  const url=staging?"erp-staging.zepoulayiti.com/erp":"www.zepoulayiti.com/verification/";
+  const url=staging?"erp-staging.zepoulayiti.com/verify/":"www.zepoulayiti.com/verification/";
   const linkSize=fit(url,8),linkWidth=font.widthOfTextAtSize(url,linkSize);
   write(p,url,tx,y+24*s,linkSize,font,navy);
   line(p,tx,tx+linkWidth,y+22.5*s,navy,.45*s);
