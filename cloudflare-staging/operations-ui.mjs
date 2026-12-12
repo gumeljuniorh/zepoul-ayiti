@@ -171,7 +171,16 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    if(result.stale)list.before(element('p','Contrôle Direction · aucune exécution automatique confirmée depuis 15 minutes. Vérifier la planification.'));
    if(result.reports?.length){
     const digest=element('details');digest.append(element('summary','Rapports automatiques · contrôles avant clôture'));
-    for(const d of result.reports)digest.append(element('p',d.period+' · '+d.start_day+' au '+d.end_day+' · '+d.days_recorded+' jour(s) renseigné(s) · '+(d.saleable==null?'Production à vérifier':d.saleable+' œufs commercialisables')+' · Coût enregistré '+(d.cost==null?'incomplet':htg(d.cost))+' · Instantané à la génération (pas le stock historique de fin de période) : '+htTime(d.created)+' · '+(d.available<=0?'Réapprovisionnement à vérifier':d.available+' œufs disponibles')+' · Échéances fournisseurs '+d.suppliers+' · Réservations impayées '+d.unpaid+' · Retours à traiter '+d.pending));
+    for(const d of result.reports){
+     const card=element('section'),days=Math.round((Date.parse(d.end_day)-Date.parse(d.start_day))/86400000)+1;
+     card.append(element('h4',d.period+' · '+d.start_day+' au '+d.end_day),element('p','Original immuable · généré le '+htTime(d.created)+' · '+d.days_recorded+'/'+days+' jour(s) renseigné(s) · '+(d.saleable==null?'Production non disponible':d.saleable+' œufs commercialisables')+' · Coût enregistré '+(d.cost==null?'incomplet':htg(d.cost))),element('p','Situation opérationnelle à la génération, non historique : '+d.available+' œufs disponibles · Échéances fournisseurs '+d.suppliers+' · Réservations impayées '+d.unpaid+' · Retours à traiter '+d.pending));
+     card.append(element('p',d.historical_recorded===1?'Stock physique de fin de période connu lors de la génération : '+(d.physical_at_generation??'Non disponible'):'Ancien rapport : stock historique à la génération non capturé.'));
+     card.append(element('p','Recalcul selon les mouvements connus aujourd’hui : '+(d.physical_today??'Non disponible')+' œufs physiques en fin de période. Réservations historiques non reconstituées.'));
+     if(d.current_days!==undefined)card.append(element('p','Données connues aujourd’hui : '+d.current_days+'/'+days+' jour(s) renseigné(s) · '+(d.current_saleable==null?'Production non disponible':d.current_saleable+' œufs commercialisables')+' · Coût enregistré '+(d.current_cost==null?'Non disponible':htg(d.current_cost))+' · '+d.current_feed_exceptions+' jour(s) avec alimentation non rapprochée.'));
+     if(d.changed===1)card.append(element('p','Données modifiées ou complétées depuis la génération : contrôle Direction requis. Original conservé.'));
+     if(d.current_incomplete===1)card.append(element('p','Couverture incomplète : ne pas utiliser comme coût complet ni comme clôture certifiée.'));
+     digest.append(card);
+    }
     list.before(digest);
    }
    for(const o of result.orders)cmd(history,o.customer_name+' · '+(o.display_reference||o.id)+(o.review_return?' · À traiter':''),()=>filters.openFolder(o.id));
