@@ -10,11 +10,12 @@ const specs={
 };
 export const operationalKeys=Object.freeze(Object.keys(specs));
 const node=(tag,value)=>{const e=document.createElement(tag);e.textContent=value;return e};
-export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice=false}={}){
+export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice=false,filters={},offset=0}={}){
  if(!Object.hasOwn(specs,key))throw Error('unknown module');
  if(key==='audit')return renderAudit(root);
  const [title,columns]=specs[key];root.replaceChildren(node('h2',title),node('p','Chargement…'));
- const response=await fetch('/api/admin/'+key,{credentials:'same-origin',cache:'no-store'});
+ const paged=['orders','invoices'].includes(key);const query=paged&& (offset||Object.keys(filters).length)?'?'+new URLSearchParams({...filters,offset:String(offset)}):'';
+ const response=await fetch('/api/admin/'+key+query,{credentials:'same-origin',cache:'no-store'});
  if(!response.ok)throw Error('access or service unavailable');
  const data=await response.json();if(data.success!==true||!Array.isArray(data.records))throw Error('invalid response');
  root.replaceChildren(node('h2',title),node('p','Consultation sécurisée · Données staging'));
@@ -25,11 +26,12 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
   if(!inputs?.success)root.append(node('p','Stock d’aliments indisponible. Aucune déduction automatique sans lot.'));
   mountProductionForm(root,getWriteHeaders,()=>renderOperational(root,key,{getWriteHeaders}),lots,data.records);
  }
+ if(paged){const form=node('form',''),inputs={};for(const [name,label,type] of [['q','Client ou référence','search'],['from','Du','date'],['to','Au','date']]){const l=node('label',label),i=node('input','');i.type=type;i.name=name;i.value=filters[name]||'';i.maxLength=200;l.append(i);form.append(l);inputs[name]=i}const search=node('button','Filtrer'),clear=node('button','Effacer les filtres');search.type='submit';clear.type='button';form.append(search,clear);root.append(form);form.onsubmit=e=>{e.preventDefault();if(inputs.from.value&&inputs.to.value&&inputs.from.value>inputs.to.value)return;renderOperational(root,key,{getWriteHeaders,canReadInvoice,filters:Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value])),offset:0})};clear.onclick=()=>renderOperational(root,key,{getWriteHeaders,canReadInvoice});const nav=node('div',''),prev=node('button','Précédent'),next=node('button','Suivant');prev.type=next.type='button';prev.disabled=offset===0;next.disabled=data.nextOffset!==offset+100;prev.onclick=()=>renderOperational(root,key,{getWriteHeaders,canReadInvoice,filters,offset:Math.max(0,offset-100)});next.onclick=()=>renderOperational(root,key,{getWriteHeaders,canReadInvoice,filters,offset:offset+100});nav.append(prev,next);root.append(nav,node('p',data.records.length?'Résultats '+(offset+1)+'–'+(offset+data.records.length):'Aucun résultat.'));}
  if(!data.records.length){root.append(node('p','Aucun enregistrement.'));return}
  const table=document.createElement('table'),head=document.createElement('thead'),hr=document.createElement('tr'),body=document.createElement('tbody');
  for(const [,label] of columns){const th=node('th',label);th.scope='col';hr.append(th)}if(key==='invoices'&&canReadInvoice)hr.append(node('th','PDF'));head.append(hr);
  for(const record of data.records){const tr=document.createElement('tr');for(const [field,,format] of columns){const v=record[field];tr.append(node('td',format?format(v,record):String(v??'—')))}if(key==='invoices'&&canReadInvoice){const td=node('td','');if(record.status==='issued'){const b=node('button','Aperçu'),a=node('a','Télécharger');b.type='button';b.onclick=()=>previewInvoice(record.id,record.display_reference);a.href='/api/admin/native-document-source?kind=invoice&record='+encodeURIComponent(record.id)+'&download=1';a.download=(record.display_reference||'facture')+'.pdf';td.append(b,document.createTextNode(' '),a);}tr.append(td)}body.append(tr)}
- table.append(head,body);const wrap=document.createElement('div');wrap.style.overflowX='auto';wrap.append(table);root.append(wrap,node('p','Au maximum 100 enregistrements récents.'));
+ table.append(head,body);const wrap=document.createElement('div');wrap.style.overflowX='auto';wrap.append(table);root.append(wrap);if(!paged)root.append(node('p','Au maximum 100 enregistrements récents.'));
 }
 
 async function renderAudit(root){
