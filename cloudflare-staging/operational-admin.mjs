@@ -11,6 +11,7 @@ export const operationalKeys=Object.freeze(Object.keys(specs));
 const node=(tag,value)=>{const e=document.createElement(tag);e.textContent=value;return e};
 export async function renderOperational(root,key,{getWriteHeaders}={}){
  if(!Object.hasOwn(specs,key))throw Error('unknown module');
+ if(key==='audit')return renderAudit(root);
  const [title,columns]=specs[key];root.replaceChildren(node('h2',title),node('p','Chargement…'));
  const response=await fetch('/api/admin/'+key,{credentials:'same-origin',cache:'no-store'});
  if(!response.ok)throw Error('access or service unavailable');
@@ -23,6 +24,19 @@ export async function renderOperational(root,key,{getWriteHeaders}={}){
  for(const [,label] of columns){const th=node('th',label);th.scope='col';hr.append(th)}head.append(hr);
  for(const record of data.records){const tr=document.createElement('tr');for(const [field,,format] of columns){const v=record[field];tr.append(node('td',format?format(v):String(v??'—')))}body.append(tr)}
  table.append(head,body);const wrap=document.createElement('div');wrap.style.overflowX='auto';wrap.append(table);root.append(wrap,node('p','Au maximum 100 enregistrements récents.'));
+}
+
+async function renderAudit(root){
+ const [title,columns]=specs.audit,form=node('form',''),status=node('p',''),body=node('div',''),controls=node('div',''),prev=node('button','Précédent'),next=node('button','Suivant'),apply=node('button','Rechercher'),reset=node('button','Effacer les filtres'),inputs={};
+ status.setAttribute('role','status');prev.type=next.type=reset.type='button';apply.type='submit';
+ for(const [name,label,type] of [['q','Acteur, action ou référence','search'],['from','Du','date'],['to','Au','date']]){const l=node('label',label),i=node('input','');i.type=type;i.name=name;if(name==='q')i.maxLength=128;l.append(i);form.append(l);inputs[name]=i}
+ form.append(apply,reset);controls.append(prev,next);root.replaceChildren(node('h2',title),form,status,body,controls);
+ let filters={},offset=0,sequence=0;
+ async function load(n){const current=++sequence;prev.disabled=next.disabled=true;status.textContent='Chargement…';body.replaceChildren();try{const params=new URLSearchParams({...filters,offset:String(n)});const r=await fetch('/api/admin/audit?'+params,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error();const data=await r.json();if(data.success!==true||!Array.isArray(data.records))throw Error();if(current!==sequence)return;
+ const table=node('table',''),head=node('thead',''),hr=node('tr',''),tbody=node('tbody','');for(const [,label] of columns){const th=node('th',label);th.scope='col';hr.append(th)}head.append(hr);for(const row of data.records){const tr=node('tr','');for(const [key] of columns)tr.append(node('td',String(row[key]??'—')));tbody.append(tr)}table.append(head,tbody);body.style.overflowX='auto';body.append(table);offset=n;status.textContent=data.records.length?'Résultats '+(n+1)+'–'+(n+data.records.length):'Aucun enregistrement.';prev.disabled=n===0;next.disabled=data.nextOffset!==n+100;
+ }catch{if(current===sequence){status.textContent='Journal indisponible ou accès non autorisé.';prev.disabled=n===0}}}
+ form.addEventListener('submit',e=>{e.preventDefault();const from=inputs.from.value,to=inputs.to.value;if(from&&to&&from>to){status.textContent='Période invalide.';return}filters={q:inputs.q.value.trim(),from,to};load(0)});
+ reset.addEventListener('click',()=>{form.reset();filters={};load(0)});prev.addEventListener('click',()=>load(Math.max(0,offset-100)));next.addEventListener('click',()=>load(offset+100));await load(0);
 }
 
 function mountOrderForm(root,getWriteHeaders,reload){
