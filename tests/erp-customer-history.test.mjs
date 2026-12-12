@@ -18,3 +18,13 @@ test('customer history is filtered and does not reset the customer editor',async
  root.querySelector('section button').click();assert.equal(root.querySelector('section').hidden,true);assert.equal(input.value,'Unsaved customer');
  }finally{globalThis.document=doc;globalThis.fetch=fetcher;dom.window.close();}
 });
+
+test('history dates validate, retain customer filter and reset independently',async()=>{
+ const dom=new JSDOM('<main></main>',{url:'https://erp-staging.zepoulayiti.com/erp'}),doc=globalThis.document,fetcher=globalThis.fetch;globalThis.document=dom.window.document;const calls=[];
+ globalThis.fetch=async url=>{calls.push(url);return Response.json({success:true,rows:[],nextOffset:null})};
+ try{const root=document.querySelector('main');await renderCommercial(root,'history',{customerRecord:{id:'customer-1',name:'Client'}});const start=root.querySelector('[name=history_from]'),end=root.querySelector('[name=history_to]'),submit=()=>start.closest('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+ start.value='2026-12-31';end.value='2026-12-01';submit();assert.equal(calls.length,1);assert.match(root.textContent,/La date de début doit précéder/);
+ start.value='2026-12-01';end.value='2026-12-31';submit();assert.equal(calls.at(-1),'/api/admin/history?offset=0&customer=customer-1&from=2026-12-01&to=2026-12-31');
+ const reset=[...root.querySelectorAll('button')].find(b=>b.textContent==='Toutes les dates');reset.click();assert.equal(calls.at(-1),'/api/admin/history?offset=0&customer=customer-1');await new Promise(r=>setTimeout(r,10));
+ }finally{globalThis.document=doc;globalThis.fetch=fetcher;dom.window.close();}
+});
