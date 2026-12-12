@@ -1,3 +1,7 @@
+import {renderFarmInputs} from './farm-inputs.mjs';
+import {renderSettings} from './settings-admin.mjs';
+import {renderQuotes} from './quotes-admin.mjs';
+import {renderVerify,renderClientVerification} from './verify-admin.mjs';
 import {workspaces,renderWorkspace} from './operations-ui.mjs';
 import {mountStaff} from './staff-admin.mjs';
 import {renderFinance} from './finance-admin.mjs';
@@ -7,15 +11,193 @@ import {renderStatement} from './statements.mjs';
 import {renderCommercial} from './commercial-admin.mjs';
 import {renderOperational,operationalKeys} from './operational-admin.mjs';
 const roles={director:'Direction générale',accountant:'Comptabilité',sales:'Ventes',production:'Production',administrator:'Administration',auditor:'Audit'};
-const groups=[['Pilotage',[['dashboard','Tableau de bord','finance.read'],['finance','Finances','finance.read']]],['Commerce et opérations',[['customers','Clients','commercial.read'],['history','Historique commercial','commercial.read'],['handover','Retrait / Livraison','handover.write'],['orders','Commandes','commercial.read'],['invoices','Factures','commercial.read'],['production','Production','stock.read'],['inventory','Inventaire','stock.read']]],['Comptabilité',[['balance','Bilan comptable','finance.read'],['income','Compte de résultat','finance.read'],['trial','Balance générale','finance.read']]],['Administration',[['staff','Personnel','director'],['document-approvals','Approbations documentaires','documents.read'],['audit','Journal d’audit','audit.read']]]];
+const groups=[['Pilotage',[['dashboard','Tableau de bord','finance.read'],['finance','Finances','finance.read']]],['Commerce et opérations',[['customers','Clients','commercial.read'],['quotes','Devis','commercial.read'],['history','Historique commercial','commercial.read'],['handover','Retrait / Livraison','handover.write'],['orders','Commandes','commercial.read'],['invoices','Factures','commercial.read'],['production','Production','stock.read'],['inventory','Inventaire','stock.read']]],['Comptabilité',[['balance','Bilan comptable','finance.read'],['income','Compte de résultat','finance.read'],['trial','Balance générale','finance.read']]],['Administration',[['staff','Personnel','director'],['settings','Paramètres','director'],['document-approvals','Approbations documentaires','documents.read'],['issue-documents','Émission de documents','documents.write'],['verify','Zepoul Verify','documents.read'],['audit','Journal d’audit','audit.read']]]];
+groups.push(['Approvisionnement',[['farm-inputs','Stock et achats','farm.read']]]);
 groups.push(['Gestion',Object.entries(workspaces).map(([key,[title,permission]])=>['manage-'+key,title,permission])]);
+const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};
+const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date());
+const money=v=>Number.isSafeInteger(v)?(v/100).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' HTG':'Indisponible';
+function action(title,run){
+ const b=node('button',title);b.type='button';b.onclick=run;return b;
+}
+function home(root,modules,permissions,select,write,director){
+ const quick=node('div'),queue=node('div'),metrics=node('dl'),status=node('p');
+ quick.className='daily-actions';queue.className='daily-tasks';metrics.className='daily-values';
+ status.setAttribute('role','status');
+ for(const [key,title,permission,open] of [
+  ['quotes','Nouveau devis','commercial.write','Nouveau devis'],
+  ['production','Production du jour','stock.write'],
+  ['farm-inputs','Achat fournisseur','finance.write','Enregistrer un achat fournisseur'],
+  ['manage-expenses','Dépense réglée','finance.write','Saisir une dépense réglée'],
+  ['manage-payments','Encaissements','payment.approve']
+ ])if(write&&permissions.has(permission)&&modules.has(key))quick.append(action(title,()=>select(key,{open})));
+ root.append(node('h2','Accueil'),quick,node('h3','À traiter'),queue,node('h3','Situation du jour'),metrics,status,action('Actualiser',refresh));
+ let generation=0;
+ async function refresh(){
+  const current=++generation,day=today(),items=[],values=[],warnings=[],jobs=[];
+  status.textContent='Actualisation…';
+  function read(key,path,handle){
+   if(!modules.has(key))return;
+   jobs.push((async()=>{
+    try{
+     const r=await fetch('/api/admin/'+path,{cache:'no-store',credentials:'same-origin'});
+     if(!r.ok)throw Error();
+     const d=await r.json();if(d.success!==true)throw Error();handle(d);
+    }catch{warnings.push(modules.get(key).textContent+' indisponible')}
+   })());
+  }
+  const task=(rank,title,key,options={})=>items.push({rank,title,key,options});
+  read('quotes','quotes?offset=0',d=>{
+   for(const q of d.rows){
+    if(!(Date.parse(q.valid_until)>Date.now()))continue;
+    const next={draft:'À faire approuver',approved:'Décision du client',accepted:'Conversion en attente'}[q.status];
+    if(next)task(3,next+' · '+q.customer_name+' · '+(q.display_reference||q.reference),'quotes',{id:q.id,reference:q.display_reference||q.reference});
+   }
+   if(d.nextOffset!=null)task(5,'Voir les autres devis','quotes');
+  });
+  read('manage-orders','operations?action=orders',d=>{
+   for(const o of d.rows){
+    const next=({refund:'Remboursement en attente',collect:'Règlement en attente',pickup:'Retrait à préparer',delivery:'Livraison à préparer'})[o.next_action]|| (o.status==='confirmed'?'Contrôler le règlement':o.invoice_id?'Vérifier la réservation':'Facturation à préparer');
+    task(2,next+' · '+o.eggs+' œufs · '+o.id,'manage-orders',{id:o.id});
+   }
+   if(d.rows.length===500)warnings.push('Commandes limitées aux 500 premiers dossiers');
+  });
+  read('manage-payments','operations?action=payments',d=>{
+   for(const f of d.rows)task(1,'Solde à encaisser · '+money(f.balance)+' · '+f.id,'manage-payments',{id:f.id});
+  });
+  if(director)read('issue-documents','order-cash?review=documents',d=>{
+   let closed=0;
+   for(const row of d.rows){
+    if(row.anomaly)task(0,'Écriture à rapprocher · '+row.id,'manage-ledger');
+    else if(row.missing)task(3,({invoice:'Facture',receipt:'Reçu',delivery_note:'Bon de remise'})[row.kind]+' à contrôler · '+row.customer_name+' · '+row.id+' · '+row.missing+' pièce(s) restante(s)','issue-documents',{source:{kind:row.kind,id:row.record_id}});
+    else closed++;
+   }
+   values.push(['Dossiers soldés et pièces validées'+(d.more?' (sélection)':''),closed]);
+   if(d.more)warnings.push('Contrôle limité à 100 dossiers, pièces manquantes prioritaires');
+  });
+  let week=null,stockFeed=null;
+  read('production','production',d=>{
+   const days=Array.from({length:7},(_,i)=>new Date(Date.parse(day)-(i+1)*86400000).toISOString().slice(0,10));
+   const past=days.map(date=>d.records.find(r=>r.day===date));
+   if(past.every(r=>r&&[r.feed_grams,r.saleable_eggs,r.eggs,r.active_hens].every(n=>Number.isSafeInteger(n)&&n>=0))){
+    week=past;
+    values.push(['Prévision quotidienne · moyenne des 7 jours précédents',Math.round(past.reduce((n,r)=>n+r.saleable_eggs,0)/7)+' œufs']);
+   }else values.push(['Prévision indisponible','7 jours consécutifs de collecte requis']);
+   const row=d.records.find(r=>r.day===day);
+   if(!row)task(1,'Vérifier la collecte du jour','production');
+   if(week&&row?.active_hens>0&&week.every(r=>r.active_hens>0)){
+    const rate=row.eggs/row.active_hens;
+    if(week.every(r=>r.eggs/r.active_hens>rate))task(2,'Taux de ponte inférieur aux 7 jours précédents','production');
+   }
+   values.push(['Œufs commercialisables du jour',row?.saleable_eggs??'Collecte non trouvée']);
+  });
+  read('inventory','inventory',d=>{
+   const row=d.records[0];
+   for(const [title,k] of [['Stock physique','eggs_on_hand'],['Réservés','reserved_eggs'],['Disponibles','available_eggs']])values.push([title,row?.[k]??'Indisponible']);
+   if(row?.available_eggs===0)task(0,'Aucun œuf disponible · consulter le stock','inventory');
+  });
+  read('dashboard','dashboard?from='+day+'&to='+day+'&group=day',d=>{
+   if(d.scope!=='selected_period'||d.period?.from!==day||d.period?.to!==day)throw Error();
+   values.push(['Ventes du jour',money(d.metrics.revenue_centimes)],['Charges',money(d.metrics.accounted_expense_centimes)],['Résultat provisoire',money(d.metrics.recorded_result_centimes)]);
+   if(d.controls?.pending_postings||d.controls?.journal_difference_centimes||d.controls?.unvalued_movements)task(0,'Écritures ou mouvements à contrôler','dashboard');
+  });
+  read('farm-inputs','farm-inputs',d=>{
+   const usable=d.lots.filter(l=>l.available_milli>0&&(!l.expiry||l.expiry>=day));
+   values.push(['Lots disponibles',usable.length]);
+   const feed=(d.items||[]).filter(i=>i.category==='feed');
+   if(d.items?.length<500&&feed.length&&feed.every(i=>['kg','g'].includes(i.unit)&&Number.isSafeInteger(i.on_hand_milli)&&Number.isSafeInteger(i.expired_milli)))
+    stockFeed=feed.reduce((n,i)=>n+(i.on_hand_milli-i.expired_milli)/(i.unit==='kg'?1:1000),0);
+   for(const item of d.items||[]){
+    const free=item.on_hand_milli-item.expired_milli;
+    if(free<=item.threshold_milli)task(free===0?0:2,'Réapprovisionnement · '+item.name+' · '+(free/1000)+' '+item.unit,'farm-inputs',{item:item.id});
+   }
+   for(const lot of d.lots)if(lot.available_milli>0&&lot.expiry){
+    const days=(Date.parse(lot.expiry)-Date.parse(day))/86400000;
+    if(days<=7)task(days<0?0:2,(days<0?'Lot périmé':'Échéance '+lot.expiry)+' · '+lot.item_name+' · '+lot.lot,'farm-inputs');
+   }
+   for(const lot of d.lots)if(lot.payable_centimes>0)task(4,'Dette fournisseur · '+lot.reference+' · '+money(lot.payable_centimes),'farm-inputs',{lot:lot.id});
+  });
+  await Promise.all(jobs);
+  if(week&&stockFeed!==null){
+   const used=week.reduce((n,r)=>n+r.feed_grams,0);
+   if(used>0)values.push(['Autonomie estimée · consommation sur 7 jours, hors péremptions futures',(7*stockFeed/used).toFixed(1)+' jours']);
+  }
+  if(!root.isConnected||current!==generation)return;
+  queue.replaceChildren();metrics.replaceChildren();
+  items.sort((a,b)=>a.rank-b.rank||a.title.localeCompare(b.title,'fr'));
+  let limit=6;
+  function show(){
+   queue.replaceChildren();
+   for(const item of items.slice(0,limit))queue.append(action(item.title,()=>select(item.key,item.options)));
+   if(items.length>limit)queue.append(action('Voir la suite ('+(items.length-limit)+')',()=>{limit+=12;show()}));
+  }
+  show();
+  if(!items.length)queue.append(node('p',warnings.length?'Contrôle incomplet.':'Aucune tâche détectée dans les dossiers consultés.'));
+  for(const [label,v] of values)metrics.append(node('dt',label),node('dd',String(v)));
+  if(!values.length)metrics.append(node('dt','Aucun indicateur accessible.'));
+  status.textContent=[...warnings,'Mise à jour à '+new Date().toLocaleTimeString('fr-FR',{timeZone:'America/Port-au-Prince'})+' · Haïti'].join(' · ');
+ }
+ const timer=setInterval(()=>{if(!root.isConnected)clearInterval(timer);else if(!document.hidden)refresh()},120000);
+ timer.unref?.();
+ return refresh();
+}
+
 export async function mountERP(root,{getWriteHeaders}={}){
  root.textContent='Vérification de votre accès…';let session;
  try{const response=await fetch('/api/admin/me',{credentials:'same-origin',cache:'no-store'});if(!response.ok)throw Error();session=await response.json();if(session.success!==true||!Array.isArray(session.permissions)||!Object.hasOwn(roles,session.staff?.role))throw Error()}catch{root.textContent='Accès indisponible ou non autorisé.';return}
+ const directToken=document.defaultView?.location.hash.match(/^#verify=([a-f0-9]{64})$/)?.[1];
+ if(directToken){if(!session.permissions.includes('documents.read')){root.textContent='Document indisponible.';return}await renderClientVerification(root,{getWriteHeaders,token:directToken});return}
  const permissions=new Set(session.permissions),identity=document.createElement('p'),nav=document.createElement('nav'),panel=document.createElement('section'),buttons=[];
  identity.textContent=roles[session.staff.role]+(typeof getWriteHeaders!=='function'?' · Consultation sécurisée':'');nav.setAttribute('aria-label','Modules ERP');panel.setAttribute('aria-label','Module sélectionné');
- async function select(key){for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.report===key));const target=document.createElement('div');panel.replaceChildren(target);
- try{if(key.startsWith('manage-'))await renderWorkspace(target,key.slice(7),permissions,getWriteHeaders);else if(key==='staff')await mountStaff(target,{getWriteHeaders,staffId:session.staff.id});else if(key==='finance')await renderFinance(target);else if(key==='handover')await mountHandover(target,{getWriteHeaders});else if(key==='dashboard')await renderDashboard(target);else if(key==='customers'||key==='history')await renderCommercial(target,key,{getWriteHeaders:permissions.has('commercial.write')?getWriteHeaders:undefined});else if(operationalKeys.includes(key))await renderOperational(target,key,{getWriteHeaders:(permissions.has('commercial.write')&&key==='orders')||(permissions.has('stock.write')&&key==='production')?getWriteHeaders:undefined});else await renderStatement(target,key)}catch{target.textContent='Module indisponible.'}}
- for(const [group,items] of groups){const allowed=items.filter(([, ,permission])=>permission==='director'?session.staff.role==='director':permissions.has(permission));if(!allowed.length)continue;const label=document.createElement('small');label.textContent=group;nav.append(label);for(const [key,title] of allowed){const b=document.createElement('button');b.type='button';b.dataset.report=key;b.textContent=title;b.addEventListener('click',()=>select(key));buttons.push(b);nav.append(b)}}
- const unavailable=[['Devis','commercial.read'],['Émission de documents','documents.read'],['Vérification','documents.read'],['Paramètres','director']];const pending=document.createElement('small');pending.textContent='Modules en préparation';nav.append(pending);for(const [label,permission] of unavailable){if(session.staff.role!=='director'&&!permissions.has(permission))continue;const b=document.createElement('button');b.type='button';b.disabled=true;b.textContent=label+' · Indisponible';nav.append(b)}root.replaceChildren(identity,nav,panel);if(!buttons.length){panel.textContent='Aucun module disponible pour votre fonction.';return}await select(buttons[0].dataset.report);
+ async function select(key,options={}){
+ if(key!=='home'&&!modules.has(key))return;
+ for(const g of nav.querySelectorAll('details'))g.open=!!modules.get(key)&&g.contains(modules.get(key));
+ const win=document.defaultView;
+ if(win?.location.protocol==='https:'||win?.location.protocol==='http:')win.history.replaceState(null,'','#'+key);
+ for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.report===key));const target=document.createElement('div');panel.replaceChildren(target);
+ try{if(key==='home')return await home(target,modules,permissions,select,typeof getWriteHeaders==='function',session.staff.role==='director');else if(key==='farm-inputs')await renderFarmInputs(target,{permissions,getWriteHeaders});else if(key.startsWith('manage-'))await renderWorkspace(target,key.slice(7),permissions,getWriteHeaders,'',{q:'',state:'all',offset:0,focus:options.id,notice:options.notice,openFolder:(id,notice)=>select('manage-orders',{id,notice}),onHandover:order=>select('handover',{order}),onDocument:session.staff.role==='director'?source=>select('issue-documents',{source,back:options.id}):null});else if(key==='quotes')await renderQuotes(target,{onConverted:id=>select('manage-orders',{id}),initialReference:options.reference,getWriteHeaders,canWrite:permissions.has('commercial.write'),isDirector:session.staff.role==='director'});else if(key==='verify'||key==='issue-documents')await renderVerify(target,{initialSource:options.source,getWriteHeaders,canWrite:permissions.has('documents.write'),isDirector:session.staff.role==='director',mode:key==='issue-documents'?'issue':'verify',initialToken:document.defaultView?.location.hash.match(/^#verify=([a-f0-9]{64})$/)?.[1]||''});else if(key==='settings')await renderSettings(target,{getWriteHeaders});else if(key==='staff')await mountStaff(target,{getWriteHeaders,staffId:session.staff.id});else if(key==='finance')await renderFinance(target);else if(key==='handover')await mountHandover(target,{getWriteHeaders,order:options.order,onDone:options.order?()=>select('manage-orders',{id:options.order.id,notice:'Remise enregistrée'}):null});else if(key==='dashboard')await renderDashboard(target);else if(key==='customers'||key==='history')await renderCommercial(target,key,{getWriteHeaders:permissions.has('commercial.write')?getWriteHeaders:undefined,canArchive:session.staff.role==='director'});else if(operationalKeys.includes(key))await renderOperational(target,key,{getWriteHeaders:(permissions.has('commercial.write')&&key==='orders')||(permissions.has('stock.write')&&key==='production')?getWriteHeaders:undefined});else await renderStatement(target,key)
+ if(!target.isConnected)return;
+ if(options.back)target.prepend(action('Retour au dossier',()=>select('manage-orders',{id:options.back})));
+ if(options.id&&key.startsWith('manage-')){
+  const cards=[...target.querySelectorAll('[data-record-id]')],match=cards.find(c=>c.dataset.recordId===options.id);
+  if(match){for(const card of cards)card.hidden=card!==match;target.prepend(action('Tous les dossiers',()=>select(key)))}
+  else target.prepend(node('p','Ce dossier a changé. Consultez la liste actualisée.'));
+ }
+ if(options.open){
+  const b=[...target.querySelectorAll('button')].find(el=>el.textContent===options.open);
+  if(key==='quotes'||key==='manage-expenses')b?.click();
+  else [...target.querySelectorAll('h3')].find(el=>el.textContent===options.open)?.scrollIntoView?.();
+ }
+ if(options.item){
+  const input=target.querySelector('select[name=item_id]');
+  if(input){input.value=options.item;input.dispatchEvent(new Event('change'));input.focus()}
+ }
+ if(options.lot){
+  const lot=[...target.querySelectorAll('select[name=lot_id]')].find(s=>s.closest('form')?.querySelector('[name=cash_account]')&&[...s.options].some(o=>o.value===options.lot));
+  if(lot){lot.value=options.lot;lot.dispatchEvent(new Event("change"));lot.focus()}
+ }
+ }catch{target.textContent='Module indisponible.'}}
+ const modules=new Map();
+ for(const [,items] of groups)for(const [key,title,permission] of items){
+  const allowed=permission==='director'?session.staff.role==='director':permission==='farm.read'?(permissions.has('stock.read')||permissions.has('finance.read')):permissions.has(permission);
+  if(!allowed)continue;
+  const b=action(title,()=>select(key));b.dataset.report=key;modules.set(key,b);buttons.push(b);
+ }
+ root.replaceChildren(identity,nav,panel);
+ if(!buttons.length){panel.textContent='Aucun module disponible pour votre fonction.';return}
+ const start=action('Accueil',()=>select('home'));start.dataset.report='home';buttons.push(start);nav.append(start);
+ for(const [name,keys] of [
+  ['Commerce',['customers','quotes','orders','manage-orders','invoices','manage-payments','handover','history']],
+  ['Exploitation',['production','inventory','manage-movements','farm-inputs','manage-suppliers']],
+  ['Finances',['dashboard','finance','manage-sales','manage-expenses','manage-ledger','trial','income','balance']],
+  ['Administration',['staff','manage-policy','manage-individual-policy','issue-documents','document-approvals','manage-documents','verify','settings','audit']]
+ ]){
+  const list=keys.filter(k=>modules.has(k));if(!list.length)continue;
+  const group=node('details');group.append(node('summary',name));
+  for(const k of list)group.append(modules.get(k));
+  group.addEventListener('toggle',()=>{if(group.open)for(const other of nav.querySelectorAll('details'))if(other!==group)other.open=false});
+  nav.append(group);
+ }
+ const linked=document.defaultView?.location.hash.slice(1);
+ await select(modules.has(linked)?linked:'home');
 }

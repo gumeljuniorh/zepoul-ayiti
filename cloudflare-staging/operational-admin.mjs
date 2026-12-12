@@ -1,9 +1,9 @@
 const money=v=>Number.isSafeInteger(v)?new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG'}).format(v/100):'—';
 const specs={
- audit:['Journal d’audit du personnel',[['actor_id','Acteur'],['action','Action'],['target_ref','Référence'],['recorded_at','Date et heure']]],
- inventory:['Inventaire',[['eggs_on_hand','Stock physique'],['reserved_eggs','Œufs réservés'],['available_eggs','Œufs disponibles'],['available_cartons','Cartons complets (30 œufs)'],['loose_eggs','Œufs hors carton'],['movement_count','Mouvements enregistrés']]],
+ audit:['Journal d’audit du personnel',[['actor_id','Acteur'],['action','Action'],['target_ref','Référence'],['recorded_at','Date et heure'],['reason','Motif administratif']]],
+ inventory:['Inventaire',[['eggs_on_hand','Stock physique'],['reserved_eggs','Œufs réservés'],['available_eggs','Œufs disponibles'],['available_cartons','Caisses complètes (30 œufs)'],['loose_eggs','Œufs hors caisse'],['movement_count','Mouvements enregistrés']]],
  production:['Production',[['day','Date'],['active_hens','Poules actives'],['eggs','Œufs'],['rejected','Rejets'],['saleable_eggs','Œufs commercialisables'],['feed_grams','Aliment (g)']]],
- orders:['Commandes',[['id','Référence'],['customer_id','Client'],['day','Date'],['status','Statut'],['eggs','Œufs'],['unit_price_centimes','Prix unitaire',money]]],
+ orders:['Commandes',[['id','Référence'],['customer_id','Client'],['day','Date'],['status','Statut'],['eggs','Œufs (historique interne)'],['eggs','Caisses + reste (équivalent)',v=>Number.isSafeInteger(v)&&v>=0?Math.floor(v/30)+' + '+v%30+' œuf(s)':'—'],['unit_price_centimes','Prix par caisse', (v,r)=>money(r.pricing_unit==='caisse'?v:v*30)],['pricing_unit','Base tarifaire',v=>v==='caisse'?'Caisse':'Œuf (historique)'],['merchandise_centimes','Montant marchandises',money],['delivery_fee_centimes','Livraison',money]]],
  invoices:['Factures',[['id','Référence'],['customer_id','Client'],['day','Date'],['status','Statut'],['total_centimes','Total',money]]],
  'document-approvals':['Approbations documentaires',[['document_kind','Type'],['record_id','Document'],['verification_ref','Référence de vérification'],['approved_at','Approbation']]]
 };
@@ -11,41 +11,107 @@ export const operationalKeys=Object.freeze(Object.keys(specs));
 const node=(tag,value)=>{const e=document.createElement(tag);e.textContent=value;return e};
 export async function renderOperational(root,key,{getWriteHeaders}={}){
  if(!Object.hasOwn(specs,key))throw Error('unknown module');
+ if(key==='audit')return renderAudit(root);
  const [title,columns]=specs[key];root.replaceChildren(node('h2',title),node('p','Chargement…'));
  const response=await fetch('/api/admin/'+key,{credentials:'same-origin',cache:'no-store'});
  if(!response.ok)throw Error('access or service unavailable');
  const data=await response.json();if(data.success!==true||!Array.isArray(data.records))throw Error('invalid response');
  root.replaceChildren(node('h2',title),node('p','Consultation sécurisée · Données staging'));
  if(key==='orders'&&typeof getWriteHeaders==='function')mountOrderForm(root,getWriteHeaders,()=>renderOperational(root,key,{getWriteHeaders}));
- if(key==='production'&&typeof getWriteHeaders==='function')mountProductionForm(root,getWriteHeaders,()=>renderOperational(root,key,{getWriteHeaders}));
+ if(key==='production'&&typeof getWriteHeaders==='function'){
+  const inputs=await fetch('/api/admin/farm-inputs',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+  const lots=inputs?.lots?.filter?.(x=>x.category==='feed'&&['kg','g'].includes(x.unit)&&x.available_milli>0)??[];
+  if(!inputs?.success)root.append(node('p','Stock d’aliments indisponible. Aucune déduction automatique sans lot.'));
+  mountProductionForm(root,getWriteHeaders,()=>renderOperational(root,key,{getWriteHeaders}),lots,data.records);
+ }
  if(!data.records.length){root.append(node('p','Aucun enregistrement.'));return}
  const table=document.createElement('table'),head=document.createElement('thead'),hr=document.createElement('tr'),body=document.createElement('tbody');
  for(const [,label] of columns){const th=node('th',label);th.scope='col';hr.append(th)}head.append(hr);
- for(const record of data.records){const tr=document.createElement('tr');for(const [field,,format] of columns){const v=record[field];tr.append(node('td',format?format(v):String(v??'—')))}body.append(tr)}
+ for(const record of data.records){const tr=document.createElement('tr');for(const [field,,format] of columns){const v=record[field];tr.append(node('td',format?format(v,record):String(v??'—')))}body.append(tr)}
  table.append(head,body);const wrap=document.createElement('div');wrap.style.overflowX='auto';wrap.append(table);root.append(wrap,node('p','Au maximum 100 enregistrements récents.'));
+}
+
+async function renderAudit(root){
+ const [title,columns]=specs.audit,form=node('form',''),status=node('p',''),body=node('div',''),controls=node('div',''),prev=node('button','Précédent'),next=node('button','Suivant'),apply=node('button','Rechercher'),reset=node('button','Effacer les filtres'),inputs={};
+ status.setAttribute('role','status');prev.type=next.type=reset.type='button';apply.type='submit';
+ for(const [name,label,type] of [['q','Acteur, action ou référence','search'],['from','Du','date'],['to','Au','date']]){const l=node('label',label),i=node('input','');i.type=type;i.name=name;if(name==='q')i.maxLength=128;l.append(i);form.append(l);inputs[name]=i}
+ form.append(apply,reset);controls.append(prev,next);root.replaceChildren(node('h2',title),form,status,body,controls);
+ let filters={},offset=0,sequence=0;
+ async function load(n){const current=++sequence;prev.disabled=next.disabled=true;status.textContent='Chargement…';body.replaceChildren();try{const params=new URLSearchParams({...filters,offset:String(n)});const r=await fetch('/api/admin/audit?'+params,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error();const data=await r.json();if(data.success!==true||!Array.isArray(data.records))throw Error();if(current!==sequence)return;
+ const table=node('table',''),head=node('thead',''),hr=node('tr',''),tbody=node('tbody','');for(const [,label] of columns){const th=node('th',label);th.scope='col';hr.append(th)}head.append(hr);for(const row of data.records){const tr=node('tr','');for(const [key] of columns)tr.append(node('td',String(row[key]??'—')));tbody.append(tr)}table.append(head,tbody);body.style.overflowX='auto';body.append(table);offset=n;status.textContent=data.records.length?'Résultats '+(n+1)+'–'+(n+data.records.length):'Aucun enregistrement.';prev.disabled=n===0;next.disabled=data.nextOffset!==n+100;
+ }catch{if(current===sequence){status.textContent='Journal indisponible ou accès non autorisé.';prev.disabled=n===0}}}
+ form.addEventListener('submit',e=>{e.preventDefault();const from=inputs.from.value,to=inputs.to.value;if(from&&to&&from>to){status.textContent='Période invalide.';return}filters={q:inputs.q.value.trim(),from,to};load(0)});
+ reset.addEventListener('click',()=>{form.reset();filters={};load(0)});prev.addEventListener('click',()=>load(Math.max(0,offset-100)));next.addEventListener('click',()=>load(offset+100));await load(0);
 }
 
 function mountOrderForm(root,getWriteHeaders,reload){
  const form=document.createElement('form'),status=node('p',''),submit=node('button','Créer le brouillon');status.setAttribute('role','status');submit.type='submit';
- const fields={};for(const [key,label,type] of [['customer_id','Référence client','text'],['eggs','Quantité d’œufs','number'],['unit_price_centimes','Prix unitaire (centimes HTG)','number'],['delivery_fee_centimes','Livraison (centimes HTG)','number']]){const l=node('label',label),i=document.createElement('input');i.type=type;i.required=true;if(type==='number'){i.step='1';i.min=key==='delivery_fee_centimes'?'0':'1'}else i.maxLength=128;if(key==='delivery_fee_centimes')i.value='0';fields[key]=i;l.append(i);form.append(l)}
+ const search=node('input',''),searchLabel=node('label','Rechercher un client par nom ou téléphone'),find=node('button','Rechercher'),selection=document.createElement('select'),selectionLabel=node('label','Client / Raison sociale'),feedback=node('p','');
+ search.type='search';search.name='order_customer_search';search.placeholder='Nom ou téléphone';search.maxLength=200;find.type='button';selection.name='customer_id';selection.required=true;feedback.setAttribute('role','status');
+ searchLabel.append(search);selectionLabel.append(selection);form.append(searchLabel,find,selectionLabel,feedback);
+ let customerSequence=0;
+ async function loadCustomers(){const sequence=++customerSequence,query=search.value.trim();selection.disabled=true;selection.replaceChildren();feedback.textContent='Chargement des clients…';try{const response=await fetch('/api/admin/customers?offset=0'+(query?'&q='+encodeURIComponent(query):''),{credentials:'same-origin',cache:'no-store'});if(!response.ok)throw Error();const data=await response.json();if(data.success!==true||!Array.isArray(data.rows))throw Error();if(sequence!==customerSequence)return;
+ const placeholder=node('option','Sélectionner un client');placeholder.value='';placeholder.disabled=true;placeholder.selected=true;selection.append(placeholder);
+ for(const row of data.rows){if(typeof row.id!=='string'||!row.id||typeof row.name!=='string')continue;const contact=row.profile?.phone||row.profile?.whatsapp||row.contact;const o=node('option',row.name+(contact?' · '+contact:''));o.value=row.id;selection.append(o)}feedback.textContent=selection.options.length===1?'Aucun client trouvé.':data.nextOffset!=null?'Affinez la recherche pour voir les autres clients.':'Sélectionnez le client souhaité.';selection.disabled=false;
+ }catch{if(sequence===customerSequence)feedback.textContent='Liste indisponible. Réessayez la recherche.';}}
+ find.addEventListener('click',loadCustomers);search.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();loadCustomers()}});search.addEventListener('input',()=>{++customerSequence;selection.disabled=true;selection.replaceChildren();feedback.textContent='Lancez la recherche pour sélectionner un client.'});loadCustomers();
+ const fields={customer_id:selection};for(const [key,label] of [['caisses','Quantité de caisses (30 œufs)',''],['caisse_price','Prix par caisse (HTG)'],['delivery_fee','Livraison (HTG)']]){const l=node('label',label),i=document.createElement('input');i.type='number';i.name=key;i.required=true;i.step=key==='caisses'?'1':'0.01';i.min=key==='caisses'?'1':key==='caisse_price'?'0.01':'0';if(key==='delivery_fee')i.value='0';fields[key]=i;l.append(i);form.append(l)}
+ const priceNote=node('p','Prix exact par caisse de 30 œufs. Aucun arrondi automatique.');const total=node('p','');total.setAttribute('role','status');form.append(priceNote,total);
+ const cents=value=>{const m=/^(\d+)(?:\.(\d{1,2}))?$/.exec(value);if(!m)return NaN;const n=Number(m[1])*100+Number((m[2]||'').padEnd(2,'0'));return Number.isSafeInteger(n)?n:NaN};
+ function orderAmounts(){const count=Number(fields.caisses.value),price=cents(fields.caisse_price.value),delivery=cents(fields.delivery_fee.value);if(!Number.isSafeInteger(count)||count<=0||!Number.isSafeInteger(count*30)||!Number.isSafeInteger(price)||price<=0||!Number.isSafeInteger(delivery)||delivery<0||!Number.isSafeInteger(count*price+delivery)||count*price+delivery>1e12)return null;return {eggs:count*30,unit_price_centimes:price,pricing_unit:'caisse',delivery_fee_centimes:delivery,total:count*price+delivery}}
+ function refresh(){const a=orderAmounts();total.textContent=a?'Total prévu : '+money(a.total)+' · '+a.eggs+' œufs':'Quantité ou prix à vérifier.'}for(const k of ['caisses','caisse_price','delivery_fee'])fields[k].addEventListener('input',refresh);refresh();
  const mode=document.createElement('select');for(const [value,label] of [['pickup','Retrait'],['delivery','Livraison']]){const o=node('option',label);o.value=value;mode.append(o)}const ml=node('label','Mode de réception');ml.append(mode);form.append(ml,submit,status);root.append(form);
- let pending=null;form.addEventListener('submit',async e=>{e.preventDefault();if(submit.disabled)return;const d={customer_id:fields.customer_id.value.trim(),eggs:Number(fields.eggs.value),unit_price_centimes:Number(fields.unit_price_centimes.value),delivery_fee_centimes:Number(fields.delivery_fee_centimes.value),handover_mode:mode.value};if(d.handover_mode==='pickup'&&d.delivery_fee_centimes!==0){status.textContent='Le retrait ne comporte pas de frais de livraison.';return}const fingerprint=JSON.stringify(d);if(!pending||pending.fingerprint!==fingerprint)pending={fingerprint,id:crypto.randomUUID()};submit.disabled=true;status.textContent='Enregistrement…';try{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const response=await fetch('/api/admin/orders',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...d,id:pending.id})});const result=await response.json();if(!response.ok||result.success!==true)throw Error();pending=null;await reload()}catch{status.textContent='Enregistrement non confirmé. Réessayez avec les mêmes valeurs.'}finally{submit.disabled=false}});
+ let pending=null;form.addEventListener('submit',async e=>{e.preventDefault();if(submit.disabled)return;if(selection.disabled||!selection.value){status.textContent='Sélectionnez un client dans la liste.';return}const amounts=orderAmounts();if(!amounts){status.textContent='Quantité, prix exact par caisse ou livraison invalide.';return}const {total:ignored,...canonical}=amounts;const d={customer_id:selection.value,...canonical,handover_mode:mode.value};if(d.handover_mode==='pickup'&&d.delivery_fee_centimes!==0){status.textContent='Le retrait ne comporte pas de frais de livraison.';return}const fingerprint=JSON.stringify(d);if(!pending||pending.fingerprint!==fingerprint)pending={fingerprint,id:crypto.randomUUID()};submit.disabled=true;status.textContent='Enregistrement…';try{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const response=await fetch('/api/admin/orders',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...d,id:pending.id})});const result=await response.json();if(!response.ok||result.success!==true)throw Error();pending=null;await reload()}catch{status.textContent='Enregistrement non confirmé. Réessayez avec les mêmes valeurs.'}finally{submit.disabled=false}});
 }
 
-function mountProductionForm(root,getWriteHeaders,reload){
+function mountProductionForm(root,getWriteHeaders,reload,lots=[],history=[]){
  const form=document.createElement('form'),status=node('p',''),submit=node('button','Enregistrer la production');status.setAttribute('role','status');submit.type='submit';
  const fields={};for(const [key,label,type] of [['day','Date de collecte','date'],['active_hens','Poules actives','number'],['eggs','Œufs collectés','number'],['rejected','Œufs rejetés','number'],['feed_grams','Aliments consommés (g)','number']]){
-  const l=node('label',label),i=document.createElement('input');i.type=type;i.required=true;if(type==='number'){i.step='1';i.min='0';i.max='1000000000';}else{i.max=new Date().toISOString().slice(0,10);i.value=i.max;}fields[key]=i;l.append(i);form.append(l);
+  const l=node('label',label),i=document.createElement('input');i.type=type;i.required=true;if(type==='number'){i.step='1';i.min='0';i.max='1000000000';}else{i.max=new Date().toISOString().slice(0,10);i.value=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date());}fields[key]=i;l.append(i);form.append(l);
  }
- form.append(submit,status);root.append(form);
+ const mode=document.createElement('select'),modeLabel=node('label','Unité de saisie'),boxLabel=node('label','Caisses complètes de 30 œufs'),looseLabel=node('label','Œufs supplémentaires'),boxes=document.createElement('input'),loose=document.createElement('input'),preview=node('p','');
+ mode.name='production_unit';for(const [value,label] of [['eggs','Œufs'],['caisses','Caisses + œufs supplémentaires']]){const o=node('option',label);o.value=value;mode.append(o)}
+ boxes.name='caisses';loose.name='loose_eggs';for(const i of [boxes,loose]){i.type='number';i.min='0';i.step='1';i.value='0'}boxes.max='33333333';loose.max='29';
+ fields.eggs.name='eggs';const eggLabel=fields.eggs.parentElement;modeLabel.append(mode);boxLabel.append(boxes);looseLabel.append(loose);preview.setAttribute('role','status');
+ form.insertBefore(modeLabel,eggLabel);form.insertBefore(boxLabel,eggLabel);form.insertBefore(looseLabel,eggLabel);
+ const quantity=()=>{if(mode.value==='eggs')return fields.eggs.value===''?NaN:Number(fields.eggs.value);if(boxes.value==='')return NaN;const c=Number(boxes.value),r=loose.value===''?0:Number(loose.value);return Number.isSafeInteger(c)&&c>=0&&c<=33333333&&Number.isSafeInteger(r)&&r>=0&&r<30?c*30+r:NaN};
+ const valid=n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000000;
+ function refresh(){const n=quantity();preview.textContent=valid(n)?n+' œufs = '+Math.floor(n/30)+' caisse(s) + '+n%30+' œuf(s)':'Quantité à vérifier.'}
+ let previousMode='eggs';
+ function applyMode(){const byBox=mode.value==='caisses';if(byBox!== (previousMode==='caisses')){const oldMode=mode.value;mode.value=previousMode;const n=quantity();mode.value=oldMode;if(!valid(n)){mode.value=previousMode;preview.textContent='Corrigez la quantité avant de changer d’unité.';return}if(byBox){boxes.value=String(Math.floor(n/30));loose.value=String(n%30)}else fields.eggs.value=String(n);previousMode=oldMode}eggLabel.hidden=byBox;fields.eggs.disabled=byBox;fields.eggs.required=!byBox;boxLabel.hidden=looseLabel.hidden=!byBox;boxes.disabled=loose.disabled=!byBox;boxes.required=byBox;loose.required=false;refresh()}
+ mode.addEventListener('change',applyMode);for(const i of [fields.eggs,boxes,loose])i.addEventListener('input',refresh);
+ fields.eggs.value='0';applyMode();
+ const lot=document.createElement('select');lot.name='feed_lot_id';
+ if(lots.length){
+  const label=node('label','Lot réellement consommé');
+  const first=node('option','Choisir le lot');first.value='';lot.append(first);
+  for(const x of lots){
+   const o=node('option',x.item_name+' · '+x.lot+' · '+(x.available_milli/1000)+' '+x.unit+(x.expiry?' · Exp. '+x.expiry:''));
+   o.value=x.id;lot.append(o);
+  }
+  const none=node('option','Consommation déjà saisie ou hors stock suivi');none.value='separate';lot.append(none);
+  label.append(lot);form.append(label);
+ }
+ const yieldInfo=node('p','');form.append(yieldInfo);
+ const previous=history.filter(r=>r.day<fields.day.value).sort((a,b)=>b.day.localeCompare(a.day))[0];
+ if(previous&&Number.isSafeInteger(previous.active_hens))fields.active_hens.value=previous.active_hens;
+ const forecast=()=>{
+  const hens=Number(fields.active_hens.value),n=quantity(),sell=n-Number(fields.rejected.value);
+  lot.required=lots.length>0&&Number(fields.feed_grams.value)>0;
+  yieldInfo.textContent=Number.isSafeInteger(n)&&sell>=0?'Commercialisables · '+sell+' œufs'+(hens>0?' · Taux de ponte '+(100*n/hens).toFixed(1)+' %':''):'';
+ };
+ form.addEventListener('input',forecast);forecast();
+ form.append(preview,submit,status);root.append(form);
  let pending=null;form.addEventListener('submit',async e=>{
   e.preventDefault();if(submit.disabled)return;
-  const d={day:fields.day.value};for(const k of ['active_hens','eggs','rejected','feed_grams'])d[k]=Number(fields[k].value);
+  const d={day:fields.day.value,eggs:quantity()};for(const k of ['active_hens','rejected','feed_grams'])d[k]=Number(fields[k].value);
+  if(d.feed_grams&&lot.value&&lot.value!=='separate')d.feed_lot_id=lot.value;
+  if(!valid(d.eggs)){status.textContent='Quantité de production invalide.';return;}
   if(d.rejected>d.eggs){status.textContent='Les rejets ne peuvent pas dépasser la collecte.';return;}
   const fingerprint=JSON.stringify(d);if(!pending||pending.fingerprint!==fingerprint)pending={fingerprint,id:crypto.randomUUID()};
   submit.disabled=true;status.textContent='Enregistrement…';
   try{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const response=await fetch('/api/admin/production',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...d,id:pending.id})});const result=await response.json();
-   if(!response.ok||result.success!==true){status.textContent=response.status===409?'Date déjà enregistrée ou période clôturée. Aucun nouvel enregistrement confirmé.':response.status===403?'Autorisation d’écriture requise.':'Enregistrement non confirmé. Réessayez avec les mêmes valeurs.';return;}
+   if(!response.ok||result.success!==true){status.textContent=response.status===409?'Vérifiez la date, la période et la disponibilité du lot choisi. Aucun nouvel enregistrement confirmé.':response.status===403?'Autorisation d’écriture requise.':'Enregistrement non confirmé. Réessayez avec les mêmes valeurs.';return;}
    pending=null;await reload();
   }catch{status.textContent='Enregistrement non confirmé. Réessayez avec les mêmes valeurs.';}finally{submit.disabled=false;}
  });

@@ -19,7 +19,7 @@ test('configured TOTP submits the code with CSRF header and mounts only after su
  document.querySelector('input').value='123456';document.querySelector('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
  await waitFor(()=>document.querySelector('nav'));
  const sent=requests.find(r=>r.url==='/api/staging/step-up');assert.equal(sent.options.headers['x-erp-write'],'1');assert.equal(sent.options.credentials,'same-origin');assert.deepEqual(JSON.parse(sent.options.body),{code:'123456'});
- assert.ok(document.body.textContent.includes('Enregistrer le client'));dom.window.close();
+ assert.ok(document.body.textContent.includes('Accueil'));document.querySelector('[data-report=customers]').click();await waitFor(()=>document.body.textContent.includes('Enregistrer le client'));assert.ok(document.body.textContent.includes('Enregistrer le client'));dom.window.close();
 });
 test('customer form creates then edits selected revision, preserving request identity on retry',async()=>{
  const dom=page(),root=document.querySelector('#erp'),requests=[];let rows=[],failOnce=false;
@@ -67,4 +67,31 @@ test('director explicitly suspends one accountant permission at the current revi
  assert.deepEqual(saved.disabled,['payment.approve']);
  assert.equal(saved.revision,2);
  assert.equal(saved.role,'accountant');
+});
+test('missing signed amr offers concrete enrollment without granting business access',async()=>{
+ const dom=page(),calls=[];
+ const original=globalThis.PublicKeyCredential;
+ globalThis.PublicKeyCredential=class {static parseCreationOptionsFromJSON(){} static parseRequestOptionsFromJSON(){} toJSON(){}};
+ try{
+  globalThis.fetch=async url=>{calls.push(url);return response({success:true,active:false,passkeys:true,director:true,hasKey:false,amr:'missing'})};
+  await import('../cloudflare-staging/erp-entry.mjs?enrollment');
+  await waitFor(()=>document.querySelector('.key-panel'));
+  assert.match(document.body.textContent,/Créer ma clé d’accès/);
+  assert.match(document.body.textContent,/sans fournir le champ amr/);
+  assert.doesNotMatch(document.body.textContent,/Vérifier à nouveau/);
+  assert.deepEqual(calls,['/api/staging/session']);
+ }finally{globalThis.PublicKeyCredential=original;dom.window.close()}
+});
+
+test('supplier editor preserves optional profile and filters directory by status',async()=>{
+ const {renderWorkspace}=await import('../cloudflare-staging/operations-ui.mjs');const dom=page(),root=document.querySelector('main'),calls=[];
+ const row={id:'supplier-1',name:'Ferme',contact:'Contact',revision:1,archived:0,profile:{phone:'555-0100',currency:'DOP'}};
+ globalThis.fetch=async(url,options={})=>{calls.push({url,options});return response({success:true,rows:[row],nextOffset:null})};
+ await renderWorkspace(root,'suppliers',new Set(['commercial.read','commercial.write']),async()=>({'x-erp-write':'1'}));
+ assert.match(root.textContent,/555-0100/);[...root.querySelectorAll('button')].find(b=>b.textContent==='Modifier').click();
+ assert.equal(root.querySelector('[name=profile_phone]').value,'555-0100');assert.equal(root.querySelector('[name=profile_currency]').value,'DOP');
+ root.querySelector('[name=profile_email]').value='test@example.com';root.querySelector('[name=profile_phone]').closest('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+ await waitFor(()=>calls.some(c=>c.options.method==='POST'));assert.equal(JSON.parse(calls.find(c=>c.options.method==='POST').options.body).profile.email,'test@example.com');
+ await waitFor(()=>!root.querySelector('[name=profile_phone]'));const search=root.querySelector('[name=supplier_search]');search.value='Ferme & 100%';root.querySelector('[name=supplier_state]').value='archived';search.closest('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+ await waitFor(()=>calls.some(c=>c.url.includes('state=archived')));assert.match(calls.at(-1).url,/q=Ferme\+%26\+100%25/);dom.window.close();
 });

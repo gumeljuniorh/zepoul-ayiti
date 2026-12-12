@@ -1,7 +1,9 @@
+const supplierFields=[['legal_name','Raison sociale',160],['phone','Téléphone',40],['whatsapp','WhatsApp',40],['email','Courriel',254],['country','Pays',80],['address','Adresse',250],['nif','NIF',60],['cip','CIP',60],['category','Catégorie',100],['payment_terms','Conditions de paiement',120],['currency','Devise',3],['notes','Observations',400]];
 const capabilities={'commercial.write':'Clients, fournisseurs et commandes','finance.write':'Ventes et dépenses','payment.approve':'Encaissements','stock.write':'Production et pertes','handover.write':'Remises','documents.write':'Approbation de documents'};
 const roles={sales:'Ventes',accountant:'Comptabilité',production:'Production',administrator:'Administration'};
 export const workspaces={
  policy:['Droits par fonction','staff.manage','staff.manage'],
+ 'individual-policy':['Droits individuels','staff.manage','staff.manage'],
  suppliers:['Fournisseurs','commercial.read','commercial.write'],
  orders:['Suivi et facturation','commercial.read','commercial.write'],
  movements:['Mouvements de stock','stock.read','stock.write'],
@@ -11,53 +13,70 @@ export const workspaces={
  ledger:['Journal comptable','finance.read'],
  documents:['Validation de documents','documents.read','documents.write']
 };
-const labels={role:'Fonction',disabled:'Droits suspendus',id:'Référence',name:'Nom',contact:'Contact',revision:'Version',archived:'Archivé',customer_id:'Client',day:'Date',status:'État',eggs:'Œufs',price:'Prix unitaire (centimes)',unit_price_centimes:'Prix unitaire',invoice_id:'Facture',handover_mode:'Remise',delivery_fee_centimes:'Livraison',total_centimes:'Total',approved_at:'Validation',balance:'Solde',amount_centimes:'Montant',category:'Libellé',source_ref:'Justificatif',account_code:'Compte',debit:'Débit',credit:'Crédit',kind:'Type',eggs_delta:'Variation',document_kind:'Type',record_id:'Source',document_sha256:'Empreinte SHA-256',cash:'Trésorerie',amount:'Montant (centimes HTG)',account:'Compte de charge',reference:'Référence unique',hash:'Document PDF'};
+const labels={role:'Fonction',display_name:'Collaborateur',disabled:'Droits suspendus',role_disabled:'Suspensions par fonction',effective_disabled:'Suspensions effectives',reason:'Motif (obligatoire)',id:'Référence',name:'Nom',contact:'Contact',revision:'Version',archived:'Archivé',customer_id:'Client',day:'Date',status:'État',eggs:'Œufs',price:'Prix unitaire (centimes)',pricing_unit:'Base tarifaire',merchandise_centimes:'Montant marchandises',unit_price_centimes:'Prix unitaire',invoice_id:'Facture',handover_mode:'Remise',delivery_fee_centimes:'Livraison',total_centimes:'Total',approved_at:'Validation',balance:'Solde',amount_centimes:'Montant',category:'Libellé',source_ref:'Justificatif',account_code:'Compte',debit:'Débit',credit:'Crédit',kind:'Type',eggs_delta:'Variation',document_kind:'Type',record_id:'Source',document_sha256:'Empreinte SHA-256',cash:'Trésorerie',amount:'Montant (centimes HTG)',account:'Compte de charge',reference:'Référence unique',hash:'Document PDF'};
 const translations={confirmed:'Confirmée',fulfilled:'Livrée',draft:'Brouillon',pickup:'Retrait',delivery:'Livraison',sale:'Vente',loss:'Perte',return:'Retour',adjustment:'Correction',invoice:'Facture',payment:'Paiement',production:'Production'};
 const choices={cash:{101:'Caisse',102:'Banque HTG'},account:{520:'Transport',521:'Administration',522:'Sécurité',523:'Énergie et eau',524:'Entretien',525:'Télécommunications',526:'Services professionnels',527:'Frais bancaires',529:'Intérêts'},kind:{invoice:'Facture',payment:'Paiement',pickup:'Retrait',delivery:'Livraison'}};
 const money=new Intl.NumberFormat('fr-FR',{style:'currency',currency:'HTG'});
 function element(tag,text=''){const node=document.createElement(tag);node.textContent=text;return node}
 function value(key,v){
  if(key==='role')return roles[v];
- if(key==='disabled')return v.map(p=>capabilities[p]).join(', ')||'Aucun';
+ if(['disabled','role_disabled','effective_disabled'].includes(key))return Array.isArray(v)?v.map(p=>capabilities[p]||p).join(', ')||'Aucun':'Non disponible';
  if(v==null)return '—';
  if(key==='archived')return v?'Oui':'Non';
  if(key.endsWith('_centimes')||['balance','debit','credit'].includes(key))return money.format(v/100);
  return ['kind','document_kind','status','handover_mode'].includes(key)&&Object.hasOwn(translations,v)?translations[v]:String(v);
 }
 const url=action=>'/api/admin/operations?action='+action;
-export async function renderWorkspace(root,key,permissions,getWriteHeaders,notice=''){
+export async function renderWorkspace(root,key,permissions,getWriteHeaders,notice='',filters={q:'',state:'all',offset:0}){
  const [title,,right]=workspaces[key];
  const writable=permissions.has(right)&&typeof getWriteHeaders==='function';
- const status=element('p',notice),editor=element('div'),list=element('div');
+ const status=element('p',notice||filters.notice||''),editor=element('div'),list=element('div');
  status.setAttribute('role','status');list.className='records';
  root.replaceChildren(element('h2',title),status,editor,list);
- const res=await fetch(url(key),{credentials:'same-origin',cache:'no-store'});
+ const filterQuery=key==='suppliers'&&(filters.q||filters.state!=='all'||filters.offset)?'&'+new URLSearchParams(filters):'';
+ const focused=key==='orders'&&filters.focus;
+ const res=await fetch(focused?'/api/admin/order-cash?id='+encodeURIComponent(filters.focus):url(key)+filterQuery,{credentials:'same-origin',cache:'no-store'});
  const data=await res.json();
  if(!res.ok||!data.success){status.textContent=data.message||'Accès refusé. Vérifiez votre session.';return}
  function action(parent,title,op,fields=[],row={}){
-  if(!writable)return;
+  const cashOp=op==='receipt'||op==='refund';
+  if(cashOp?!permissions.has('payment.approve')||!getWriteHeaders:!writable)return;
   const open=element('button',title);open.type='button';parent.append(open);
   open.onclick=()=>{
-   const form=element('form'),inputs={},error=element('p');
+   const form=element('form'),inputs={},profileInputs={},error=element('p');
    form.className='operation';error.setAttribute('role','alert');
    form.append(element('h3',title),element('p',row.id||''));
    const requestId=crypto.randomUUID();
    for(const field of fields){
-    const label=element('label',labels[field]),input=element(choices[field]?'select':'input');
+    const label=element('label',field==='eggs'&&row.pricing_unit==='caisse'?'Quantité de caisses':field==='price'&&row.pricing_unit==='caisse'?'Prix par caisse (HTG)':labels[field]),input=element(choices[field]?'select':'input');
     inputs[field]=input;input.name=field;input.required=true;
     if(choices[field]){
      for(const [code,text] of Object.entries(choices[field])){
       const option=element('option',text);option.value=code;input.append(option);
      }
     }else if(['eggs','price','amount'].includes(field)){
-     input.type='number';input.min='1';input.step='1';input.value=(field==='price'?row.unit_price_centimes:row[field])??'';
+     input.type='number';input.min='1';input.step='1';input.value=(field==='price'?row.unit_price_centimes:row[field])??'';if(row.pricing_unit==='caisse'&&field==='eggs')input.value=String(row.eggs/30);if(row.pricing_unit==='caisse'&&field==='price'){input.min='0.01';input.step='0.01';input.value=(row.unit_price_centimes/100).toFixed(2)}
      if(field==='amount'&&row.balance)input.max=row.balance;
     }else if(field==='hash'){input.type='file';input.accept='application/pdf'}
     else{input.maxLength=128;input.value=row[field]??''}
+    if(cashOp&&field==='amount'){
+     label.textContent='Montant effectivement '+(op==='refund'?'remboursé':'reçu')+' (HTG)';
+     input.step='0.01';input.min='0.01';input.max=(row.balance/100).toFixed(2);input.value=input.max;
+    }
     label.append(input);form.append(label);
    }
-   if(op==='configure'){
-    form.append(element('p',roles[row.role]+' · Cochez les droits autorisés pour tous les membres de cette fonction.'));
+   if(key==='suppliers'&&op==='save'){
+    const details=element('details');details.append(element('summary','Informations complémentaires (facultatives)'));
+    for(const [field,title,max] of supplierFields){
+     const label=element('label',title),input=element(field==='currency'?'select':'input');input.name='profile_'+field;
+     if(field==='currency'){for(const currency of ['','HTG','USD','DOP']){const option=element('option',currency||'Non renseignée');option.value=currency;input.append(option)}}
+     else{input.maxLength=max;if(field==='email')input.type='email'}
+     input.value=row.profile?.[field]||'';profileInputs[field]=input;label.append(input);details.append(label);
+    }
+    form.append(details);
+   }
+   if(['configure','configure-individual'].includes(op)){
+    form.append(element('p',roles[row.role]+(op==='configure'?' · Cochez les droits autorisés pour tous les membres de cette fonction.':' · Cochez les droits non suspendus individuellement. Les restrictions de la fonction restent applicables.')));
     for(const permission of row.available){
      const label=element('label',capabilities[permission]),check=element('input');
      check.type='checkbox';check.checked=!row.disabled.includes(permission);check.value=permission;
@@ -72,8 +91,9 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     event.preventDefault();if(save.disabled)return;
     save.disabled=close.disabled=true;error.textContent='';
     const body={requestId,revision:row.revision??0,id:row.id??requestId};
-    if(op==='configure')Object.assign(body,{role:row.role,disabled:Array.from(form.querySelectorAll('input:not(:checked)'),input=>input.value)});
-    if(op==='archive')Object.assign(body,{name:row.name,contact:row.contact});
+    if(['configure','configure-individual'].includes(op))Object.assign(body,{role:row.role,disabled:Array.from(form.querySelectorAll('input[type=checkbox]:not(:checked)'),input=>input.value)});
+    if(['archive','restore'].includes(op))Object.assign(body,{name:row.name,contact:row.contact});
+    if(op==='delete-draft')body.snapshot=Object.fromEntries(['customer_id','day','eggs','unit_price_centimes','pricing_unit','handover_mode','delivery_fee_centimes'].map(k=>[k,row[k]]));
     if(op==='cancel')Object.assign(body,{status:row.status,invoice_id:row.invoice_id});
     try{
      for(const [name,input] of Object.entries(inputs)){
@@ -84,38 +104,110 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
        body.hash=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
       }else body[name]=input.type==='number'?input.valueAsNumber:input.value.trim();
      }
+     if(key==='suppliers'&&op==='save'){const profile=Object.fromEntries(Object.entries(profileInputs).map(([k,input])=>[k,input.value.trim()]));if(row.id||Object.values(profile).some(Boolean))body.profile=profile;}
+     if(op==='edit'&&row.pricing_unit==='caisse'){const m=/^(\d+)(?:\.(\d{1,2}))?$/.exec(inputs.price.value);if(!m||!Number.isSafeInteger(body.eggs)||body.eggs<=0){error.textContent='Quantité ou prix invalide.';return}body.eggs*=30;body.price=Number(m[1])*100+Number((m[2]||'').padEnd(2,'0'));body.pricing_unit='caisse'}
+     if(cashOp){
+      const amount=Math.round(body.amount*100);
+      if(!Number.isSafeInteger(amount)||amount<=0||amount>row.balance){error.textContent='Montant invalide.';return}
+      Object.assign(body,{order_id:row.id,action:op,amount_centimes:amount,cash_account:body.cash,
+       reason:body.reason||'Encaissement confirmé',day:new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date())});
+     }
      const headers=await getWriteHeaders();
-     const response=await fetch(op==='confirm'?'/api/admin/orders/confirm':url(op),{method:'POST',credentials:'same-origin',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)});
+     const response=await fetch(cashOp?'/api/admin/order-cash':op==='confirm'?'/api/admin/orders/confirm':url(op),{method:'POST',credentials:'same-origin',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)});
      const result=await response.json();
-     if(!response.ok||!result.success){error.textContent=result.message||(response.status===403?'Autorisation refusée.':'Opération refusée. Vérifiez le stock et la facture.');return}
-     await renderWorkspace(root,key,permissions,getWriteHeaders,'Enregistré · '+(result.id||body.id));
+     if(!response.ok||!result.success){error.textContent=result.message||(cashOp?'Opération refusée. Vérifiez la référence, le règlement et les droits.':response.status===403?'Autorisation refusée.':'Opération refusée. Vérifiez le stock et la facture.');return}
+     if(key==='orders'&&filters.openFolder&&op!=='delete-draft'){
+      await filters.openFolder(row.id,'Enregistré · '+(result.id||row.id));
+      if(op==='receipt'&&filters.onDocument){
+       try{
+        const {openPdfPreview}=await import('../verification/pdf-preview.mjs');
+        await openPdfPreview(document.body,async()=>{
+         const r=await fetch('/api/admin/native-document-source?kind=receipt&record='+encodeURIComponent(result.id),{cache:'no-store',credentials:'same-origin'});
+         if(!r.ok)throw Error('Reçu indisponible');
+         return new Uint8Array(await r.arrayBuffer());
+        },'recu-provisoire.pdf');
+       }catch{const el=document.querySelector('[data-record-id]');el?.append(element('p','Paiement enregistré. Reprendre le reçu depuis le dossier.'))}
+      }
+      return;
+     }
+     await renderWorkspace(root,key,permissions,getWriteHeaders,'Enregistré · '+(result.id||body.id),filters);
     }catch{error.textContent='Confirmation indisponible. Réessayez sans changer les valeurs.'}
     finally{save.disabled=close.disabled=false}
    };
   };
  }
- if(key==='suppliers')action(root,'Ajouter un fournisseur','save',['name','contact']);
+ let supplierControls=null;
+ if(key==='suppliers'){
+  action(root,'Ajouter un fournisseur','save',['name','contact']);
+  const form=element('form'),label=element('label','Rechercher un fournisseur'),search=element('input'),stateLabel=element('label','Statut'),state=element('select'),submit=element('input');
+  search.type='search';search.name='supplier_search';search.maxLength=200;search.value=filters.q;label.append(search);
+  for(const [v,t] of [['all','Tous'],['active','Actifs'],['archived','Archivés']]){const o=element('option',t);o.value=v;state.append(o)}state.value=filters.state;state.name='supplier_state';stateLabel.append(state);
+  submit.type='submit';submit.value='Rechercher';form.append(label,stateLabel,submit);supplierControls=element('div');supplierControls.append(form);
+  form.onsubmit=e=>{e.preventDefault();renderWorkspace(root,key,permissions,getWriteHeaders,'',{q:search.value.trim(),state:state.value,offset:0})};
+  const pages=element('div');for(const [title,n,enabled] of [['Précédent',Math.max(0,filters.offset-100),filters.offset>0],['Suivant',filters.offset+100,data.nextOffset===filters.offset+100]]){const b=element('input');b.type='button';b.value=title;b.disabled=!enabled;b.onclick=()=>renderWorkspace(root,key,permissions,getWriteHeaders,'',{...filters,offset:n});pages.append(b)}supplierControls.append(pages);
+ }
  if(key==='expenses')action(root,'Saisir une dépense réglée','spend',['category','reference','account','cash','amount']);
  if(key==='movements')action(root,'Déclarer une perte','loss',['reference','eggs']);
  if(key==='documents')action(root,'Approuver une empreinte PDF','approve',['kind','id','hash']);
- root.append(editor,list);
+ root.append(editor,list);if(supplierControls)root.append(supplierControls);
  if(!data.rows.length)list.append(element('p','Aucun enregistrement.'));
  for(const row of data.rows){
-  const card=element('article'),details=element('dl');card.append(details);list.append(card);
+  const card=element('article'),details=element('dl');if(row.id)card.dataset.recordId=row.id;card.append(details);list.append(card);
   for(const [field,v] of Object.entries(row)){
-   if(labels[field])details.append(element('dt',labels[field]),element('dd',value(field,v)));
+   if(labels[field])details.append(element('dt',field==='unit_price_centimes'&&row.pricing_unit==='caisse'?'Prix par caisse':labels[field]),element('dd',field==='pricing_unit'?(v==='caisse'?'Caisse':'Œuf (historique)'):value(field,v)));
   }
   if(key==='policy')action(card,'Configurer','configure',[],row);
+  if(key==='individual-policy')action(card,'Configurer les droits','configure-individual',['reason'],row);
+  if(key==='suppliers'){for(const [field,title] of supplierFields){if(row.profile?.[field])details.append(element('dt',title),element('dd',row.profile[field]))}}
   if(key==='suppliers'&&!row.archived){
    action(card,'Modifier','save',['name','contact'],row);
    action(card,'Archiver','archive',[],row);
   }
+  if(key==='suppliers'&&row.archived)action(card,'Restaurer','restore',[],row);
   if(key==='orders'){
+   if(!focused&&filters.openFolder){
+    const open=element('button','Ouvrir le dossier');open.onclick=()=>filters.openFolder(row.id);card.prepend(open);
+   }
+   if(focused){
+    card.prepend(element('h3',row.customer_name+' · '+(row.quote_reference||row.id)));
+    card.append(element('p','Quantité remise · '+row.delivered_eggs+' / '+row.eggs+' œufs'));
+    for(const r of data.receipts||[])card.append(element('p',r.day+' · '+(r.kind==='receipt'?'Reçu':'Remboursé')+' · '+(r.amount_centimes/100).toFixed(2)+' HTG · '+r.evidence_ref));
+    for(const h of data.releases||[])card.append(element('p',h.recorded_at+' · Remise de '+h.eggs+' œufs'));
+    if(row.next_action==='settled')card.append(element('p','Vente comptabilisée · solde nul'));
+    if(row.next_action==='recognize')card.append(element('p','Validation comptable en attente'));
+    if(row.next_action==='cancelled')card.append(element('p','Commande annulée · aucun remboursement en attente'));
+    for(const doc of data.documents||[]){
+     const name=({receipt:'Reçu',invoice:'Facture',delivery_note:'Bon de remise'})[doc.kind];
+     if(doc.original)card.append(element('p',name+' · Original enregistré · '+doc.original));
+     else if(filters.onDocument){
+      const b=element('button',name+' · Vérifier la pièce '+doc.rid);
+      b.onclick=()=>filters.onDocument({kind:doc.kind,id:doc.rid});card.append(b);
+     }
+    }
+   }
    if(row.status==='draft'&&!row.invoice_id){
-    action(card,'Modifier','edit',['eggs','price'],row);
+    if(!row.quote_id)action(card,'Modifier','edit',['eggs','price'],row);
     action(card,'Émettre la facture','issue',[],row);
+    if(permissions.has('staff.manage'))action(card,'Supprimer le brouillon','delete-draft',['reason'],row);
    }else if(row.status==='draft')action(card,'Confirmer la commande','confirm',[],row);
-   action(card,'Annuler la commande','cancel',[],row);
+   const fmt=n=>(n/100).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' HTG';
+   if(row.customer_name)card.append(element('p',row.customer_name+' · Total '+fmt(row.total_centimes)+' · Avance '+fmt(row.advance_centimes)+' · Reste dû '+fmt(row.balance_due)));
+   if(row.next_action==='collect'){
+    card.append(element('p','Remise bloquée jusqu’au règlement intégral, livraison comprise.'));
+    action(card,'Enregistrer le règlement','receipt',['reference','amount','cash'],{...row,balance:row.balance_due});
+   }
+   if(row.next_action==='refund'){
+    card.append(element('p','À rembourser · '+fmt(row.advance_centimes)));
+    action(card,'Confirmer le remboursement effectué','refund',['reference','amount','cash','reason'],{...row,balance:row.advance_centimes});
+   }
+   if(['pickup','delivery'].includes(row.next_action)){
+    card.append(element('p','Commande intégralement réglée'));
+    if(permissions.has('handover.write')&&filters.onHandover){
+     const go=element('button',row.next_action==='pickup'?'Préparer le retrait':'Préparer la livraison');
+     go.onclick=()=>filters.onHandover(row);card.append(go);
+    }
+   }
+   if(['draft','confirmed'].includes(row.status)&&!row.delivered_eggs)action(card,'Annuler la commande','cancel',['reason'],row);
   }
   if(key==='sales'&&!row.approved_at&&row.status==='fulfilled')action(card,'Comptabiliser la vente','recognize',[],row);
   if(key==='payments')action(card,'Encaisser','collect',['reference','amount','cash'],row);
