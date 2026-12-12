@@ -111,6 +111,9 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    if(op==='refund'){
     const l=element('label','Je confirme que les fonds ont réellement été remboursés.'),check=element('input');
     check.type='checkbox';check.required=true;l.prepend(check);form.append(l);
+    for(const [code,name] of [['103','MonCash'],['104','NatCash']]){const o=element('option',name);o.value=code;inputs.cash.append(o)}
+    const proof=element('input'),proofLabel=element('label','Justificatif du débit réel sur le compte opérateur');proof.name='refund_proof';proof.maxLength=200;proofLabel.append(proof);form.append(proofLabel);inputs.proof_ref=proof;
+    const refresh=()=>{const mobile=['103','104'].includes(inputs.cash.value);proofLabel.hidden=!mobile;proof.required=mobile;proof.disabled=!mobile;check.checked=false};inputs.cash.addEventListener('change',refresh);refresh();
    }
    form.append(error,save,close);editor.replaceChildren(form);
    form.querySelector('input,select,button').focus();
@@ -142,6 +145,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
       if(!Number.isSafeInteger(amount)||amount<=0||amount>row.balance){error.textContent='Montant invalide.';return}
       Object.assign(body,{order_id:row.id,action:op,amount_centimes:amount,cash_account:body.cash,
        executed:op==='refund',reason:body.reason||'Encaissement confirmé',day:new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date())});
+      if(op==='refund'&&['103','104'].includes(body.cash)){body.reference=(body.cash==='103'?'MONCASH:':'NATCASH:')+body.reference.toUpperCase();body.verification_method='agent';}
      }
      const headers=await getWriteHeaders();
      const response=await fetch(cashOp?'/api/admin/order-cash':op==='confirm'?'/api/admin/orders/confirm':url(op),{method:'POST',credentials:'same-origin',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)});
@@ -308,6 +312,10 @@ function decision(parent,title,action,base,fields,attest,headers,done){
   }else{i.type=type;if(type==='number'){i.min=name==='fee'?'0':'1';i.step='1'}else if(type==='text')i.maxLength=128}
   i.name="decision_"+name;i.required=true;if(initial!=null)i.value=initial;inputs[name]=i;l.append(i);form.append(l);
  }
+ if(action==='payout'){
+  const proof=element('input'),l=element('label','Justificatif du débit réel sur le compte opérateur');proof.name='decision_proof_ref';proof.maxLength=200;inputs.proof_ref=proof;l.append(proof);form.append(l);
+  const refresh=()=>{const mobile=['103','104'].includes(inputs.cash.value);l.hidden=!mobile;proof.required=mobile;proof.disabled=!mobile;inputs.confirmed.checked=false};inputs.cash.addEventListener('change',refresh);refresh();
+ }
  if(action==='quality'){
   const l=element('label','Je confirme l’autorisation sanitaire et commerciale de réintégration.'),safe=element('input');
   safe.type='checkbox';inputs.safe=safe;l.append(safe);l.hidden=true;form.append(l);
@@ -342,7 +350,7 @@ function decision(parent,title,action,base,fields,attest,headers,done){
    }
    if(action==='credit'){d.justified=d.confirmed;d.exception=d.fee!==d.fee_max&&d.cause==='company'&&d.confirmed}
    if(action==='retain')d.justified=d.confirmed;
-   if(action==='payout')d.executed=d.confirmed;
+   if(action==='payout'){d.executed=d.confirmed;if(['103','104'].includes(d.cash)){d.proof=(d.cash==='103'?'MONCASH:':'NATCASH:')+d.proof.toUpperCase();d.verification_method='agent'}}
    const key=JSON.stringify(d);
    if(!pending||pending.key!==key)pending={key,id:crypto.randomUUID()};
    const h=new Headers(await headers());h.set('content-type','application/json');
@@ -384,7 +392,7 @@ function lifecycle(card,row,data,filters,headers){
   else card.append(element('p',({loss:'Perte',destroy:'Destruction',downgrade:'Déclassement',restock:'Réintégration autorisée'})[t.outcome]));
   if(!t.credit_id&&row.next_action==='settled')add('Préparer l’avoir · marchandises '+htg(t.goods_due),'credit',{intake:t.intake,goods:t.goods_due,fee_max:t.fee_max,method:t.method,delivery:t.delivery_fee_centimes,quantity:t.prior+t.eggs,ordered:t.ordered,fees:t.fees},[['cause','Responsabilité',{client:'Décision du client',company:'Erreur ou non-conformité de GL ZEPOUL PEYI'}],['incurred','Livraison engagée et imputable au client sur la commande (HTG)','text','0.00'],['fee','Livraison à rembourser (HTG) · maximum '+htg(t.fee_max),'text'],proof],'J’approuve cet avoir et confirme que les frais et exceptions sont justifiés selon les conditions acceptées et les droits du client.');
   else if(!t.credit_id)card.append(element('p','Avoir en attente de la comptabilisation de la vente. Vérification Direction requise.'));
-  else if(t.due>0)add('Remboursement restant · '+htg(t.due),'payout',{credit:t.credit_id},[['amount','Montant réellement remboursé (HTG)','text',(t.due/100).toFixed(2)],['cash','Compte',{101:'Caisse',102:'Banque HTG'}],proof],'Je confirme que le remboursement a effectivement été exécuté.');
+  else if(t.due>0)add('Remboursement restant · '+htg(t.due),'payout',{credit:t.credit_id},[['amount','Montant réellement remboursé (HTG)','text',(t.due/100).toFixed(2)],['cash','Compte',{101:'Caisse',102:'Banque HTG',103:'MonCash',104:'NatCash'}],proof],'Je confirme que le remboursement a effectivement été exécuté.');
   else card.append(element('p','Avoir remboursé.'));
  }
  for(const p of data.papers||[]){
