@@ -3,7 +3,7 @@ const cats={feed:'Alimentation',supplement:'Compléments',medicine:'Médicaments
 const units={kg:'kg',l:'L',unit:'Unité',dose:'Dose',ml:'mL',g:'g'};
 const qty=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:3}).format(n/1000);
 const money=n=>Number.isSafeInteger(n)?new Intl.NumberFormat('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n/100)+' HTG':'—';
-const day=()=>new Date().toISOString().slice(0,10);
+const day=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date());
 const scaled=(value,places)=>{const m=/^(\d+)(?:[.,](\d+))?$/.exec(String(value).trim());if(!m||(m[2]||'').length>places)throw Error('Quantité ou montant invalide.');const n=Number(m[1])*10**places+Number((m[2]||'').padEnd(places,'0'));if(!Number.isSafeInteger(n)||n>1000000000)throw Error('Valeur hors limite.');return n};
 function table(title,headers,rows){const section=el('section');section.append(el('h3',title));if(!rows.length){section.append(el('p','Aucun enregistrement.'));return section}const wrap=el('div');wrap.className='table-wrap';const t=el('table'),head=el('thead'),tr=el('tr'),body=el('tbody');for(const h of headers){const th=el('th',h);th.scope='col';tr.append(th)}head.append(tr);for(const values of rows){const row=el('tr');for(const v of values)row.append(el('td',String(v??'—')));body.append(row)}t.append(head,body);wrap.append(t);section.append(wrap);return section}
 export async function renderFarmInputs(root,{permissions,getWriteHeaders}){
@@ -43,6 +43,15 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders}){
     inputs.amount.value=lot?(lot.payable_centimes/100).toFixed(2):'';
    });
   }
+  if(['advance','receive'].includes(action)){
+   const evidence=el('label',action==='advance'?'Je confirme le versement réel de cette avance.':'Je confirme la réception physique des quantités indiquées.'),check=el('input');
+   check.type='checkbox';check.required=true;evidence.prepend(check);f.append(evidence);
+  }
+  if(action==='po'){
+   const total=el('p','');f.append(total);
+   const calc=()=>{try{total.textContent='Montant commandé · '+money(Number((BigInt(scaled(inputs.po_quantity.value,3))*BigInt(scaled(inputs.po_price.value,2))+500n)/1000n))}catch{total.textContent='Indiquez quantité et prix unitaire.'}};
+   inputs.po_quantity.oninput=inputs.po_price.oninput=calc;
+  }
   const submit=el('button','Enregistrer'),result=el('p');submit.type='submit';result.setAttribute('role','status');f.append(submit,result);forms.append(section);let pending=null;
   f.addEventListener('submit',async e=>{e.preventDefault();if(submit.disabled)return;try{
    const values=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value.trim()]));const payload={action,...convert(values)},fingerprint=JSON.stringify(payload);
@@ -51,11 +60,41 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders}){
    const saved=await response.json();if(!response.ok||!saved.success)throw Error(response.status===403?'Accès refusé.':'Opération refusée : vérifiez les données, les doublons, le stock ou la période.');
    pending=null;await renderFarmInputs(root,{permissions,getWriteHeaders});
   }catch(error){result.textContent=error.message||'Enregistrement indisponible.'}finally{submit.disabled=false}});
+  return section;
  }
  if(stockWrite)form('Nouvel article','item',[['name','Nom de l’article','text'],['category','Catégorie','select',cats],['unit','Unité de gestion','select',units],['threshold','Seuil d’alerte','text','decimal',false,'0']],v=>({name:v.name,category:v.category,unit:v.unit,threshold_milli:scaled(v.threshold,3)}));
  if(financeWrite)form('Enregistrer un achat fournisseur','purchase',[['item_id','Article','select',itemOptions],['supplier_id','Fournisseur','select',opts(d.suppliers,x=>x.name)],['day','Date d’achat','date',null,false,day()],['reference','Référence facture / reçu','text'],['lot','Numéro de lot','text',null,true],['expiry','Date d’expiration (obligatoire pour médicaments et vaccins)','date',null,true],['quantity','Quantité (unité de l’article)','text','decimal'],['cost','Montant total de l’achat (HTG)','text','decimal'],['settlement_account','Mode de règlement','select',{'101':'Caisse','102':'Banque HTG','201':'À crédit'}]],v=>({item_id:v.item_id,supplier_id:v.supplier_id,day:v.day,reference:v.reference,lot:v.lot,expiry:v.expiry||null,quantity_milli:scaled(v.quantity,3),cost_centimes:scaled(v.cost,2),settlement_account:v.settlement_account}));
  if(stockWrite)form('Consommation ou perte','issue',[['lot_id','Lot disponible','select',lotOptions],['day','Date de sortie','date',null,false,day()],['quantity','Quantité','text','decimal'],['kind','Motif de mouvement','select',{consumption:'Consommation production',loss:'Perte / destruction'}],['reason','Justification / destination','text']],v=>({lot_id:v.lot_id,day:v.day,quantity_milli:scaled(v.quantity,3),kind:v.kind,reason:v.reason}));
  if(financeWrite)form('Régler une dette fournisseur','payment',[['lot_id','Achat à régler','select',debts],['day','Date du paiement','date',null,false,day()],['amount','Montant payé (HTG)','text','decimal'],['cash_account','Compte de paiement','select',{'101':'Caisse','102':'Banque HTG'}],['reference','Référence paiement','text']],v=>({lot_id:v.lot_id,day:v.day,amount_centimes:scaled(v.amount,2),cash_account:v.cash_account,reference:v.reference}));
+ if(financial){
+  const orders=d.orders||[],panel=el('details');panel.append(el('summary','Bons de commande et réceptions · '+orders.filter(p=>p.stage!=='closed').length+' en cours'));
+  root.insertBefore(panel,forms);
+  if(financeWrite){
+   panel.append(form('Nouveau bon de commande','po',[
+    ['po_supplier','Fournisseur','select',opts(d.suppliers,x=>x.name)],['po_item','Article','select',itemOptions],['po_ref','Référence du bon','text'],
+    ['po_day','Commande du','date',null,false,day()],['po_due','Échéance fournisseur','date'],['po_quantity','Quantité commandée','text','decimal'],['po_price','Prix unitaire convenu (HTG)','text','decimal']
+   ],v=>({supplier_id:v.po_supplier,item_id:v.po_item,reference:v.po_ref,day:v.po_day,due:v.po_due,quantity:scaled(v.po_quantity,3),price:scaled(v.po_price,2)})));
+  }
+  for(const p of orders){
+   const item=el('details');panel.append(item);
+   item.append(el('summary',p.supplier+' · '+p.reference+' · '+({closed:'Clôturé',receive:'À recevoir',payment:'À régler',overdue:'En retard'})[p.stage]),
+    el('p',p.item+' · '+qty(p.received)+' / '+qty(p.quantity)+' '+units[p.unit]+' reçus · Montant commandé '+money(p.total)),
+    el('p','Avances '+money(p.advanced)+' · Imputées '+money(p.applied)+' · À payer '+money(p.payable)+' · Échéance '+p.due));
+   for(const a of d.advances||[])if(a.po===p.id)item.append(el('p',a.day+' · Avance '+money(a.amount)+' · '+a.proof));
+   for(const lot of d.lots)if(lot.purchase_order===p.id){
+    item.append(el('p',lot.day+' · '+lot.reference+' · '+qty(lot.quantity_milli)+' '+units[p.unit]+' · '+money(lot.cost_centimes)));
+    if(lot.payable_centimes&&financeWrite){
+     const settle=el('button','Régler '+lot.reference);settle.type='button';item.append(settle);
+     settle.onclick=()=>{const payment=Array.from(forms.querySelectorAll('form')).find(x=>x.elements.cash_account);
+      if(payment){const lotField=payment.elements.lot_id;lotField.value=lot.id;lotField.dispatchEvent(new Event('change'));payment.elements.amount.focus()}};
+    }
+   }
+   if(financeWrite&&p.remaining>0){
+    if(p.total>p.charged+p.unapplied)item.append(form('Avance versée','advance',[['advance_day','Date de paiement','date',null,false,day()],['advance_amount','Montant versé (HTG)','text','decimal'],['advance_cash','Compte','select',{'101':'Caisse','102':'Banque HTG'}],['advance_proof','Justificatif','text']],v=>({po:p.id,day:v.advance_day,amount:scaled(v.advance_amount,2),cash:v.advance_cash,proof:v.advance_proof,executed:true})));
+    item.append(form('Réception sur commande','receive',[['delivery_day','Date de réception','date',null,false,day()],['delivered','Quantité reçue ('+units[p.unit]+')','text','decimal',false,String(p.remaining/1000)],['delivery_ref','Justificatif de réception','text'],['delivery_lot','Lot','text',null,true],['delivery_expiry','Péremption','date',null,true]],v=>({po:p.id,day:v.delivery_day,quantity:scaled(v.delivered,3),reference:v.delivery_ref,lot:v.delivery_lot,expiry:v.delivery_expiry||null,received:true})));
+   }
+  }
+ }
  root.append(table('Inventaire des intrants',['Article','Catégorie','Unité','Stock physique','Expiré','Disponible non expiré','Alerte',...(financial?['Valeur HTG']:[])],d.items.map(x=>[x.name,cats[x.category],units[x.unit],qty(x.on_hand_milli),qty(x.expired_milli),qty(x.on_hand_milli-x.expired_milli),x.on_hand_milli-x.expired_milli<=x.threshold_milli?'Stock faible':'OK',...(financial?[money(x.value_centimes)]:[])])));
  root.append(table('Achats et lots',['Article','Fournisseur','Date','Référence','Lot','Expiration','Quantité achetée','Solde physique',...(financial?['Montant achat','Valeur restante','Dette']:[])],d.lots.map(x=>[x.item_name,x.supplier_name,x.day,x.reference,x.lot||'—',x.expiry||'—',qty(x.quantity_milli)+' '+units[x.unit],qty(x.available_milli),...(financial?[money(x.cost_centimes),money(x.value_centimes),money(x.payable_centimes)]:[])])));
  root.append(table('Historique des sorties',['Article','Date','Quantité','Mouvement','Justification',...(financial?['Coût']:[])],d.issues.map(x=>[x.item_name,x.day,qty(x.quantity_milli)+' '+units[x.unit],x.kind==='loss'?'Perte':'Consommation',x.reason,...(financial?[money(x.cost_centimes)]:[])])));

@@ -85,6 +85,10 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    }
    const save=element('button','Confirmer'),close=element('button','Fermer');
    close.type='button';close.onclick=()=>editor.replaceChildren();
+   if(op==='refund'){
+    const l=element('label','Je confirme que les fonds ont réellement été remboursés.'),check=element('input');
+    check.type='checkbox';check.required=true;l.prepend(check);form.append(l);
+   }
    form.append(error,save,close);editor.replaceChildren(form);
    form.querySelector('input,select,button').focus();
    form.onsubmit=async event=>{
@@ -110,7 +114,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
       const amount=Math.round(body.amount*100);
       if(!Number.isSafeInteger(amount)||amount<=0||amount>row.balance){error.textContent='Montant invalide.';return}
       Object.assign(body,{order_id:row.id,action:op,amount_centimes:amount,cash_account:body.cash,
-       reason:body.reason||'Encaissement confirmé',day:new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date())});
+       executed:op==='refund',reason:body.reason||'Encaissement confirmé',day:new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date())});
      }
      const headers=await getWriteHeaders();
      const response=await fetch(cashOp?'/api/admin/order-cash':op==='confirm'?'/api/admin/orders/confirm':url(op),{method:'POST',credentials:'same-origin',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)});
@@ -118,6 +122,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      if(!response.ok||!result.success){error.textContent=result.message||(cashOp?'Opération refusée. Vérifiez la référence, le règlement et les droits.':response.status===403?'Autorisation refusée.':'Opération refusée. Vérifiez le stock et la facture.');return}
      if(key==='orders'&&filters.openFolder&&op!=='delete-draft'){
       await filters.openFolder(row.id,'Enregistré · '+(result.id||row.id));
+      if(op==='refund'&&filters.onDocument)await showPaper(result.id);
       if(op==='receipt'&&filters.onDocument){
        try{
         const {openPdfPreview}=await import('../verification/pdf-preview.mjs');
@@ -150,6 +155,14 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  if(key==='movements')action(root,'Déclarer une perte','loss',['reference','eggs']);
  if(key==='documents')action(root,'Approuver une empreinte PDF','approve',['kind','id','hash']);
  root.append(editor,list);if(supplierControls)root.append(supplierControls);
+ if(key==='orders'&&filters.onDocument&&!focused){
+  const r=await fetch(commercialApi,{cache:'no-store'});
+  if(r.ok){
+   const history=element('details');history.append(element('summary','Retours et dossiers remis ou annulés'));
+   for(const o of (await r.json()).orders)cmd(history,o.customer_name+' · '+o.id+(o.review_return?' · À traiter':''),()=>filters.openFolder(o.id));
+   list.before(history);
+  }
+ }
  if(!data.rows.length)list.append(element('p','Aucun enregistrement.'));
  for(const row of data.rows){
   const card=element('article'),details=element('dl');if(row.id)card.dataset.recordId=row.id;card.append(details);list.append(card);
@@ -165,6 +178,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
   }
   if(key==='suppliers'&&row.archived)action(card,'Restaurer','restore',[],row);
   if(key==='orders'){
+   lifecycle(card,row,data,filters,getWriteHeaders);
    if(!focused&&filters.openFolder){
     const open=element('button','Ouvrir le dossier');open.onclick=()=>filters.openFolder(row.id);card.prepend(open);
    }
@@ -192,13 +206,13 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    }else if(row.status==='draft')action(card,'Confirmer la commande','confirm',[],row);
    const fmt=n=>(n/100).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' HTG';
    if(row.customer_name)card.append(element('p',row.customer_name+' · Total '+fmt(row.total_centimes)+' · Avance '+fmt(row.advance_centimes)+' · Reste dû '+fmt(row.balance_due)));
-   if(row.next_action==='collect'){
+   if(row.next_action==='collect'&&row.hold_state!=='expired'){
     card.append(element('p','Remise bloquée jusqu’au règlement intégral, livraison comprise.'));
     action(card,'Enregistrer le règlement','receipt',['reference','amount','cash'],{...row,balance:row.balance_due});
    }
-   if(row.next_action==='refund'){
-    card.append(element('p','À rembourser · '+fmt(row.advance_centimes)));
-    action(card,'Confirmer le remboursement effectué','refund',['reference','amount','cash','reason'],{...row,balance:row.advance_centimes});
+   if(row.next_action==='refund'&&row.advance_centimes>row.retained){
+    card.append(element('p','À rembourser · '+fmt(row.advance_centimes-row.retained)));
+    action(card,'Confirmer le remboursement effectué','refund',['reference','amount','cash','reason'],{...row,balance:row.advance_centimes-row.retained});
    }
    if(['pickup','delivery'].includes(row.next_action)){
     card.append(element('p','Commande intégralement réglée'));
@@ -212,4 +226,104 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
   if(key==='sales'&&!row.approved_at&&row.status==='fulfilled')action(card,'Comptabiliser la vente','recognize',[],row);
   if(key==='payments')action(card,'Encaisser','collect',['reference','amount','cash'],row);
  }
+}
+
+const commercialApi='/api/admin/order-policies';
+const htTime=s=>new Intl.DateTimeFormat('fr-FR',{timeZone:'America/Port-au-Prince',dateStyle:'short',timeStyle:'short'}).format(s*1000)+' (Haïti)';
+const htg=n=>(n/100).toFixed(2)+' HTG';
+async function showPaper(id){
+ const {openPdfPreview}=await import('../verification/pdf-preview.mjs');
+ await openPdfPreview(document.body,async()=>{
+  const r=await fetch(commercialApi+'?pdf='+encodeURIComponent(id),{cache:'no-store'});
+  if(!r.ok)throw Error('Pièce indisponible');
+  return new Uint8Array(await r.arrayBuffer());
+ },'GL-ZEPOUL-'+id+'.pdf');
+}
+function cmd(parent,title,handler){
+ const b=element('button',title);b.type='button';parent.append(b);
+ b.onclick=async()=>{b.disabled=true;try{await handler()}catch{parent.append(element('p','Opération indisponible. Vérifiez le dossier avant de réessayer.'))}finally{b.disabled=false}};
+}
+function decision(parent,title,action,base,fields,attest,headers,done){
+ const panel=element('details'),form=element('form'),inputs={};
+ panel.append(element('summary',title),form);parent.append(panel);
+ for(const [name,label,type,initial] of [...fields,['reason','Motif','text'],['confirmed',attest,'checkbox']]){
+  const l=element('label',label),i=element(typeof type==='object'?'select':'input');
+  if(typeof type==='object'){
+   const blank=element('option','Choisir…');blank.value='';i.append(blank);
+   for(const [v,t] of Object.entries(type)){const option=element('option',t);option.value=v;i.append(option)}
+  }else{i.type=type;if(type==='number'){i.min=name==='fee'?'0':'1';i.step='1'}else if(type==='text')i.maxLength=128}
+  i.name="decision_"+name;i.required=true;if(initial!=null)i.value=initial;inputs[name]=i;l.append(i);form.append(l);
+ }
+ if(action==='quality'){
+  const l=element('label','Je confirme l’autorisation sanitaire et commerciale de réintégration.'),safe=element('input');
+  safe.type='checkbox';inputs.safe=safe;l.append(safe);l.hidden=true;form.append(l);
+  inputs.outcome.onchange=()=>{safe.checked=false;safe.required=inputs.outcome.value==='restock';l.hidden=!safe.required};
+ }
+ if(action==='credit'){
+  const update=()=>{inputs.fee.value=inputs.cause.value==='company'?(base.fee_max/100).toFixed(2):'0.00'};
+  inputs.cause.onchange=update;
+  form.append(element('p','Erreur de GL ZEPOUL PEYI : frais applicables remboursés. Décision du client : frais déjà engagés normalement conservés. Justifier toute exception et respecter les droits du client.'));
+ }
+ const error=element('p'),save=element('button','Valider la décision');error.setAttribute('role','status');form.append(save,error);
+ let pending;
+ form.onsubmit=async e=>{
+  e.preventDefault();if(save.disabled)return;save.disabled=true;
+  let committed=false;
+  try{
+   const d={...base,action};
+   for(const [k,i] of Object.entries(inputs)){
+    const v=i.value.trim();
+    if(['amount','fee'].includes(k)){
+     if(!/^\d+([.,]\d{1,2})?$/.test(v))throw Error();
+     d[k]=Math.round(Number(v.replace(',','.'))*100);
+    }else d[k]=i.type==='checkbox'?i.checked:i.type==='number'?Number(v):v;
+   }
+   if(action==='credit'){d.justified=d.confirmed;d.exception=d.fee!==d.fee_max&&d.cause==='company'&&d.confirmed}
+   if(action==='retain')d.justified=d.confirmed;
+   if(action==='payout')d.executed=d.confirmed;
+   const key=JSON.stringify(d);
+   if(!pending||pending.key!==key)pending={key,id:crypto.randomUUID()};
+   const h=new Headers(await headers());h.set('content-type','application/json');
+   const r=await fetch(commercialApi,{method:'POST',headers:h,body:JSON.stringify({...d,requestId:pending.id})});
+   if(!r.ok)throw Error();committed=true;error.textContent='Enregistré.';
+   await done();
+   if(['credit','receive','retain','quality','payout'].includes(action))await showPaper(pending.id);
+  }catch{
+   const p=error.isConnected?error:document.querySelector('[role=status]');
+   if(p)p.textContent=committed?'Enregistré. Retrouvez la pièce dans le dossier.':'Non confirmé. Vérifiez le stock, le solde, le justificatif et la période. Actualisez avant de modifier la saisie.';
+  }finally{save.disabled=committed}
+ };
+}
+export async function reservationSettings(root,headers,reload){
+ const r=await fetch(commercialApi,{cache:'no-store'});if(!r.ok)return;
+ const {policy}=await r.json(),section=element('section');
+ section.append(element('h3','Réservations et retours'),element('p','Réservation sans paiement : '+policy.hours+' h à partir de la réservation effective. Alerte dans le dernier quart de la durée, au plus une heure avant expiration. Un versement protège la commande. Remise après règlement intégral.'),
+ element('p','Avant remise, seul un coût réel, justifié et légalement imputable selon les conditions acceptées peut être retenu. Après remise, les frais engagés restent normalement acquis en cas de décision du client. En cas de faute de notre part, rembourser les produits concernés et les frais applicables. Les retours physiques restent en quarantaine jusqu’au contrôle qualité.'));
+ root.append(section);
+ decision(section,'Modifier la durée','hours',{revision:policy.revision},[['hours','Durée en heures','number',policy.hours]],'Appliquer aux nouvelles réservations et réactivations.',headers,reload);
+}
+function lifecycle(card,row,data,filters,headers){
+ if(row.hold_state){
+  const label=({expired:'Réservation expirée · stock libéré',protected:'Paiement reçu · réservation protégée',warning:'Expiration proche',active:'Réservation active'})[row.hold_state];
+  card.append(element('p',label+(row.hold_state==='protected'?'':' · '+htTime(row.until_s))));
+ }
+ if(!filters.onDocument||!filters.focus)return;
+ const order_id=row.id,base={order_id},proof=['proof','Référence du justificatif','text'];
+ const add=(title,a,extra,fields,ack)=>decision(card,title,a,{...base,...extra},fields,ack,headers,()=>filters.openFolder(order_id,'Décision enregistrée'));
+ if(row.hold_state==='expired')add('Réactiver selon le stock','reactivate',{previous:row.hold_id},[],'Vérifier et réserver à nouveau.');
+ if(['active','warning'].includes(row.hold_state))add('Prolonger la réservation','extend',{previous:row.hold_id},[['hours','Heures supplémentaires','number']],'Je valide la nouvelle échéance.');
+ if(row.status==='cancelled'&&row.advance_centimes>0&&!row.retained&&row.delivery_fee_centimes>0&&!data.receipts.some(r=>r.kind==='refund')){
+  add('Justifier des frais déjà engagés','retain',{},[['amount','Frais imputables (HTG)','text'],proof],'Je certifie que ces frais réels sont justifiés, légalement imputables et prévus dans les conditions acceptées.');
+ }
+ for(const h of data.releases||[])if(h.remaining>0)add('Enregistrer un retour · '+h.recorded_at+' · '+h.remaining+' œufs maximum','receive',{handover:h.id,revision:h.revision},[['eggs','Quantité réellement retournée','number'],proof],'Les œufs sont reçus et isolés du stock vendable.');
+ for(const t of data.returns||[]){
+  card.append(element('h3','Retour · '+t.evidence_ref+' · '+t.eggs+' œufs'),element('p',t.reason));
+  if(!t.outcome)add('En quarantaine · contrôle qualité','quality',{intake:t.intake},[['outcome','Décision',{loss:'Perte',destroy:'Destruction',downgrade:'Déclassement',restock:'Réintégration autorisée'}],proof],'Je confirme le contrôle qualité et la décision enregistrée.');
+  else card.append(element('p',({loss:'Perte',destroy:'Destruction',downgrade:'Déclassement',restock:'Réintégration autorisée'})[t.outcome]));
+  if(!t.credit_id&&row.next_action==='settled')add('Préparer l’avoir · marchandises '+htg(t.goods_due),'credit',{intake:t.intake,goods:t.goods_due,fee_max:t.fee_max},[['cause','Responsabilité',{client:'Décision du client',company:'Erreur ou non-conformité de GL ZEPOUL PEYI'}],['fee','Livraison à rembourser (HTG) · maximum '+htg(t.fee_max),'text'],proof],'J’approuve cet avoir et confirme que les frais et exceptions sont justifiés selon les conditions acceptées et les droits du client.');
+  else if(!t.credit_id)card.append(element('p','Avoir en attente de la comptabilisation de la vente. Vérification Direction requise.'));
+  else if(t.due>0)add('Remboursement restant · '+htg(t.due),'payout',{credit:t.credit_id},[['amount','Montant réellement remboursé (HTG)','text',(t.due/100).toFixed(2)],['cash','Compte',{101:'Caisse',102:'Banque HTG'}],proof],'Je confirme que le remboursement a effectivement été exécuté.');
+  else card.append(element('p','Avoir remboursé.'));
+ }
+ for(const p of data.papers||[])cmd(card,({ 'commercial.credit':'Avoir','commercial.payout':'Remboursement','order.refund':'Remboursement','return.receive':'Retour','commercial.quality':'Contrôle qualité','commercial.retain':'Justificatif de frais'})[p.action]+' · '+p.id,()=>showPaper(p.id));
 }
