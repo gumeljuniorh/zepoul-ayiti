@@ -19,12 +19,12 @@
 .key-panel a{color:#145432}.key-panel button:disabled{opacity:.6}
 
 /* Dashboard report only: keep operational controls out of printed reports. */
-@page erp-dashboard { size:A4 portrait; margin:16mm; }
+@page erp-dashboard { size:letter portrait; margin:16mm; }
 @media print {
- body:has(#erp .dashboard-report){page:erp-dashboard;background:white;color:#172a20;font-size:10pt}
+ body:has(#erp .dashboard-report){page:erp-dashboard;background:white;color:#212630;font-size:10pt}
  body:has(#erp .dashboard-report) .skip,body:has(#erp .dashboard-report) .top a,body:has(#erp .dashboard-report) #erp>nav,body:has(#erp .dashboard-report) #erp>p,body:has(#erp .dashboard-report) #erp>.key-panel,body:has(#erp .dashboard-report) .dashboard-report form,body:has(#erp .dashboard-report) .dashboard-report button,body:has(#erp .dashboard-report) .dashboard-report a{display:none!important}
- body:has(#erp .dashboard-report) .top{background:white;color:#172a20;border-bottom:1pt solid #315d43;padding:0 0 10pt;break-after:avoid}
- body:has(#erp .dashboard-report) .top small{color:#315d43}
+ body:has(#erp .dashboard-report) .top{background:white;color:#212630;border-bottom:1pt solid #102849;padding:0 0 10pt;break-after:avoid}
+ body:has(#erp .dashboard-report) .top small{color:#102849}
  body:has(#erp .dashboard-report) #erp{display:block;max-width:none;padding:0;margin:12pt 0}
  body:has(#erp .dashboard-report) #erp>section{display:block;border:0;border-radius:0;padding:0;overflow:visible}
  .dashboard-report h2,.dashboard-report h3{break-after:avoid;margin:10pt 0 5pt}
@@ -67,4 +67,14 @@
  #erp a{color:#174d84;text-underline-offset:3px}
  #erp :focus-visible{outline:3px solid #2874ac;outline-offset:2px}
  @media(max-width:720px){#erp{padding:10px;gap:10px}#erp>section{padding:13px}#erp button{min-height:44px}.top{padding:10px}}
+}
+@media screen{
+ #erp .dashboard-report form{display:flex;flex-wrap:wrap;align-items:end;gap:10px}
+ #erp .dashboard-report form label{display:grid;gap:3px;min-width:145px;font-size:.94rem}
+ #erp .dashboard-report dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(95px,auto);max-width:850px;margin:8px 0 20px}
+ #erp .dashboard-report :is(dt,dd){margin:0;padding:6px 4px;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+ #erp .dashboard-report dd{text-align:right;color:var(--ink)}
+ #erp .dashboard-report h3{border-left:2px solid var(--accent);padding-left:9px}
+ #erp form button{justify-self:start}
+ @media(max-width:720px){#erp .dashboard-report form label{flex:1 1 140px}#erp .dashboard-report dd{max-width:125px}}
 }

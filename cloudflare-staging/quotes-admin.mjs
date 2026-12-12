@@ -1,6 +1,6 @@
 import {openPdfPreview} from '../verification/pdf-preview.mjs';
 const el=(tag,text='')=>{const e=document.createElement(tag);e.textContent=text;return e};
-const api='/api/admin/quotes',money=c=>new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG'}).format(c/100);
+const api='/api/admin/quotes',money=c=>new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG',currencyDisplay:'code'}).format(c/100);
 const dateLabel=value=>{const d=new Date(value);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('fr-FR',{day:'2-digit',month:'long',year:'numeric',timeZone:'America/Port-au-Prince'}).format(d):'—'};
 const labels={draft:'Brouillon',approved:'Approuvé',accepted:'Accepté',rejected:'Refusé',cancelled:'Annulé',converted:'Converti'};
 const button=text=>{const b=el('button',text);b.type='button';return b};
