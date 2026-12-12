@@ -61,7 +61,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     tender.type='text';tender.inputMode='decimal';tender.required=true;tender.value=(row.balance/100).toFixed(2);ref.maxLength=123;received.type=returned.type='checkbox';received.required=true;summary.setAttribute('role','status');
     const field=(t,i)=>{const l=element('label',t);l.append(i);form.append(l);return l};
     field('Mode de paiement',mode);const tenderLabel=field('Montant remis par le client (HTG)',tender),refLabel=field('Référence bancaire réelle',ref),receivedLabel=field('Je confirme avoir effectivement reçu les fonds.',received),returnedLabel=field('Je confirme avoir rendu la monnaie calculée.',returned);form.append(summary);
-    const parse=()=>{const m=/^(\\d+)(?:[.,](\\d{1,2}))?$/.exec(tender.value.trim());return m?Number(m[1])*100+Number((m[2]||'').padEnd(2,'0')):NaN};
+    const parse=()=>{const m=/^(\d+)(?:[.,](\d{1,2}))?$/.exec(tender.value.trim());return m?Number(m[1])*100+Number((m[2]||'').padEnd(2,'0')):NaN};
     const recalc=()=>{const t=parse(),cash=mode.value==='cash',bank=mode.value==='bank',valid=Number.isSafeInteger(t)&&t>0&&t<=1e12&&Number.isSafeInteger(row.balance)&&row.balance>0;const change=valid&&cash?Math.max(0,t-row.balance):0;
      refLabel.hidden=!bank;ref.required=bank;ref.disabled=!bank;returnedLabel.hidden=!change;returned.required=change>0;returned.disabled=!change;receivedLabel.hidden=!(cash||bank);received.disabled=!(cash||bank);tenderLabel.hidden=!(cash||bank);tender.disabled=!(cash||bank);
      summary.textContent=!(cash||bank)?'Canal non configuré : aucun encaissement ne sera enregistré.':!valid||bank&&t>row.balance?'Montant invalide.': 'À encaisser : '+htg(Math.min(t,row.balance))+' · Monnaie à rendre : '+htg(change)+' · Reste à payer : '+htg(Math.max(0,row.balance-t));
@@ -270,9 +270,9 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    }
    if(['pickup','delivery'].includes(row.next_action)){
     card.append(element('p','Commande intégralement réglée'));
-    if(permissions.has('handover.write')&&filters.onHandover){
-     const go=element('button',row.next_action==='pickup'?'Préparer le retrait':'Préparer la livraison');
-     go.onclick=()=>filters.onHandover(row);card.append(go);
+    if(permissions.has('handover.write')&&filters.openFolder&&getWriteHeaders){
+     const go=element('button',row.next_action==='pickup'?'Préparer le retrait':'Préparer la livraison'),panel=element('section');go.type='button';
+     go.onclick=async()=>{go.disabled=true;try{const {mountHandover}=await import('./handover-admin.mjs');mountHandover(panel,{getWriteHeaders,order:row,onDone:()=>filters.openFolder(row.id,'Remise enregistrée')});}catch{panel.textContent='Formulaire de remise indisponible. Réessayez.';go.disabled=false}};card.append(go,panel);
     }
    }
    if(['draft','confirmed'].includes(row.status)&&!row.delivered_eggs)action(card,'Annuler la commande','cancel',['reason'],row);
