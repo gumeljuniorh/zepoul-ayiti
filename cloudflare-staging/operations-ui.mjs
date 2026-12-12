@@ -168,7 +168,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    if(result.stale)list.before(element('p','Contrôle Direction · aucune exécution automatique confirmée depuis 15 minutes. Vérifier la planification.'));
    if(result.reports?.length){
     const digest=element('details');digest.append(element('summary','Rapports automatiques · contrôles avant clôture'));
-    for(const d of result.reports)digest.append(element('p',d.period+' · '+d.start_day+' au '+d.end_day+' · '+d.days_recorded+' jour(s) renseigné(s) · '+(d.saleable==null?'Production à vérifier':d.saleable+' œufs commercialisables')+' · Coût enregistré '+(d.cost==null?'incomplet':htg(d.cost))+' · Situation au '+htTime(d.created)+' · '+(d.available<=0?'Réapprovisionnement à vérifier':d.available+' œufs disponibles')+' · Échéances fournisseurs '+d.suppliers+' · Réservations impayées '+d.unpaid+' · Retours à traiter '+d.pending));
+    for(const d of result.reports)digest.append(element('p',d.period+' · '+d.start_day+' au '+d.end_day+' · '+d.days_recorded+' jour(s) renseigné(s) · '+(d.saleable==null?'Production à vérifier':d.saleable+' œufs commercialisables')+' · Coût enregistré '+(d.cost==null?'incomplet':htg(d.cost))+' · Instantané à la génération (pas le stock historique de fin de période) : '+htTime(d.created)+' · '+(d.available<=0?'Réapprovisionnement à vérifier':d.available+' œufs disponibles')+' · Échéances fournisseurs '+d.suppliers+' · Réservations impayées '+d.unpaid+' · Retours à traiter '+d.pending));
     list.before(digest);
    }
    for(const o of result.orders)cmd(history,o.customer_name+' · '+(o.display_reference||o.id)+(o.review_return?' · À traiter':''),()=>filters.openFolder(o.id));
