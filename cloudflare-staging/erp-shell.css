@@ -78,3 +78,16 @@
  #erp form button{justify-self:start}
  @media(max-width:720px){#erp .dashboard-report form label{flex:1 1 140px}#erp .dashboard-report dd{max-width:125px}}
 }
+@media screen{
+ #erp nav details summary{cursor:pointer;list-style:inside;padding:9px 7px;font-weight:600;border-top:1px solid var(--rule)}
+ #erp nav details button{display:block;width:100%;padding-left:19px}
+ #erp nav details:not([open])>button{display:none}
+ #erp .daily-actions{display:flex;gap:7px;flex-wrap:wrap}
+ #erp .daily-tasks{display:grid;gap:0}
+ #erp section .daily-tasks button:not(:disabled){background:white;color:var(--ink);text-align:left;border:0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+ #erp section .daily-tasks button:hover{background:#edf3fa}
+ #erp .daily-values{display:grid;grid-template-columns:1fr auto;max-width:760px}
+ #erp .daily-values :is(dt,dd){margin:0;padding:7px;border-bottom:1px solid var(--rule)}
+ #erp .daily-values dd{text-align:right}
+ @media(max-width:720px){#erp>nav{flex-direction:column;gap:0}#erp nav details summary{min-height:44px}#erp nav details[open]{width:100%}}
+}
