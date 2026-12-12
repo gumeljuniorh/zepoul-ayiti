@@ -14,7 +14,7 @@ test('MFA gate does not load business modules without proof or invent an enrollm
 });
 test('configured TOTP submits the code with CSRF header and mounts only after success',async()=>{
  const dom=page(),requests=[];let active=false;
- globalThis.fetch=async(url,options={})=>{requests.push({url,options});if(url==='/api/staging/step-up'){active=true;return response({success:true});}if(url==='/api/staging/session')return response({success:true,active,stepUpAvailable:true});if(url==='/api/admin/me')return response({success:true,staff:{id:'staging-director',role:'director'},permissions:['commercial.read']});if(url.startsWith('/api/admin/customers'))return response({success:true,rows:[],nextOffset:null});return response({success:false});};
+ globalThis.fetch=async(url,options={})=>{requests.push({url,options});if(url==='/api/staging/step-up'){active=true;return response({success:true});}if(url==='/api/staging/session')return response({success:true,active,stepUpAvailable:true});if(url==='/api/admin/me')return response({success:true,staff:{id:'staging-director',role:'director'},permissions:['commercial.read','commercial.write']});if(url.startsWith('/api/admin/customers'))return response({success:true,rows:[],nextOffset:null});return response({success:false});};
  await import('../cloudflare-staging/erp-entry.mjs?totp');await waitFor(()=>document.querySelector('input'));
  document.querySelector('input').value='123456';document.querySelector('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
  await waitFor(()=>document.querySelector('nav'));
@@ -30,4 +30,25 @@ test('customer form creates then edits selected revision, preserving request ide
  document.querySelector('td button').click();document.querySelector('input').value='TEST revised';failOnce=true;submit();await waitFor(()=>document.body.textContent.includes('Enregistrement non confirmé'));
  submit();await waitFor(()=>document.querySelector('tbody').textContent.includes('TEST revised'));
  assert.deepEqual(requests.map(r=>r.method),['POST','PATCH','PATCH']);assert.equal(requests[1].data.id,requests[0].data.id);assert.equal(requests[1].data.revision,0);assert.equal(requests[1].data.changeId,requests[2].data.changeId);assert.ok(requests.every(r=>r.headers.get('x-erp-write')==='1'));dom.window.close();
+});
+test('supplier form follows server grants, writes with MFA headers and reloads saved rows',async()=>{
+ const {renderWorkspace}=await import('../cloudflare-staging/operations-ui.mjs');
+ const dom=page(),root=document.querySelector('main'),rows=[],requests=[];
+ globalThis.fetch=async(url,options)=>{
+  requests.push({url,options});
+  if(options.method==='POST')rows.push({...JSON.parse(options.body),revision:1});
+  return response({success:true,rows});
+ };
+ const headers=async()=>({'x-erp-write':'1'});
+ await renderWorkspace(root,'suppliers',new Set(['commercial.read']),headers);
+ assert.equal(root.querySelector('button'),null);
+ await renderWorkspace(root,'suppliers',new Set(['commercial.write']),headers);
+ root.querySelector('button').click();
+ root.querySelector('[name=name]').value='Ferme';
+ root.querySelector('[name=contact]').value='Contact';
+ root.querySelector('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+ await waitFor(()=>root.textContent.includes('Archiver'));
+ assert.equal(requests[2].options.headers['x-erp-write'],'1');
+ assert.equal(requests[2].url,'/api/admin/operations?action=save');
+ assert.match(root.textContent,/Ferme/);
 });

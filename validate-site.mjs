@@ -25,6 +25,10 @@ function normalizeReference(reference, fromFile = "index.html") {
   if (!clean || /^(?:https?:|mailto:|tel:|data:|javascript:)/i.test(clean)) return null;
   if (clean === "/") return "index.html";
   const path = decodeURIComponent(clean);
+  if (fromFile === "cloudflare-staging/erp.html") {
+    if (path === "/cdn-cgi/access/logout") return null;
+    if (path.startsWith("/erp-")) return "cloudflare-staging" + path;
+  }
   const target = path.startsWith("/") ? path.slice(1) : posix.join(dirname(fromFile), path);
   const mapped = CLEAN_PATHS[path.startsWith("/") ? path : "/" + target];
   return mapped || (path.endsWith("/") ? posix.join(target, "index.html") : target);
