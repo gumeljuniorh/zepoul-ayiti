@@ -81,7 +81,16 @@ function home(root,modules,permissions,select,write){
    if(d.controls?.pending_postings||d.controls?.journal_difference_centimes||d.controls?.unvalued_movements)task(0,'Écritures ou mouvements à contrôler','dashboard');
   });
   read('farm-inputs','farm-inputs',d=>{
-   values.push(['Lots disponibles',d.lots.filter(l=>l.available_milli>0).length]);
+   const usable=d.lots.filter(l=>l.available_milli>0&&(!l.expiry||l.expiry>=day));
+   values.push(['Lots disponibles',usable.length]);
+   for(const item of d.items||[]){
+    const free=item.on_hand_milli-item.expired_milli;
+    if(free<=item.threshold_milli)task(free===0?0:2,'Réapprovisionnement · '+item.name+' · '+(free/1000)+' '+item.unit,'farm-inputs',{item:item.id});
+   }
+   for(const lot of d.lots)if(lot.available_milli>0&&lot.expiry){
+    const days=(Date.parse(lot.expiry)-Date.parse(day))/86400000;
+    if(days<=7)task(days<0?0:2,(days<0?'Lot périmé':'Échéance '+lot.expiry)+' · '+lot.item_name+' · '+lot.lot,'farm-inputs');
+   }
    for(const lot of d.lots)if(lot.payable_centimes>0)task(4,'Dette fournisseur · '+lot.reference+' · '+money(lot.payable_centimes),'farm-inputs',{lot:lot.id});
   });
   await Promise.all(jobs);
@@ -129,6 +138,10 @@ export async function mountERP(root,{getWriteHeaders}={}){
   const b=[...target.querySelectorAll('button')].find(el=>el.textContent===options.open);
   if(key==='quotes'||key==='manage-expenses')b?.click();
   else [...target.querySelectorAll('h3')].find(el=>el.textContent===options.open)?.scrollIntoView?.();
+ }
+ if(options.item){
+  const input=target.querySelector('select[name=item_id]');
+  if(input){input.value=options.item;input.dispatchEvent(new Event('change'));input.focus()}
  }
  if(options.lot){
   const lot=[...target.querySelectorAll('select[name=lot_id]')].find(s=>s.closest('form')?.querySelector('[name=cash_account]')&&[...s.options].some(o=>o.value===options.lot));
