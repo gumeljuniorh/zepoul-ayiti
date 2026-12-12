@@ -25,7 +25,7 @@ async function start(){
   }});
   if(run!==generation)return;
   if(state.passkeys){
-   securityPanel(root,state);
+   if(!/^#verify=[a-f0-9]{64}$/.test(location.hash))securityPanel(root,state);
    const scheduleExpiryCheck=current=>{
     if(run!==generation)return;
     const remaining=current.expires*1000-Date.now();
