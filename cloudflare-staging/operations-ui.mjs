@@ -253,7 +253,7 @@ function cmd(parent,title,handler){
 function decision(parent,title,action,base,fields,attest,headers,done){
  const panel=element('details'),form=element('form'),inputs={};
  panel.append(element('summary',title),form);parent.append(panel);
- for(const [name,label,type,initial] of [...fields,['reason','Motif','text'],['confirmed',attest,'checkbox']]){
+ for(const [name,label,type,initial] of [...fields,['reason','Motif','text',base.reason],['confirmed',attest,'checkbox']]){
   const l=element('label',label),i=element(typeof type==='object'?'select':'input');
   if(typeof type==='object'){
    const blank=element('option','Choisir…');blank.value='';i.append(blank);
@@ -335,9 +335,9 @@ function lifecycle(card,row,data,filters,headers){
   card.append(element('h3','Retour · '+t.evidence_ref+' · '+t.eggs+' œufs'),element('p',t.reason));
   if(!t.outcome)add('En quarantaine · contrôle qualité','quality',{intake:t.intake},[['outcome','Décision',{loss:'Perte',destroy:'Destruction',downgrade:'Déclassement',restock:'Réintégration autorisée'}],proof],'Je confirme le contrôle qualité et la décision enregistrée.');
   else card.append(element('p',({loss:'Perte',destroy:'Destruction',downgrade:'Déclassement',restock:'Réintégration autorisée'})[t.outcome]));
-  if(!t.credit_id&&row.next_action==='settled')add('Préparer l’avoir · marchandises '+htg(t.goods_due),'credit',{intake:t.intake,goods:t.goods_due,fee_max:t.fee_max,method:t.method,delivery:t.delivery_fee_centimes,quantity:t.prior+t.eggs,ordered:t.ordered,fees:t.fees},[['cause','Responsabilité',{client:'Décision du client',company:'Erreur ou non-conformité de GL ZEPOUL PEYI'}],['incurred','Livraison engagée et imputable au client sur la commande (HTG)','text','0.00'],['fee','Livraison à rembourser (HTG) · maximum '+htg(t.fee_max),'text'],proof],'J’approuve cet avoir et confirme que les frais et exceptions sont justifiés selon les conditions acceptées et les droits du client.');
+  if(!t.credit_id&&row.next_action==='settled')add('Préparer l’avoir · marchandises '+htg(t.goods_due),'credit',{reason:t.reason,intake:t.intake,goods:t.goods_due,fee_max:t.fee_max,method:t.method,delivery:t.delivery_fee_centimes,quantity:t.prior+t.eggs,ordered:t.ordered,fees:t.fees},[['cause','Responsabilité',{client:'Décision du client',company:'Erreur ou non-conformité de GL ZEPOUL PEYI'}],['incurred','Livraison engagée et imputable au client sur la commande (HTG)','text','0.00'],['fee','Livraison à rembourser (HTG) · maximum '+htg(t.fee_max),'text'],proof],'J’approuve cet avoir et confirme que les frais et exceptions sont justifiés selon les conditions acceptées et les droits du client.');
   else if(!t.credit_id)card.append(element('p','Avoir en attente de la comptabilisation de la vente. Vérification Direction requise.'));
-  else if(t.due>0)add('Remboursement restant · '+htg(t.due),'payout',{credit:t.credit_id},[['amount','Montant réellement remboursé (HTG)','text',(t.due/100).toFixed(2)],['cash','Compte',{101:'Caisse',102:'Banque HTG'}],proof],'Je confirme que le remboursement a effectivement été exécuté.');
+  else if(t.due>0)add('Remboursement restant · '+htg(t.due),'payout',{reason:t.reason,credit:t.credit_id},[['amount','Montant réellement remboursé (HTG)','text',(t.due/100).toFixed(2)],['cash','Compte',{101:'Caisse',102:'Banque HTG'}],proof],'Je confirme que le remboursement a effectivement été exécuté.');
   else card.append(element('p','Avoir remboursé.'));
  }
  for(const p of data.papers||[])cmd(card,({ 'commercial.credit':'Avoir','commercial.payout':'Remboursement','order.refund':'Remboursement','return.receive':'Retour','commercial.quality':'Contrôle qualité','commercial.retain':'Justificatif de frais'})[p.action]+' · '+p.id,()=>showPaper(p.id));
