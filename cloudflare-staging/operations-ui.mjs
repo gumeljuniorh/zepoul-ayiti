@@ -155,7 +155,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
       await filters.openFolder(row.id,'Enregistré · '+(result.id||row.id));
       if(op==='issue'&&permissions.has('invoice.read')&&result.invoice_authentication!=='pending')await previewInvoice(result.id,row.invoice_reference);
       if(op==='refund'&&filters.onDocument)await showPaper(result.id);
-      if(op==='receipt'&&filters.onDocument){
+      if(op==='receipt'&&permissions.has('payment.approve')){
        try{
         const {openPdfPreview}=await import('../verification/pdf-preview.mjs');
         await openPdfPreview(document.body,async()=>{
@@ -233,7 +233,10 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    if(focused){
     card.prepend(element('h3',(row.customer_name||'Client indisponible')+' · '+(row.display_reference||row.quote_reference||row.id)));
     card.append(element('p','Quantité remise · '+row.delivered_eggs+' / '+row.eggs+' œufs'));
-    for(const r of data.receipts||[])card.append(element('p',r.day+' · '+(r.kind==='receipt'?'Reçu':'Remboursé')+' · '+(r.display_reference||'')+' · '+(r.amount_centimes/100).toFixed(2)+' HTG · '+r.evidence_ref));
+    for(const r of data.receipts||[]){
+     card.append(element('p',r.day+' · '+(r.kind==='receipt'?'Reçu':'Remboursé')+' · '+(r.display_reference||'')+' · '+(r.amount_centimes/100).toFixed(2)+' HTG · '+r.evidence_ref));
+     if(r.kind==='receipt'&&!filters.onDocument&&permissions.has('payment.approve'))nativeActions(card,'receipt',r.id,r.display_reference,'Reçu');
+    }
     for(const h of data.releases||[])card.append(element('p',(h.display_reference||'')+' · '+h.recorded_at+' · Remise de '+h.eggs+' œufs'));
     if(row.next_action==='settled')card.append(element('p','Vente comptabilisée · solde nul'));
     if(row.next_action==='recognize')card.append(element('p','Validation comptable en attente'));
