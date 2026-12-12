@@ -1,6 +1,6 @@
 import {renderSettings} from './settings-admin.mjs';
 import {renderQuotes} from './quotes-admin.mjs';
-import {renderVerify} from './verify-admin.mjs';
+import {renderVerify,renderClientVerification} from './verify-admin.mjs';
 import {workspaces,renderWorkspace} from './operations-ui.mjs';
 import {mountStaff} from './staff-admin.mjs';
 import {renderFinance} from './finance-admin.mjs';
@@ -15,6 +15,8 @@ groups.push(['Gestion',Object.entries(workspaces).map(([key,[title,permission]])
 export async function mountERP(root,{getWriteHeaders}={}){
  root.textContent='Vérification de votre accès…';let session;
  try{const response=await fetch('/api/admin/me',{credentials:'same-origin',cache:'no-store'});if(!response.ok)throw Error();session=await response.json();if(session.success!==true||!Array.isArray(session.permissions)||!Object.hasOwn(roles,session.staff?.role))throw Error()}catch{root.textContent='Accès indisponible ou non autorisé.';return}
+ const directToken=document.defaultView?.location.hash.match(/^#verify=([a-f0-9]{64})$/)?.[1];
+ if(directToken){if(!session.permissions.includes('documents.read')){root.textContent='Document indisponible.';return}await renderClientVerification(root,{getWriteHeaders,token:directToken});return}
  const permissions=new Set(session.permissions),identity=document.createElement('p'),nav=document.createElement('nav'),panel=document.createElement('section'),buttons=[];
  identity.textContent=roles[session.staff.role]+(typeof getWriteHeaders!=='function'?' · Consultation sécurisée':'');nav.setAttribute('aria-label','Modules ERP');panel.setAttribute('aria-label','Module sélectionné');
  async function select(key){for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.report===key));const target=document.createElement('div');panel.replaceChildren(target);
