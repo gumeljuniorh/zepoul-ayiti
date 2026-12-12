@@ -82,3 +82,16 @@ test('missing signed amr offers concrete enrollment without granting business ac
   assert.deepEqual(calls,['/api/staging/session']);
  }finally{globalThis.PublicKeyCredential=original;dom.window.close()}
 });
+
+test('supplier editor preserves optional profile and filters directory by status',async()=>{
+ const {renderWorkspace}=await import('../cloudflare-staging/operations-ui.mjs');const dom=page(),root=document.querySelector('main'),calls=[];
+ const row={id:'supplier-1',name:'Ferme',contact:'Contact',revision:1,archived:0,profile:{phone:'555-0100',currency:'DOP'}};
+ globalThis.fetch=async(url,options={})=>{calls.push({url,options});return response({success:true,rows:[row],nextOffset:null})};
+ await renderWorkspace(root,'suppliers',new Set(['commercial.read','commercial.write']),async()=>({'x-erp-write':'1'}));
+ assert.match(root.textContent,/555-0100/);[...root.querySelectorAll('button')].find(b=>b.textContent==='Modifier').click();
+ assert.equal(root.querySelector('[name=profile_phone]').value,'555-0100');assert.equal(root.querySelector('[name=profile_currency]').value,'DOP');
+ root.querySelector('[name=profile_email]').value='test@example.com';root.querySelector('[name=profile_phone]').closest('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+ await waitFor(()=>calls.some(c=>c.options.method==='POST'));assert.equal(JSON.parse(calls.find(c=>c.options.method==='POST').options.body).profile.email,'test@example.com');
+ await waitFor(()=>!root.querySelector('[name=profile_phone]'));const search=root.querySelector('[name=supplier_search]');search.value='Ferme & 100%';root.querySelector('[name=supplier_state]').value='archived';search.closest('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+ await waitFor(()=>calls.some(c=>c.url.includes('state=archived')));assert.match(calls.at(-1).url,/q=Ferme\+%26\+100%25/);dom.window.close();
+});

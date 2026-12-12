@@ -1,3 +1,4 @@
+const supplierFields=[['legal_name','Raison sociale',160],['phone','Téléphone',40],['whatsapp','WhatsApp',40],['email','Courriel',254],['country','Pays',80],['address','Adresse',250],['nif','NIF',60],['cip','CIP',60],['category','Catégorie',100],['payment_terms','Conditions de paiement',120],['currency','Devise',3],['notes','Observations',400]];
 const capabilities={'commercial.write':'Clients, fournisseurs et commandes','finance.write':'Ventes et dépenses','payment.approve':'Encaissements','stock.write':'Production et pertes','handover.write':'Remises','documents.write':'Approbation de documents'};
 const roles={sales:'Ventes',accountant:'Comptabilité',production:'Production',administrator:'Administration'};
 export const workspaces={
@@ -26,20 +27,21 @@ function value(key,v){
  return ['kind','document_kind','status','handover_mode'].includes(key)&&Object.hasOwn(translations,v)?translations[v]:String(v);
 }
 const url=action=>'/api/admin/operations?action='+action;
-export async function renderWorkspace(root,key,permissions,getWriteHeaders,notice=''){
+export async function renderWorkspace(root,key,permissions,getWriteHeaders,notice='',filters={q:'',state:'all',offset:0}){
  const [title,,right]=workspaces[key];
  const writable=permissions.has(right)&&typeof getWriteHeaders==='function';
  const status=element('p',notice),editor=element('div'),list=element('div');
  status.setAttribute('role','status');list.className='records';
  root.replaceChildren(element('h2',title),status,editor,list);
- const res=await fetch(url(key),{credentials:'same-origin',cache:'no-store'});
+ const filterQuery=key==='suppliers'&&(filters.q||filters.state!=='all'||filters.offset)?'&'+new URLSearchParams(filters):'';
+ const res=await fetch(url(key)+filterQuery,{credentials:'same-origin',cache:'no-store'});
  const data=await res.json();
  if(!res.ok||!data.success){status.textContent=data.message||'Accès refusé. Vérifiez votre session.';return}
  function action(parent,title,op,fields=[],row={}){
   if(!writable)return;
   const open=element('button',title);open.type='button';parent.append(open);
   open.onclick=()=>{
-   const form=element('form'),inputs={},error=element('p');
+   const form=element('form'),inputs={},profileInputs={},error=element('p');
    form.className='operation';error.setAttribute('role','alert');
    form.append(element('h3',title),element('p',row.id||''));
    const requestId=crypto.randomUUID();
@@ -56,6 +58,16 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     }else if(field==='hash'){input.type='file';input.accept='application/pdf'}
     else{input.maxLength=128;input.value=row[field]??''}
     label.append(input);form.append(label);
+   }
+   if(key==='suppliers'&&op==='save'){
+    const details=element('details');details.append(element('summary','Informations complémentaires (facultatives)'));
+    for(const [field,title,max] of supplierFields){
+     const label=element('label',title),input=element(field==='currency'?'select':'input');input.name='profile_'+field;
+     if(field==='currency'){for(const currency of ['','HTG','USD','DOP']){const option=element('option',currency||'Non renseignée');option.value=currency;input.append(option)}}
+     else{input.maxLength=max;if(field==='email')input.type='email'}
+     input.value=row.profile?.[field]||'';profileInputs[field]=input;label.append(input);details.append(label);
+    }
+    form.append(details);
    }
    if(['configure','configure-individual'].includes(op)){
     form.append(element('p',roles[row.role]+(op==='configure'?' · Cochez les droits autorisés pour tous les membres de cette fonction.':' · Cochez les droits non suspendus individuellement. Les restrictions de la fonction restent applicables.')));
@@ -86,21 +98,31 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
        body.hash=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
       }else body[name]=input.type==='number'?input.valueAsNumber:input.value.trim();
      }
+     if(key==='suppliers'&&op==='save'){const profile=Object.fromEntries(Object.entries(profileInputs).map(([k,input])=>[k,input.value.trim()]));if(row.id||Object.values(profile).some(Boolean))body.profile=profile;}
      const headers=await getWriteHeaders();
      const response=await fetch(op==='confirm'?'/api/admin/orders/confirm':url(op),{method:'POST',credentials:'same-origin',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)});
      const result=await response.json();
      if(!response.ok||!result.success){error.textContent=result.message||(response.status===403?'Autorisation refusée.':'Opération refusée. Vérifiez le stock et la facture.');return}
-     await renderWorkspace(root,key,permissions,getWriteHeaders,'Enregistré · '+(result.id||body.id));
+     await renderWorkspace(root,key,permissions,getWriteHeaders,'Enregistré · '+(result.id||body.id),filters);
     }catch{error.textContent='Confirmation indisponible. Réessayez sans changer les valeurs.'}
     finally{save.disabled=close.disabled=false}
    };
   };
  }
- if(key==='suppliers')action(root,'Ajouter un fournisseur','save',['name','contact']);
+ let supplierControls=null;
+ if(key==='suppliers'){
+  action(root,'Ajouter un fournisseur','save',['name','contact']);
+  const form=element('form'),label=element('label','Rechercher un fournisseur'),search=element('input'),stateLabel=element('label','Statut'),state=element('select'),submit=element('input');
+  search.type='search';search.name='supplier_search';search.maxLength=200;search.value=filters.q;label.append(search);
+  for(const [v,t] of [['all','Tous'],['active','Actifs'],['archived','Archivés']]){const o=element('option',t);o.value=v;state.append(o)}state.value=filters.state;state.name='supplier_state';stateLabel.append(state);
+  submit.type='submit';submit.value='Rechercher';form.append(label,stateLabel,submit);supplierControls=element('div');supplierControls.append(form);
+  form.onsubmit=e=>{e.preventDefault();renderWorkspace(root,key,permissions,getWriteHeaders,'',{q:search.value.trim(),state:state.value,offset:0})};
+  const pages=element('div');for(const [title,n,enabled] of [['Précédent',Math.max(0,filters.offset-100),filters.offset>0],['Suivant',filters.offset+100,data.nextOffset===filters.offset+100]]){const b=element('input');b.type='button';b.value=title;b.disabled=!enabled;b.onclick=()=>renderWorkspace(root,key,permissions,getWriteHeaders,'',{...filters,offset:n});pages.append(b)}supplierControls.append(pages);
+ }
  if(key==='expenses')action(root,'Saisir une dépense réglée','spend',['category','reference','account','cash','amount']);
  if(key==='movements')action(root,'Déclarer une perte','loss',['reference','eggs']);
  if(key==='documents')action(root,'Approuver une empreinte PDF','approve',['kind','id','hash']);
- root.append(editor,list);
+ root.append(editor,list);if(supplierControls)root.append(supplierControls);
  if(!data.rows.length)list.append(element('p','Aucun enregistrement.'));
  for(const row of data.rows){
   const card=element('article'),details=element('dl');card.append(details);list.append(card);
@@ -109,6 +131,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
   }
   if(key==='policy')action(card,'Configurer','configure',[],row);
   if(key==='individual-policy')action(card,'Configurer les droits','configure-individual',['reason'],row);
+  if(key==='suppliers'){for(const [field,title] of supplierFields){if(row.profile?.[field])details.append(element('dt',title),element('dd',row.profile[field]))}}
   if(key==='suppliers'&&!row.archived){
    action(card,'Modifier','save',['name','contact'],row);
    action(card,'Archiver','archive',[],row);
