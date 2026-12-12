@@ -38,3 +38,13 @@
  .dashboard-report div{overflow:visible!important}
  body:has(#erp .dashboard-report) footer{padding:8pt 0 0;border-top:.5pt solid #bbb;font-size:8pt}
 }
+
+/* Local PDF preview; preserve the normal ERP view and print settings. */
+.erp-pdf-preview{width:min(960px,calc(100% - 2rem));max-height:92dvh;overflow:auto;padding:1rem;border:1px solid #9aa9b8;border-radius:8px;background:#fff;color:#142942;box-sizing:border-box}
+.erp-pdf-preview::backdrop{background:rgba(15,23,42,.55)}
+.erp-pdf-preview header{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;position:sticky;top:0;background:#fff;z-index:1;padding:.5rem 0}
+.erp-pdf-preview header h2{flex:1 1 12rem;margin:0}
+.erp-pdf-pages figure{margin:1rem auto;text-align:center;background:#eef1f5;padding:.5rem}
+.erp-pdf-pages canvas{display:block;max-width:100%;height:auto;margin:auto;background:white}
+.erp-pdf-pages figcaption{padding:.5rem;color:#475569}
+@media print{.erp-pdf-preview{display:none!important}}

@@ -25,3 +25,23 @@ export async function renderPdfPreview(bytes,container,{lastOnly=false}={}){
  }catch(error){container.replaceChildren();throw error;}
  finally{await task.destroy();}
 }
+
+/** ERP: view the same PDF bytes that the download button will save. No iframe, navigation or remote viewer. */
+export async function openPdfPreview(root,loadBytes,name,{title='Aperçu du document',allowDownload=true}={}){
+ const existing=root.querySelector('dialog.erp-pdf-preview');if(existing){existing.close();existing.remove()}
+ const dialog=document.createElement('dialog');dialog.className='erp-pdf-preview';dialog.setAttribute('aria-label',title);
+ const header=document.createElement('header'),heading=document.createElement('h2');heading.textContent=title;
+ const close=document.createElement('button'),save=document.createElement('button');close.type=save.type='button';close.textContent='Fermer l’aperçu';save.textContent='Télécharger le PDF';save.disabled=true;
+ const status=document.createElement('p');status.setAttribute('role','status');status.textContent='Chargement de l’aperçu…';
+ const body=document.createElement('div');body.className='erp-pdf-pages';header.append(heading,close);if(allowDownload)header.append(save);dialog.append(header,status,body);root.append(dialog);
+ let bytes=null,closed=false;
+ const cleanup=()=>{closed=true;bytes=null;body.replaceChildren();dialog.remove()};
+ dialog.addEventListener('close',cleanup,{once:true});close.onclick=()=>dialog.close();
+ save.onclick=()=>{if(!bytes||closed)return;const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+ dialog.showModal();
+ try{const loaded=await loadBytes();if(closed||!dialog.isConnected)return;bytes=loaded instanceof Uint8Array?loaded.slice():new Uint8Array(loaded);
+  if(bytes.length<8||bytes.length>10000000||new TextDecoder().decode(bytes.slice(0,5))!=='%PDF-')throw Error('PDF invalide ou trop volumineux.');
+  await renderPdfPreview(bytes,body);if(closed||!dialog.isConnected){body.replaceChildren();return}
+  status.textContent='Aperçu du PDF original. Aucun téléchargement automatique.';save.disabled=false;
+ }catch{if(!closed&&dialog.isConnected){status.textContent='Aperçu indisponible pour ce PDF.';body.replaceChildren();save.disabled=true}}
+}
