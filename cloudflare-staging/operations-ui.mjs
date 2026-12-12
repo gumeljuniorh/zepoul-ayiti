@@ -73,7 +73,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     save.disabled=close.disabled=true;error.textContent='';
     const body={requestId,revision:row.revision??0,id:row.id??requestId};
     if(op==='configure')Object.assign(body,{role:row.role,disabled:Array.from(form.querySelectorAll('input:not(:checked)'),input=>input.value)});
-    if(op==='archive')Object.assign(body,{name:row.name,contact:row.contact});
+    if(['archive','restore'].includes(op))Object.assign(body,{name:row.name,contact:row.contact});
     if(op==='cancel')Object.assign(body,{status:row.status,invoice_id:row.invoice_id});
     try{
      for(const [name,input] of Object.entries(inputs)){
@@ -110,6 +110,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    action(card,'Modifier','save',['name','contact'],row);
    action(card,'Archiver','archive',[],row);
   }
+  if(key==='suppliers'&&row.archived)action(card,'Restaurer','restore',[],row);
   if(key==='orders'){
    if(row.status==='draft'&&!row.invoice_id){
     action(card,'Modifier','edit',['eggs','price'],row);
