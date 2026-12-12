@@ -52,3 +52,19 @@ test('supplier form follows server grants, writes with MFA headers and reloads s
  assert.equal(requests[2].url,'/api/admin/operations?action=save');
  assert.match(root.textContent,/Ferme/);
 });
+test('director explicitly suspends one accountant permission at the current revision',async()=>{
+ const {renderWorkspace}=await import('../cloudflare-staging/operations-ui.mjs');
+ const dom=page(),root=document.querySelector('main');let saved;
+ globalThis.fetch=async(url,options)=>{
+  if(options.method==='POST')saved=JSON.parse(options.body);
+  return response({success:true,rows:[{role:'accountant',available:['finance.write','payment.approve'],disabled:[],revision:2}]});
+ };
+ await renderWorkspace(root,'policy',new Set(['staff.manage']),async()=>({'x-erp-write':'1'}));
+ root.querySelector('button').click();
+ root.querySelector('input[value="payment.approve"]').click();
+ root.querySelector('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+ await waitFor(()=>saved);
+ assert.deepEqual(saved.disabled,['payment.approve']);
+ assert.equal(saved.revision,2);
+ assert.equal(saved.role,'accountant');
+});
