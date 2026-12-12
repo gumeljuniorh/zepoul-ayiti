@@ -11,7 +11,7 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard')
  const url=new URL(endpoint,location.origin);if(url.origin!==location.origin)throw Error('invalid origin');
  const heading=el('h2','Tableau de bord administratif'),form=el('form'),from=el('input'),to=el('input'),group=el('select'),submit=el('button','Afficher'),status=el('p','Chargement…'),content=el('section');
  from.type=to.type='date';from.required=to.required=true;const now=new Date();from.value=isoDate(new Date(now.getFullYear(),now.getMonth(),1));to.value=isoDate(now);
- for(const [key,label] of [['day','Jour'],['week','Semaine (lundi)'],['month','Mois'],['year','Année']]){const option=el('option',label);option.value=key;group.append(option);}group.value='day';submit.type='submit';
+ for(const [key,label] of [['day','Jour'],['week','Semaine (lundi)'],['month','Mois'],['quarter','Trimestre'],['year','Année']]){const option=el('option',label);option.value=key;group.append(option);}group.value='day';submit.type='submit';
  for(const [label,input] of [['Du',from],['Au',to],['Regroupement',group]]){const l=el('label',label);l.append(input);form.append(l);}form.append(submit);status.setAttribute('role','status');container.classList.add('dashboard-report');container.replaceChildren(heading,form,status,content);
  let controller;
  async function load(){if(from.value>to.value){status.textContent='La date de début doit précéder la date de fin.';return;}controller?.abort();controller=new AbortController();const signal=controller.signal;submit.disabled=true;status.textContent='Chargement…';content.replaceChildren();
