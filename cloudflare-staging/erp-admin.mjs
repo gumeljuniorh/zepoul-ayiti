@@ -79,7 +79,7 @@ function home(root,modules,permissions,select,write,director){
    let closed=0;
    for(const row of d.rows){
     if(row.anomaly)task(0,'Écriture à rapprocher · '+row.id,'manage-ledger');
-    else if(row.missing)task(3,({invoice:'Facture',receipt:'Reçu',delivery_note:'Bon de remise'})[row.kind]+' à contrôler · '+row.customer_name+' · '+row.id+' · '+row.missing+' pièce(s) restante(s)','issue-documents',{source:{kind:row.kind,id:row.record_id}});
+    else if(row.missing)task(3,({invoice:'Facture',receipt:'Reçu',delivery_note:'Bon de remise',other:'Pièce après-vente'})[row.kind]+' à contrôler · '+row.customer_name+' · '+row.id+' · '+row.missing+' pièce(s) restante(s)','issue-documents',{source:{kind:row.kind,id:row.record_id}});
     else closed++;
    }
    values.push(['Dossiers soldés et pièces validées'+(d.more?' (sélection)':''),closed]);

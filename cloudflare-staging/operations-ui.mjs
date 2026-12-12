@@ -198,7 +198,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     if(row.next_action==='recognize')card.append(element('p','Validation comptable en attente'));
     if(row.next_action==='cancelled')card.append(element('p','Commande annulée · aucun remboursement en attente'));
     for(const doc of data.documents||[]){
-     const name=({receipt:'Reçu',invoice:'Facture',delivery_note:'Bon de remise'})[doc.kind];
+     const name=({receipt:'Reçu',invoice:'Facture',delivery_note:'Bon de remise',other:'Pièce après-vente'})[doc.kind];
      if(doc.original)card.append(element('p',name+' · Original enregistré · '+doc.original));
      else if(filters.onDocument){
       const b=element('button',name+' · Vérifier la pièce '+doc.rid);
