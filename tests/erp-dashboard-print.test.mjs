@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {readFileSync} from 'node:fs';
+const require=createRequire(process.env.ZEPOUL_BROWSER_TEST_DEPS||'/tmp/zepoul-browser-test/package.json');
+const {chromium}=require('playwright-core');
+test('dashboard remainder and print presentation in Chromium',async()=>{
+ const browser=await chromium.launch({executablePath:process.env.ZEPOUL_CHROME,args:['--no-sandbox']});
+ try{
+ const page=await browser.newPage({viewport:{width:375,height:812}});
+ await page.route('https://erp-staging.zepoulayiti.com/**',async route=>{
+ const path=new URL(route.request().url()).pathname;
+ if(path==='/erp')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="fr"><head><link rel="stylesheet" href="/erp-shell.css"></head><body><a class="skip">Aller</a><header class="top"><h1>ZEPOUL AYITI</h1><a>Déconnexion</a></header><main id="erp"><p>Direction générale</p><nav>Modules</nav><section><div id="report"></div></section><section class="key-panel">Sécurité</section></main><footer>GL ZEPOUL PEYI</footer><script type="module">import {renderDashboard} from "/dashboard.mjs"; await renderDashboard(document.querySelector("#report"));</script></body></html>'});
+ if(path==='/erp-shell.css'||path==='/dashboard.mjs')return route.fulfill({contentType:path.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(new URL('../cloudflare-staging'+path,import.meta.url),'utf8')});
+ if(path==='/api/admin/dashboard')return route.fulfill({json:{success:true,currency:'HTG',scope:'selected_period',period:{from:'2026-12-01',to:'2026-12-11'},metrics:{},current:{available_eggs:294,available_cartons:9},controls:{},expense_breakdown:[],trends:[]}});
+ return route.abort();
+ });
+ await page.goto('https://erp-staging.zepoulayiti.com/erp');
+ const remainder=page.locator('dt').filter({hasText:'Œufs disponibles hors caisse complète'}).locator('xpath=following-sibling::dd[1]');
+ await remainder.waitFor();
+ assert.equal(await remainder.textContent(),'24');
+ assert.equal(await page.locator('nav').isVisible(),true);
+ await page.emulateMedia({media:'print'});
+ for(const selector of ['nav','.top a','.key-panel','#erp>p','.dashboard-report form','.dashboard-report button','.dashboard-report a'])assert.equal(await page.locator(selector).isVisible(),false,selector);
+ assert.equal(await remainder.isVisible(),true);
+ assert.equal(await page.locator('footer').isVisible(),true);
+ assert.equal(await page.locator('#erp').evaluate(e=>getComputedStyle(e).display),'block');
+ await page.emulateMedia({media:'screen'});
+ assert.equal(await page.locator('nav').isVisible(),true);
+ }finally{await browser.close()}
+});
