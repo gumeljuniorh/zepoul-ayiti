@@ -62,7 +62,7 @@ function mountOrderForm(root,getWriteHeaders,reload){
 function mountProductionForm(root,getWriteHeaders,reload){
  const form=document.createElement('form'),status=node('p',''),submit=node('button','Enregistrer la production');status.setAttribute('role','status');submit.type='submit';
  const fields={};for(const [key,label,type] of [['day','Date de collecte','date'],['active_hens','Poules actives','number'],['eggs','Œufs collectés','number'],['rejected','Œufs rejetés','number'],['feed_grams','Aliments consommés (g)','number']]){
-  const l=node('label',label),i=document.createElement('input');i.type=type;i.required=true;if(type==='number'){i.step='1';i.min='0';i.max='1000000000';}else{i.max=new Date().toISOString().slice(0,10);i.value=i.max;}fields[key]=i;l.append(i);form.append(l);
+  const l=node('label',label),i=document.createElement('input');i.type=type;i.required=true;if(type==='number'){i.step='1';i.min='0';i.max='1000000000';}else{i.max=new Date().toISOString().slice(0,10);i.value=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date());}fields[key]=i;l.append(i);form.append(l);
  }
  const mode=document.createElement('select'),modeLabel=node('label','Unité de saisie'),boxLabel=node('label','Caisses complètes de 30 œufs'),looseLabel=node('label','Œufs supplémentaires'),boxes=document.createElement('input'),loose=document.createElement('input'),preview=node('p','');
  mode.name='production_unit';for(const [value,label] of [['eggs','Œufs'],['caisses','Caisses + œufs supplémentaires']]){const o=node('option',label);o.value=value;mode.append(o)}

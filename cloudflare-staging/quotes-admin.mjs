@@ -6,10 +6,10 @@ const labels={draft:'Brouillon',approved:'Approuvé',accepted:'Accepté',rejecte
 const button=text=>{const b=el('button',text);b.type='button';return b};
 const label=(text,input)=>{const l=el('label',text);l.append(input);return l};
 const cents=s=>{const m=/^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(s.trim());return m?Number(m[1])*100+Number((m[2]||'').padEnd(2,'0')):NaN};
-export async function renderQuotes(root,{getWriteHeaders,canWrite=false,isDirector=false}={}){
+export async function renderQuotes(root,{initialReference="",getWriteHeaders,canWrite=false,isDirector=false}={}){
  const status=el('p'),records=el('div'),editor=el('div'),search=el('input'),find=button('Rechercher les devis'),prev=button('Précédent'),next=button('Suivant');search.type='search';search.maxLength=200;status.setAttribute('role','status');
  root.replaceChildren(el('h2','Devis'),el('p','STAGING — devis de test, sans valeur commerciale. Validité : 15 jours. Le PDF approuvé peut être authentifié dans le registre Verify staging.'),status,editor,label('Client ou référence du devis',search),find,records,prev,next);
- let offset=0,query='',seq=0,defaultPrice=null;
+ search.value=initialReference;let offset=0,query=initialReference,seq=0,defaultPrice=null;
  const showPreview=(id,name,expected)=>openPdfPreview(root,async()=>{const r=await fetch(api+'?pdf='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store'});if(!r.ok||!r.headers.get('content-type')?.startsWith('application/pdf'))throw Error('PDF indisponible');const bytes=await r.arrayBuffer();
  if(expected){
   const sum=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');

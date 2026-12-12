@@ -126,7 +126,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  root.append(editor,list);if(supplierControls)root.append(supplierControls);
  if(!data.rows.length)list.append(element('p','Aucun enregistrement.'));
  for(const row of data.rows){
-  const card=element('article'),details=element('dl');card.append(details);list.append(card);
+  const card=element('article'),details=element('dl');if(row.id)card.dataset.recordId=row.id;card.append(details);list.append(card);
   for(const [field,v] of Object.entries(row)){
    if(labels[field])details.append(element('dt',field==='unit_price_centimes'&&row.pricing_unit==='caisse'?'Prix par caisse':labels[field]),element('dd',field==='pricing_unit'?(v==='caisse'?'Caisse':'Œuf (historique)'):value(field,v)));
   }
