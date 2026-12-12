@@ -13,7 +13,7 @@ export const workspaces={
  ledger:['Journal comptable','finance.read'],
  documents:['Validation de documents','documents.read','documents.write']
 };
-const labels={role:'Fonction',display_name:'Collaborateur',disabled:'Droits suspendus',role_disabled:'Suspensions par fonction',effective_disabled:'Suspensions effectives',reason:'Motif (obligatoire)',id:'Référence',name:'Nom',contact:'Contact',revision:'Version',archived:'Archivé',customer_id:'Client',day:'Date',status:'État',eggs:'Œufs',price:'Prix unitaire (centimes)',unit_price_centimes:'Prix unitaire',invoice_id:'Facture',handover_mode:'Remise',delivery_fee_centimes:'Livraison',total_centimes:'Total',approved_at:'Validation',balance:'Solde',amount_centimes:'Montant',category:'Libellé',source_ref:'Justificatif',account_code:'Compte',debit:'Débit',credit:'Crédit',kind:'Type',eggs_delta:'Variation',document_kind:'Type',record_id:'Source',document_sha256:'Empreinte SHA-256',cash:'Trésorerie',amount:'Montant (centimes HTG)',account:'Compte de charge',reference:'Référence unique',hash:'Document PDF'};
+const labels={role:'Fonction',display_name:'Collaborateur',disabled:'Droits suspendus',role_disabled:'Suspensions par fonction',effective_disabled:'Suspensions effectives',reason:'Motif (obligatoire)',id:'Référence',name:'Nom',contact:'Contact',revision:'Version',archived:'Archivé',customer_id:'Client',day:'Date',status:'État',eggs:'Œufs',price:'Prix unitaire (centimes)',pricing_unit:'Base tarifaire',merchandise_centimes:'Montant marchandises',unit_price_centimes:'Prix unitaire',invoice_id:'Facture',handover_mode:'Remise',delivery_fee_centimes:'Livraison',total_centimes:'Total',approved_at:'Validation',balance:'Solde',amount_centimes:'Montant',category:'Libellé',source_ref:'Justificatif',account_code:'Compte',debit:'Débit',credit:'Crédit',kind:'Type',eggs_delta:'Variation',document_kind:'Type',record_id:'Source',document_sha256:'Empreinte SHA-256',cash:'Trésorerie',amount:'Montant (centimes HTG)',account:'Compte de charge',reference:'Référence unique',hash:'Document PDF'};
 const translations={confirmed:'Confirmée',fulfilled:'Livrée',draft:'Brouillon',pickup:'Retrait',delivery:'Livraison',sale:'Vente',loss:'Perte',return:'Retour',adjustment:'Correction',invoice:'Facture',payment:'Paiement',production:'Production'};
 const choices={cash:{101:'Caisse',102:'Banque HTG'},account:{520:'Transport',521:'Administration',522:'Sécurité',523:'Énergie et eau',524:'Entretien',525:'Télécommunications',526:'Services professionnels',527:'Frais bancaires',529:'Intérêts'},kind:{invoice:'Facture',payment:'Paiement',pickup:'Retrait',delivery:'Livraison'}};
 const money=new Intl.NumberFormat('fr-FR',{style:'currency',currency:'HTG'});
@@ -46,14 +46,14 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    form.append(element('h3',title),element('p',row.id||''));
    const requestId=crypto.randomUUID();
    for(const field of fields){
-    const label=element('label',labels[field]),input=element(choices[field]?'select':'input');
+    const label=element('label',field==='eggs'&&row.pricing_unit==='caisse'?'Quantité de caisses':field==='price'&&row.pricing_unit==='caisse'?'Prix par caisse (HTG)':labels[field]),input=element(choices[field]?'select':'input');
     inputs[field]=input;input.name=field;input.required=true;
     if(choices[field]){
      for(const [code,text] of Object.entries(choices[field])){
       const option=element('option',text);option.value=code;input.append(option);
      }
     }else if(['eggs','price','amount'].includes(field)){
-     input.type='number';input.min='1';input.step='1';input.value=(field==='price'?row.unit_price_centimes:row[field])??'';
+     input.type='number';input.min='1';input.step='1';input.value=(field==='price'?row.unit_price_centimes:row[field])??'';if(row.pricing_unit==='caisse'&&field==='eggs')input.value=String(row.eggs/30);if(row.pricing_unit==='caisse'&&field==='price'){input.min='0.01';input.step='0.01';input.value=(row.unit_price_centimes/100).toFixed(2)}
      if(field==='amount'&&row.balance)input.max=row.balance;
     }else if(field==='hash'){input.type='file';input.accept='application/pdf'}
     else{input.maxLength=128;input.value=row[field]??''}
@@ -87,7 +87,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     const body={requestId,revision:row.revision??0,id:row.id??requestId};
     if(['configure','configure-individual'].includes(op))Object.assign(body,{role:row.role,disabled:Array.from(form.querySelectorAll('input[type=checkbox]:not(:checked)'),input=>input.value)});
     if(['archive','restore'].includes(op))Object.assign(body,{name:row.name,contact:row.contact});
-    if(op==='delete-draft')body.snapshot=Object.fromEntries(['customer_id','day','eggs','unit_price_centimes','handover_mode','delivery_fee_centimes'].map(k=>[k,row[k]]));
+    if(op==='delete-draft')body.snapshot=Object.fromEntries(['customer_id','day','eggs','unit_price_centimes','pricing_unit','handover_mode','delivery_fee_centimes'].map(k=>[k,row[k]]));
     if(op==='cancel')Object.assign(body,{status:row.status,invoice_id:row.invoice_id});
     try{
      for(const [name,input] of Object.entries(inputs)){
@@ -99,6 +99,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
       }else body[name]=input.type==='number'?input.valueAsNumber:input.value.trim();
      }
      if(key==='suppliers'&&op==='save'){const profile=Object.fromEntries(Object.entries(profileInputs).map(([k,input])=>[k,input.value.trim()]));if(row.id||Object.values(profile).some(Boolean))body.profile=profile;}
+     if(op==='edit'&&row.pricing_unit==='caisse'){const m=/^(\d+)(?:\.(\d{1,2}))?$/.exec(inputs.price.value);if(!m||!Number.isSafeInteger(body.eggs)||body.eggs<=0){error.textContent='Quantité ou prix invalide.';return}body.eggs*=30;body.price=Number(m[1])*100+Number((m[2]||'').padEnd(2,'0'));body.pricing_unit='caisse'}
      const headers=await getWriteHeaders();
      const response=await fetch(op==='confirm'?'/api/admin/orders/confirm':url(op),{method:'POST',credentials:'same-origin',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)});
      const result=await response.json();
@@ -127,7 +128,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  for(const row of data.rows){
   const card=element('article'),details=element('dl');card.append(details);list.append(card);
   for(const [field,v] of Object.entries(row)){
-   if(labels[field])details.append(element('dt',labels[field]),element('dd',value(field,v)));
+   if(labels[field])details.append(element('dt',field==='unit_price_centimes'&&row.pricing_unit==='caisse'?'Prix par caisse':labels[field]),element('dd',field==='pricing_unit'?(v==='caisse'?'Caisse':'Œuf (historique)'):value(field,v)));
   }
   if(key==='policy')action(card,'Configurer','configure',[],row);
   if(key==='individual-policy')action(card,'Configurer les droits','configure-individual',['reason'],row);
@@ -139,7 +140,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
   if(key==='suppliers'&&row.archived)action(card,'Restaurer','restore',[],row);
   if(key==='orders'){
    if(row.status==='draft'&&!row.invoice_id){
-    action(card,'Modifier','edit',['eggs','price'],row);
+    if(!row.quote_id)action(card,'Modifier','edit',['eggs','price'],row);
     action(card,'Émettre la facture','issue',[],row);
     if(permissions.has('staff.manage'))action(card,'Supprimer le brouillon','delete-draft',['reason'],row);
    }else if(row.status==='draft')action(card,'Confirmer la commande','confirm',[],row);
