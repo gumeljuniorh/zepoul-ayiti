@@ -14,7 +14,7 @@ async function fileBytes(input){const f=input.files?.[0];if(!f||f.size<8||f.size
 const hex=buffer=>Array.from(new Uint8Array(buffer),v=>v.toString(16).padStart(2,'0')).join('');
 const b64=bytes=>{let s='';for(let i=0;i<bytes.length;i+=16384)s+=String.fromCharCode(...bytes.subarray(i,i+16384));return btoa(s)};
 function download(bytes,name){const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})),a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-export async function renderVerify(root,{getWriteHeaders,canWrite=false,isDirector=false,mode='verify',initialToken='',compose=composeAuthenticatedPdf,loadLib=async()=>{await import('../verification/vendor/pdf-lib-1.17.1.min.js');return globalThis.PDFLib}}={}){
+export async function renderVerify(root,{initialSource,getWriteHeaders,canWrite=false,isDirector=false,mode='verify',initialToken='',compose=composeAuthenticatedPdf,loadLib=async()=>{await import('../verification/vendor/pdf-lib-1.17.1.min.js');return globalThis.PDFLib}}={}){
  const status=el('p',''),registry=el('div');let initialMonths=1,marksConfigured=false;status.setAttribute('role','status');
  root.replaceChildren(el('h2',mode==='issue'?'Émission de documents':'Zepoul Verify'),el('p','STAGING — documents de test uniquement. Les liens nécessitent un accès ERP autorisé. Aucun document n’est publié en production.'),status);
  async function post(data,binary=false){if(typeof getWriteHeaders!=='function')throw Error('Session sécurisée requise.');const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const r=await fetch(api,{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:JSON.stringify(data)});if(!r.ok)throw Error(r.status===404?'Document inconnu.':r.status===403?'Autorisation refusée.':r.status===409?'Opération incompatible avec le statut du document.':'Opération non confirmée.');return binary?new Uint8Array(await r.arrayBuffer()):r.json()}
@@ -63,6 +63,12 @@ export async function renderVerify(root,{getWriteHeaders,canWrite=false,isDirect
   save.addEventListener('click',()=>{if(bytes&&pending)download(bytes,pending.reference+'.pdf')});
   publish.addEventListener('click',async()=>{if(publish.disabled||!bytes||!pending||!confirm.checked)return;publish.disabled=true;prepare.disabled=true;const fields=[source,kind,months,layout,position,confirm,approveMarks,nativeKind,nativeRecord,nativeFind,nativeUse];fields.forEach(i=>i.disabled=true);try{const expected=hex(await crypto.subtle.digest('SHA-256',bytes)),data=await post({action:'publish',token:pending.token,pdfBase64:b64(bytes),confirmFinal:true});if(data.sha256!==expected||data.status!=='valid')throw Error('Empreinte finale non confirmée.');info.textContent='Original enregistré · '+data.reference+' · Expiration : '+data.expiresAt;bytes=null;confirm.checked=false;previewPrepared.disabled=save.disabled=true;await list();if(section.isConnected){const archivedToken=pending.token,archivedHash=data.sha256;await openPdfPreview(root,async()=>{const original=await post({action:'pdf',token:archivedToken},true);if(hex(await crypto.subtle.digest('SHA-256',original))!==archivedHash)throw Error('Intégrité non confirmée.');return original},data.reference+'.pdf',{title:'Aperçu de l’original enregistré'})}}catch(e){info.textContent=e.message;publish.disabled=false}finally{prepare.disabled=false;fields.forEach(i=>i.disabled=false);confirm.disabled=!bytes}});
   root.append(section);
+  if(isDirector&&initialSource&&['invoice','receipt','delivery_note'].includes(initialSource.kind)){
+   nativeKind.value=initialSource.kind;
+   const chosen=el('option',initialSource.id);chosen.value=initialSource.id;
+   nativeRecord.replaceChildren(chosen);
+   await nativeUse.onclick();
+  }
  }
  root.append(tools,registry);if(pattern.test(initialToken))check.click();
 }

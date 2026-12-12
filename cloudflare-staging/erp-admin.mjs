@@ -20,7 +20,7 @@ const money=v=>Number.isSafeInteger(v)?(v/100).toLocaleString('fr-FR',{minimumFr
 function action(title,run){
  const b=node('button',title);b.type='button';b.onclick=run;return b;
 }
-function home(root,modules,permissions,select,write){
+function home(root,modules,permissions,select,write,director){
  const quick=node('div'),queue=node('div'),metrics=node('dl'),status=node('p');
  quick.className='daily-actions';queue.className='daily-tasks';metrics.className='daily-values';
  status.setAttribute('role','status');
@@ -65,9 +65,30 @@ function home(root,modules,permissions,select,write){
   read('manage-payments','operations?action=payments',d=>{
    for(const f of d.rows)task(1,'Solde à encaisser · '+money(f.balance)+' · '+f.id,'manage-payments',{id:f.id});
   });
+  if(director)read('issue-documents','order-cash?review=documents',d=>{
+   let closed=0;
+   for(const row of d.rows){
+    if(row.anomaly)task(0,'Écriture à rapprocher · '+row.id,'manage-ledger');
+    else if(row.missing)task(3,({invoice:'Facture',receipt:'Reçu',delivery_note:'Bon de remise'})[row.kind]+' à contrôler · '+row.customer_name+' · '+row.id+' · '+row.missing+' pièce(s) restante(s)','issue-documents',{source:{kind:row.kind,id:row.record_id}});
+    else closed++;
+   }
+   values.push(['Dossiers soldés et pièces validées'+(d.more?' (sélection)':''),closed]);
+   if(d.more)warnings.push('Contrôle limité à 100 dossiers, pièces manquantes prioritaires');
+  });
+  let week=null,stockFeed=null;
   read('production','production',d=>{
+   const days=Array.from({length:7},(_,i)=>new Date(Date.parse(day)-(i+1)*86400000).toISOString().slice(0,10));
+   const past=days.map(date=>d.records.find(r=>r.day===date));
+   if(past.every(r=>r&&[r.feed_grams,r.saleable_eggs,r.eggs,r.active_hens].every(n=>Number.isSafeInteger(n)&&n>=0))){
+    week=past;
+    values.push(['Prévision quotidienne · moyenne des 7 jours précédents',Math.round(past.reduce((n,r)=>n+r.saleable_eggs,0)/7)+' œufs']);
+   }else values.push(['Prévision indisponible','7 jours consécutifs de collecte requis']);
    const row=d.records.find(r=>r.day===day);
    if(!row)task(1,'Vérifier la collecte du jour','production');
+   if(week&&row?.active_hens>0&&week.every(r=>r.active_hens>0)){
+    const rate=row.eggs/row.active_hens;
+    if(week.every(r=>r.eggs/r.active_hens>rate))task(2,'Taux de ponte inférieur aux 7 jours précédents','production');
+   }
    values.push(['Œufs commercialisables du jour',row?.saleable_eggs??'Collecte non trouvée']);
   });
   read('inventory','inventory',d=>{
@@ -83,6 +104,9 @@ function home(root,modules,permissions,select,write){
   read('farm-inputs','farm-inputs',d=>{
    const usable=d.lots.filter(l=>l.available_milli>0&&(!l.expiry||l.expiry>=day));
    values.push(['Lots disponibles',usable.length]);
+   const feed=(d.items||[]).filter(i=>i.category==='feed');
+   if(d.items?.length<500&&feed.length&&feed.every(i=>['kg','g'].includes(i.unit)&&Number.isSafeInteger(i.on_hand_milli)&&Number.isSafeInteger(i.expired_milli)))
+    stockFeed=feed.reduce((n,i)=>n+(i.on_hand_milli-i.expired_milli)/(i.unit==='kg'?1:1000),0);
    for(const item of d.items||[]){
     const free=item.on_hand_milli-item.expired_milli;
     if(free<=item.threshold_milli)task(free===0?0:2,'Réapprovisionnement · '+item.name+' · '+(free/1000)+' '+item.unit,'farm-inputs',{item:item.id});
@@ -94,6 +118,10 @@ function home(root,modules,permissions,select,write){
    for(const lot of d.lots)if(lot.payable_centimes>0)task(4,'Dette fournisseur · '+lot.reference+' · '+money(lot.payable_centimes),'farm-inputs',{lot:lot.id});
   });
   await Promise.all(jobs);
+  if(week&&stockFeed!==null){
+   const used=week.reduce((n,r)=>n+r.feed_grams,0);
+   if(used>0)values.push(['Autonomie estimée · consommation sur 7 jours, hors péremptions futures',(7*stockFeed/used).toFixed(1)+' jours']);
+  }
   if(!root.isConnected||current!==generation)return;
   queue.replaceChildren();metrics.replaceChildren();
   items.sort((a,b)=>a.rank-b.rank||a.title.localeCompare(b.title,'fr'));
@@ -127,7 +155,7 @@ export async function mountERP(root,{getWriteHeaders}={}){
  const win=document.defaultView;
  if(win?.location.protocol==='https:'||win?.location.protocol==='http:')win.history.replaceState(null,'','#'+key);
  for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.report===key));const target=document.createElement('div');panel.replaceChildren(target);
- try{if(key==='home')return await home(target,modules,permissions,select,typeof getWriteHeaders==='function');else if(key==='farm-inputs')await renderFarmInputs(target,{permissions,getWriteHeaders});else if(key.startsWith('manage-'))await renderWorkspace(target,key.slice(7),permissions,getWriteHeaders,'',{q:'',state:'all',offset:0,onHandover:order=>select('handover',{order})});else if(key==='quotes')await renderQuotes(target,{onConverted:id=>select('manage-orders',{id}),initialReference:options.reference,getWriteHeaders,canWrite:permissions.has('commercial.write'),isDirector:session.staff.role==='director'});else if(key==='verify'||key==='issue-documents')await renderVerify(target,{getWriteHeaders,canWrite:permissions.has('documents.write'),isDirector:session.staff.role==='director',mode:key==='issue-documents'?'issue':'verify',initialToken:document.defaultView?.location.hash.match(/^#verify=([a-f0-9]{64})$/)?.[1]||''});else if(key==='settings')await renderSettings(target,{getWriteHeaders});else if(key==='staff')await mountStaff(target,{getWriteHeaders,staffId:session.staff.id});else if(key==='finance')await renderFinance(target);else if(key==='handover')await mountHandover(target,{getWriteHeaders,order:options.order});else if(key==='dashboard')await renderDashboard(target);else if(key==='customers'||key==='history')await renderCommercial(target,key,{getWriteHeaders:permissions.has('commercial.write')?getWriteHeaders:undefined,canArchive:session.staff.role==='director'});else if(operationalKeys.includes(key))await renderOperational(target,key,{getWriteHeaders:(permissions.has('commercial.write')&&key==='orders')||(permissions.has('stock.write')&&key==='production')?getWriteHeaders:undefined});else await renderStatement(target,key)
+ try{if(key==='home')return await home(target,modules,permissions,select,typeof getWriteHeaders==='function',session.staff.role==='director');else if(key==='farm-inputs')await renderFarmInputs(target,{permissions,getWriteHeaders});else if(key.startsWith('manage-'))await renderWorkspace(target,key.slice(7),permissions,getWriteHeaders,'',{q:'',state:'all',offset:0,onHandover:order=>select('handover',{order})});else if(key==='quotes')await renderQuotes(target,{onConverted:id=>select('manage-orders',{id}),initialReference:options.reference,getWriteHeaders,canWrite:permissions.has('commercial.write'),isDirector:session.staff.role==='director'});else if(key==='verify'||key==='issue-documents')await renderVerify(target,{initialSource:options.source,getWriteHeaders,canWrite:permissions.has('documents.write'),isDirector:session.staff.role==='director',mode:key==='issue-documents'?'issue':'verify',initialToken:document.defaultView?.location.hash.match(/^#verify=([a-f0-9]{64})$/)?.[1]||''});else if(key==='settings')await renderSettings(target,{getWriteHeaders});else if(key==='staff')await mountStaff(target,{getWriteHeaders,staffId:session.staff.id});else if(key==='finance')await renderFinance(target);else if(key==='handover')await mountHandover(target,{getWriteHeaders,order:options.order});else if(key==='dashboard')await renderDashboard(target);else if(key==='customers'||key==='history')await renderCommercial(target,key,{getWriteHeaders:permissions.has('commercial.write')?getWriteHeaders:undefined,canArchive:session.staff.role==='director'});else if(operationalKeys.includes(key))await renderOperational(target,key,{getWriteHeaders:(permissions.has('commercial.write')&&key==='orders')||(permissions.has('stock.write')&&key==='production')?getWriteHeaders:undefined});else await renderStatement(target,key)
  if(!target.isConnected)return;
  if(options.id&&key.startsWith('manage-')){
   const cards=[...target.querySelectorAll('[data-record-id]')],match=cards.find(c=>c.dataset.recordId===options.id);
