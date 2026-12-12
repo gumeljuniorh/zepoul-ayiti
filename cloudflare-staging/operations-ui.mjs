@@ -57,6 +57,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    if(op==='receipt'){
     const mode=element('select'),tender=element('input'),ref=element('input'),received=element('input'),returned=element('input'),summary=element('p');
     for(const [v,t] of [['cash','Espèces'],['bank','Virement bancaire'],['moncash','MonCash — intégration à configurer'],['natcash','NatCash — intégration à configurer']]){const o=element('option',t);o.value=v;mode.append(o)}
+    mode.name='pos_mode';tender.name='pos_tender';ref.name='pos_reference';received.name='pos_received';returned.name='pos_change_returned';
     tender.type='text';tender.inputMode='decimal';tender.required=true;tender.value=(row.balance/100).toFixed(2);ref.maxLength=123;received.type=returned.type='checkbox';received.required=true;summary.setAttribute('role','status');
     const field=(t,i)=>{const l=element('label',t);l.append(i);form.append(l);return l};
     field('Mode de paiement',mode);const tenderLabel=field('Montant remis par le client (HTG)',tender),refLabel=field('Référence bancaire réelle',ref),receivedLabel=field('Je confirme avoir effectivement reçu les fonds.',received),returnedLabel=field('Je confirme avoir rendu la monnaie calculée.',returned);form.append(summary);
