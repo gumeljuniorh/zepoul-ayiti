@@ -1,7 +1,7 @@
 import {openPdfPreview} from '../verification/pdf-preview.mjs';
 import {composeAuthenticatedPdf} from '../verification/document-compose.mjs';
 import {inspectPdfContent} from '../verification/pdf-content-bounds.mjs?v=20261209-docs6';
-const base='https://erp-staging.zepoulayiti.com/erp#verify=';
+const base='https://erp-staging.zepoulayiti.com/verify/#';
 const api='/api/admin/verify',pattern=/^[a-f0-9]{64}$/;
 async function findMarkPlacement(bytes){const metrics=await inspectPdfContent(bytes),m=metrics.at(-1),w=178,h=104,gap=4;if(!m||typeof m.isClear!=='function')throw Error('Analyse des marges indisponible.');const xs=[70,Math.max(28,m.width-70-w),Math.max(28,(m.width-w)/2)];for(let x=28;x+w<=m.width-28;x+=12)xs.push(x);for(const x of xs)for(let y=77;y+h<=Math.min(m.height-28,m.height*.65);y+=4)if(x>=28&&x+w<=m.width-28&&m.isClear(x-gap,y-gap,x+w+gap,y+h+gap))return{x,y};throw Error('Aucun espace libre pour la signature et le cachet. Libérez une zone sur la dernière page ou choisissez le papier ZEPOUL AYITI.')}
 const el=(tag,value='')=>{const n=document.createElement(tag);n.textContent=value;return n};
