@@ -1,4 +1,4 @@
-const money=new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG'}),number=new Intl.NumberFormat('fr-HT',{maximumFractionDigits:2});
+const money=new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG',currencyDisplay:'code'}),number=new Intl.NumberFormat('fr-HT',{maximumFractionDigits:2});
 const metricLabels={revenue_centimes:'Chiffre d’affaires comptabilisé',received_centimes:'Encaissements',accounted_expense_centimes:'Charges comptabilisées',cogs_centimes:'Coût des ventes comptabilisé',recorded_gross_centimes:'Résultat brut enregistré',recorded_result_centimes:'Résultat net enregistré',recorded_gross_margin_pct:'Marge brute enregistrée',recorded_net_margin_pct:'Marge nette enregistrée',production_days:'Jours de production enregistrés',eggs:'Œufs produits',rejected:'Œufs rejetés',laying_rate:'Taux de ponte pondéré',feed_grams:'Aliments consommés (kg)'};
 const currentLabels={physical_eggs:'Stock physique (œufs)',reserved_eggs:'Œufs réservés',available_eggs:'Œufs disponibles',available_cartons:'Caisses complètes disponibles (30 œufs)',available_loose_eggs:'Œufs disponibles hors caisse complète (équivalent théorique)',valued_stock_eggs:'Quantité valorisée',recorded_stock_value_centimes:'Valeur du stock comptabilisée',outstanding_centimes:'Créances clients ouvertes'};
 const legacyLabels={revenue_centimes:'Chiffre d’affaires',received_centimes:'Encaissements',expense_centimes:'Charges enregistrées',eggs_available:'Stock (œufs)',outstanding_centimes:'Créances clients',eggs:'Dernière production (œufs)',laying_rate:'Taux de ponte',feed_grams:'Aliments (kg)',profit_centimes:'Résultat net'};
@@ -18,7 +18,7 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard')
   const report=new URL(url);report.searchParams.set('from',from.value);report.searchParams.set('to',to.value);report.searchParams.set('group',group.value);report.searchParams.delete('format');
   try{const response=await fetch(report,{credentials:'same-origin',cache:'no-store',signal});if(!response.ok)throw Error('unavailable');const data=await response.json();if(data.success!==true||data.currency!=='HTG'||!data.metrics)throw Error('invalid response');if(signal.aborted)return;
    if(data.scope!=='selected_period'){status.textContent='Filtres non pris en charge par cette version du serveur. Cumul historique uniquement.';content.append(list(legacyLabels,{...data.metrics,profit_centimes:data.profit_centimes}));return;}
-   status.textContent='Période du '+data.period.from+' au '+data.period.to+' · Résultats provisoires, non certifiés.';
+   status.textContent=periodName(data.period.from,data.period.to)+' · Résultats provisoires, non certifiés.';
    content.append(el('h3','Indicateurs de la période'),list(metricLabels,data.metrics),el('h3','Situation actuelle — hors filtre de dates'),list(currentLabels,{...data.current,available_loose_eggs:Number.isSafeInteger(data.current?.available_eggs)&&data.current.available_eggs>=0?data.current.available_eggs%30:null}));
    content.append(el('p','Valorisation au coût moyen pondéré des mouvements validés. Les mouvements non valorisés ne sont pas compris dans la valeur comptabilisée.'));
    content.append(el('h3','Contrôles comptables'),list({pending_postings:'Écritures en attente',unvalued_movements:'Mouvements non valorisés',journal_difference_centimes:'Écart comptable'},data.controls));
@@ -32,6 +32,16 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard')
  form.addEventListener('submit',e=>{e.preventDefault();load();});await load();
 }
 
+const monthName=new Intl.DateTimeFormat('fr-FR',{month:'long',timeZone:'UTC'});
+function frenchDay(iso){
+ const d=new Date(iso+'T12:00:00Z');
+ return (d.getUTCDate()===1?'1er':d.getUTCDate())+' '+monthName.format(d)+' '+d.getUTCFullYear();
+}
+function periodName(from,to){
+ if(from===to)return 'Le '+frenchDay(from);
+ const a=frenchDay(from).split(' ');
+ return 'Du '+(from.slice(0,7)===to.slice(0,7)?a[0]:from.slice(0,4)===to.slice(0,4)?a.slice(0,2).join(' '):a.join(' '))+' au '+frenchDay(to);
+}
 function dashboardModel(data){
  const {from,to}=data.period;
  const section=(name,labels,values)=>({
@@ -40,15 +50,23 @@ function dashboardModel(data){
  });
  const current=data.current;
  if(!Object.values(data.metrics).some(Number.isFinite))throw Error('Indicateurs indisponibles');
+ const select=keys=>Object.fromEntries(keys.map(k=>[k,metricLabels[k]]));
  const sections=[
-  section('Indicateurs de la période',metricLabels,data.metrics),
-  section('Situation actuelle hors période · coût moyen pondéré',currentLabels,{...current,
+  section('Situation financière',select(['accounted_expense_centimes','recorded_result_centimes','recorded_net_margin_pct']),data.metrics),
+  section('Performance commerciale',select(['revenue_centimes','received_centimes','cogs_centimes','recorded_gross_centimes','recorded_gross_margin_pct']),data.metrics),
+  section('Production',select(['production_days','eggs','rejected','laying_rate','feed_grams']),data.metrics),
+  section('Stock et valorisation au coût moyen pondéré · situation actuelle',currentLabels,{...current,
    available_loose_eggs:Number.isSafeInteger(current?.available_eggs)&&current.available_eggs>=0?current.available_eggs%30:null}),
   section('Contrôles · mouvements non valorisés exclus de la valeur',{pending_postings:'Écritures en attente',unvalued_movements:'Mouvements non valorisés',journal_difference_centimes:'Écart comptable'},data.controls)
  ];
  if(data.expense_breakdown?.length)sections.push({headers:['Classification','Catégorie','Montant HTG'],widths:[174,184,150],right:2,
   rows:data.expense_breakdown.map(r=>[r.classification??'Non disponible',r.category??'Non disponible',format('expense_centimes',r.expense_centimes)])});
- if(data.trends?.length)sections.push({headers:['Période','CA','Charges','Résultat','Œufs','Ponte'],widths:[72,95,95,95,70,81],right:1,
-  rows:data.trends.map(r=>[r.period,...['revenue_centimes','accounted_expense_centimes','recorded_result_centimes','eggs','laying_rate'].map(k=>format(k,r[k]))])});
- return {title:'Tableau de bord',period:'Du '+from+' au '+to,sections};
+ if(data.trends?.length)sections.push({headers:['Évolution','CA','Charges','Résultat','Œufs','Ponte'],widths:[72,95,95,95,70,81],right:1,
+  rows:data.trends.map(r=>[/^\d{4}-\d{2}-\d{2}$/.test(r.period)?r.period.split('-').reverse().join('/'):r.period,...['revenue_centimes','accounted_expense_centimes','recorded_result_centimes','eggs','laying_rate'].map(k=>format(k,r[k]))])});
+ if(!data.expense_breakdown?.length)sections.push({headers:['Dépenses par catégorie','État'],widths:[348,160],right:1,rows:[['Ventilation',Array.isArray(data.expense_breakdown)?'Aucun enregistrement':'Non disponible']]});
+ if(!data.trends?.length)sections.push({headers:['Évolution de la période','État'],widths:[348,160],right:1,rows:[['Séries',Array.isArray(data.trends)?'Aucun enregistrement':'Non disponible']]});
+ for(const section of sections)for(const row of section.rows)for(let i=section.right;i<row.length;i++){
+   row[i]=row[i].replace(/\s*(HTG|G)$/,'').replace(/\s+/g,' ');
+  }
+ return {title:'Rapport de direction',period:periodName(from,to),sections};
 }

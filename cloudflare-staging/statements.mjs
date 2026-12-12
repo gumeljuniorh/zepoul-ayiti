@@ -82,65 +82,115 @@ export async function reportPdf({title,period,sections}){
  const {PDFDocument,StandardFonts,rgb}=globalThis.PDFLib;
  const pdf=await PDFDocument.create(),logo=await pdf.embedJpg(logoB64);
  const normal=await pdf.embedFont(StandardFonts.Helvetica),bold=await pdf.embedFont(StandardFonts.HelveticaBold);
- const navy=rgb(.063,.157,.286),gold=rgb(.784,.631,.184),gray=rgb(.3,.36,.44),white=rgb(1,1,1),pale=rgb(.94,.96,.98);
+ const navy=rgb(.063,.157,.286),gold=rgb(.784,.631,.184),gray=rgb(.3,.36,.44);
  const date=new Intl.DateTimeFormat('fr-FR',{dateStyle:'long',timeZone:'America/Port-au-Prince'}).format(new Date());
  pdf.setTitle(title+' — État provisoire non certifié');pdf.setAuthor('GL ZEPOUL PEYI');
+ const ink=rgb(.13,.15,.19),rule=rgb(.81,.84,.87);
+ const missing=sections.some(s=>s.rows.some(row=>row.includes('Non disponible')));
  let page,y;
- function text(str,x,top,size=10,font=normal,color=navy,right=false){
+ function text(str,x,top,size=10,font=normal,color=ink,right=false){
   page.drawText(str,{x:right?x-font.widthOfTextAtSize(str,size):x,y:top,size,font,color});
  }
- function bar(top,height,color){page.drawRectangle({x:52,y:top,width:508,height,color})}
+ function line(top,x=58,end=554,color=rule,thickness=.45){
+  page.drawLine({start:{x,y:top},end:{x:end,y:top},color,thickness});
+ }
  function next(){
+  const first=!pdf.getPageCount();
   if(pdf.getPageCount()>=26)throw Error('Limite de l’aperçu');
   page=pdf.addPage([612,792]);
-  page.drawImage(logo,{x:77,y:691,width:55,height:55});
-  text('GL ZEPOUL PEYI',145,728,14,bold);text('ZEPOUL AYITI',145,711,9,bold);
-  text('Production et commercialisation d’œufs',145,696,9,normal,gray);
-  ['Port-de-Paix, Nord-Ouest, Haïti','commercial@zepoulayiti.com','www.zepoulayiti.com'].forEach((s,i)=>text(s,550,729-i*15,9,normal,gray,true));
-  bar(677,2,gold);text(title,52,643,21,bold);
-  text(period,52,620,10);text('Édité le '+date,560,620,10,normal,gray,true);
-  text('État provisoire non certifié',52,598,10,bold);text('Validation interne  /  HTG',560,598,10,bold,gray,true);
-  bar(70,1,gold);text('GL ZEPOUL PEYI   |   Port-de-Paix, Haïti',52,50,9,bold);
-  text('commercial@zepoulayiti.com',52,36,9,normal,gray);
-  y=575;
+  if(first){
+   page.drawImage(logo,{x:60,y:692,width:48,height:48});
+   text('GL ZEPOUL PEYI',120,727,13,bold,navy);text('ZEPOUL AYITI',120,712,9,bold,navy);
+   text('Production et commercialisation d’œufs',120,698,8.5,normal,gray);
+   ['Port-de-Paix, Nord-Ouest, Haïti','commercial@zepoulayiti.com','www.zepoulayiti.com'].forEach((v,i)=>text(v,554,727-i*14,8.5,normal,gray,true));
+   line(681,58,554,navy,.7);line(681,58,108,gold,1.65);
+   text(title,58,651,17,bold,navy);text('Édité le '+date,554,652,9,normal,gray,true);
+   text(period,58,633);text('Montants en HTG',554,633,9,normal,gray,true);y=609;
+  }else{
+   text('GL ZEPOUL PEYI',58,731,10,bold,navy);text(title+'  ·  '+period,554,731,9,normal,gray,true);
+   line(721,58,554,navy);text('Montants en HTG',554,705,8.5,normal,gray,true);y=695;
+  }
+  text('État provisoire non certifié  ·  Environnement de validation',58,71,8.5,normal,gray);
+  if(missing)text('n.d. = donnée indisponible',554,71,8.5,normal,gray,true);
+  line(58);line(58,58,101,gold,1.6);text('GL ZEPOUL PEYI   |   Port-de-Paix, Haïti',58,40,8.5,bold,navy);
  }
  next();
- for(const {headers,widths,right,rows,total} of sections){
-  function layout(values,font){
-   return values.map((v,i)=>{
-    const lines=[''];
-    for(const word of String(v).replace(/\s+/g,' ').trim().split(' ')){
-     const test=(lines.at(-1)+' '+word).trim();
-     if(font.widthOfTextAtSize(test,9.5)<=widths[i]-12)lines[lines.length-1]=test;
-     else if(i>=right||font.widthOfTextAtSize(word,9.5)>widths[i]-12)throw Error('Colonne trop étroite');
-     else lines.push(word);
+ const show=v=>v==='Non disponible'?'n.d.':String(v).replace(/\s+/g,' ').trim();
+ if(title==='Rapport de direction'){
+  const compact=(section,x,top)=>{
+   text(section.headers[0],x,top,11,bold,navy);line(top-7,x,x+237);
+   let pos=top-23;
+   for(const [label,v] of section.rows){
+    const value=show(v),limit=226-normal.widthOfTextAtSize(value,9.5);
+    if(limit<60)throw Error('Montant trop long');
+    let current='';
+    for(const word of label.split(' ')){
+     const test=(current+' '+word).trim();
+     if(normal.widthOfTextAtSize(test,9.3)>limit){text(current,x,pos,9.3);pos-=11;current=word}
+     else current=test;
     }
-    return lines;
-   });
-  }
-  function draw(values,kind,alternate=false,reserve=0){
-   const font=kind==='row'?normal:bold,lines=layout(values,font);
-   const height=Math.max(...lines.map(a=>a.length))*13+12;
-   if(y-height-reserve<89){
-    next();
-    if(kind!=='head')draw(headers,'head');
-    if(y-height-reserve<89)throw Error('Ligne trop longue');
+    text(current,x,pos,9.3);text(value,x+237,pos,9.5,normal,ink,true);pos-=16;
    }
-   y-=height;
-   bar(y,height,kind==='head'?navy:kind==='total'||alternate?pale:white);
-   if(kind==='total')bar(y+height-1,1,gold);
-   let x=52;
+   return pos-13;
+  };
+  const [finance,commerce,production,stock,controls]=sections;
+  const left=compact(production,58,compact(commerce,58,compact(finance,58,y)));
+  const right=compact({...controls,headers:['Contrôles comptables']},317,compact({...stock,headers:['Stock, valorisation et créances']},317,y));
+  y=Math.min(left,right);
+  text('Stock et créances à la date de consultation, hors filtre de période.',58,y,8.5,normal,gray);
+  text('Coût moyen pondéré des mouvements validés. Les mouvements non valorisés sont exclus de la valeur comptabilisée.',58,y-13,8.5,normal,gray);y-=32;
+ }
+ for(const section of sections.slice(title==='Rapport de direction'?5:0)){
+  const {headers,right,rows,total}=section,widths=section.widths.map(v=>v*496/508);
+  const prepare=(cells,kind)=>{
+   const font=kind==='row'?normal:bold;
+   const lines=cells.map((v,i)=>{
+    const arr=[''];
+    for(const word of show(v).split(' ')){
+     const test=(arr.at(-1)+' '+word).trim();
+     if(font.widthOfTextAtSize(test,9.5)<=widths[i]-10)arr[arr.length-1]=test;
+     else if(i>=right||font.widthOfTextAtSize(word,9.5)>widths[i]-10)throw Error('Colonne trop étroite');
+     else arr.push(word);
+    }
+    return arr;
+   });
+   return {font,kind,lines,height:Math.max(...lines.map(a=>a.length))*12+8};
+  };
+  function draw({font,kind,lines,height}){
+   if(kind==='total')line(y,58,554,navy,.75);
+   let x=58;
    lines.forEach((cell,i)=>{
     const align=i>=right;
-    cell.forEach((s,j)=>text(s,align?x+widths[i]-6:x+6,y+height-16-j*13,9.5,font,kind==='head'?white:navy,align));
+    cell.forEach((s,j)=>text(s,align?x+widths[i]-5:x+5,y-14-j*12,9.5,font,kind==='row'?ink:navy,align));
     x+=widths[i];
    });
+   y-=height;line(y,58,554,kind==='head'?navy:rule);
   }
-  draw(headers,'head',false,60);
-  rows.forEach((row,i)=>draw(row,'row',i%2,total&&i===rows.length-1?38:0));
-  if(total)draw(total,'total');
-  y-=16;
+  const head=prepare(headers,'head'),body=rows.map(row=>prepare(row,'row'));
+  if(total)body.push(prepare(total,'total'));
+  let index=0;
+  const fullCapacity=695-94-head.height;
+  while(index<body.length){
+   let room=y-94-head.height,end=index;
+   while(end<body.length&&body[end].height<=room){room-=body[end].height;end++}
+   if(end<body.length&&end-index>4){
+    const remaining=body.slice(index).reduce((n,r)=>n+r.height,0);
+    const pages=1+Math.ceil((remaining-(y-94-head.height))/fullCapacity);
+    const target=remaining/pages;
+    let used=0,stop=index;
+    while(stop<end&&used<target)used+=body[stop++].height;
+    if(remaining-used<=(pages-1)*fullCapacity)end=stop;
+   }
+   if(end<body.length&&body.length-end<4&&end-index>=7)end=Math.max(index+2,body.length-4);
+   if(end===index||end-index===1&&body.length-index>1&&y<695){
+    if(y===695)throw Error('Ligne trop longue');
+    next();continue;
+   }
+   draw(head);while(index<end)draw(body[index++]);
+   if(index<body.length)next();
+  }
+  y-=17;
  }
- pdf.getPages().forEach((p,i)=>{page=p;text('Page '+(i+1)+' / '+pdf.getPageCount(),560,44,9,bold,navy,true)});
+ pdf.getPages().forEach((p,i)=>{page=p;text('Page '+(i+1)+' / '+pdf.getPageCount(),554,40,8.5,normal,gray,true)});
  return pdf.save();
 }
