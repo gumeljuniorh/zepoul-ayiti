@@ -26,8 +26,17 @@ async function start(){
      if(!next.active){root.replaceChildren();await start()}
     }catch{failed()}
    },60000);
-   const remaining=state.expires*1000-Date.now();
-   expiryTimer=setTimeout(()=>{root.textContent='Session expirée.';start().catch(failed)},Math.max(1000,Math.min(remaining,900000)));
+   const scheduleExpiryCheck=current=>{
+    const remaining=current.expires*1000-Date.now();
+    expiryTimer=setTimeout(async()=>{
+     try{
+      const next=await session();
+      if(!next.active){await start();return;}
+      scheduleExpiryCheck(next);
+     }catch{failed()}
+    },Math.max(1000,Math.min(Number.isFinite(remaining)?remaining:60000,900000)));
+   };
+   scheduleExpiryCheck(state);
   }
   return;
  }
