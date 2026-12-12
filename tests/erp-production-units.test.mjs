@@ -13,6 +13,7 @@ test('production switches eggs and caisses without loss and submits only canonic
  const change=v=>{unit.value=v;unit.dispatchEvent(new dom.window.Event('change'))};
  for(const n of [0,29,30,100,294,500,1000,1000000000]){eggs.value=String(n);change('caisses');assert.equal(Number(caisses.value),Math.floor(n/30));assert.equal(Number(loose.value),n%30);assert.equal(eggs.disabled,true);change('eggs');assert.equal(Number(eggs.value),n);assert.equal(caisses.disabled,true)}
  eggs.value='500';change('caisses');caisses.value='17';loose.value='12';change('eggs');assert.equal(eggs.value,'522');change('caisses');assert.equal(caisses.value,'17');assert.equal(loose.value,'12');
+ assert.equal(loose.required,false);loose.value='';change('eggs');assert.equal(eggs.value,'510');change('caisses');assert.equal(loose.value,'0');loose.value='12';
  const inputs=root.querySelectorAll('input');for(const i of inputs)if(i.type==='number'&&!i.name)i.value='0';
  const submit=()=>root.querySelector('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
  loose.value='30';submit();assert.equal(requests.length,0);
