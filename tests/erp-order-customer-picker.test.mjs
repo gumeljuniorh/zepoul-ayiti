@@ -13,6 +13,6 @@ test('order customer picker searches authorized records and submits selected ref
  await wait(()=>selection.options.length===2);assert.equal(selection.value,'');submit();assert.equal(posts.length,0);
  search.value='Alpha & fils';search.dispatchEvent(new dom.window.Event('input'));assert.equal(selection.disabled,true);submit();assert.equal(posts.length,0);
  [...form.querySelectorAll('button')].find(b=>b.textContent==='Rechercher').click();await wait(()=>!selection.disabled);assert.ok(calls.includes('/api/admin/customers?offset=0&q=Alpha%20%26%20fils'));selection.value='customer-1';
- const numbers=form.querySelectorAll('input[type=number]');numbers[0].value='30';numbers[1].value='2000';numbers[2].value='0';submit();await wait(()=>posts.length===1);assert.equal(posts[0].customer_id,'customer-1');assert.equal(posts[0].eggs,30);assert.equal(posts[0].unit_price_centimes,2000);await new Promise(r=>setTimeout(r,10));
+ const numbers=form.querySelectorAll('input[type=number]');numbers[0].value='1';numbers[1].value='605';numbers[2].value='0';submit();assert.equal(posts.length,0);assert.match(form.textContent,/prix exact par caisse/);numbers[1].value='600';submit();await wait(()=>posts.length===1);assert.equal(posts[0].customer_id,'customer-1');assert.equal(posts[0].eggs,30);assert.equal(posts[0].unit_price_centimes,2000);await new Promise(r=>setTimeout(r,10));
  }finally{globalThis.document=doc;globalThis.fetch=fetcher;dom.window.close()}
 });
