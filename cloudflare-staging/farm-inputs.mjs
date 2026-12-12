@@ -71,13 +71,13 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders}){
   root.insertBefore(panel,forms);
   if(financeWrite){
    panel.append(form('Nouveau bon de commande','po',[
-    ['po_supplier','Fournisseur','select',opts(d.suppliers,x=>x.name)],['po_item','Article','select',itemOptions],['po_ref','Référence du bon','text'],
+    ['po_supplier','Fournisseur','select',opts(d.suppliers,x=>x.name)],['po_item','Article','select',itemOptions],
     ['po_day','Commande du','date',null,false,day()],['po_due','Échéance fournisseur','date'],['po_quantity','Quantité commandée','text','decimal'],['po_price','Prix unitaire convenu (HTG)','text','decimal']
-   ],v=>({supplier_id:v.po_supplier,item_id:v.po_item,reference:v.po_ref,day:v.po_day,due:v.po_due,quantity:scaled(v.po_quantity,3),price:scaled(v.po_price,2)})));
+   ],v=>({supplier_id:v.po_supplier,item_id:v.po_item,day:v.po_day,due:v.po_due,quantity:scaled(v.po_quantity,3),price:scaled(v.po_price,2)})));
   }
   for(const p of orders){
    const item=el('details');panel.append(item);
-   item.append(el('summary',p.supplier+' · '+p.reference+' · '+({closed:'Clôturé',receive:'À recevoir',payment:'À régler',overdue:'En retard'})[p.stage]),
+   item.append(el('summary',p.supplier+' · '+(p.display_reference||p.reference)+' · '+({closed:'Clôturé',receive:'À recevoir',payment:'À régler',overdue:'En retard'})[p.stage]),
     el('p',p.item+' · '+qty(p.received)+' / '+qty(p.quantity)+' '+units[p.unit]+' reçus · Montant commandé '+money(p.total)),
     el('p','Avances '+money(p.advanced)+' · Imputées '+money(p.applied)+' · À payer '+money(p.payable)+' · Échéance '+p.due));
    for(const a of d.advances||[])if(a.po===p.id)item.append(el('p',a.day+' · Avance '+money(a.amount)+' · '+a.proof));

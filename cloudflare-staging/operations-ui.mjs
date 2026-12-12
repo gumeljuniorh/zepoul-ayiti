@@ -27,7 +27,10 @@ function value(key,v){
  return ['kind','document_kind','status','handover_mode'].includes(key)&&Object.hasOwn(translations,v)?translations[v]:String(v);
 }
 const url=action=>'/api/admin/operations?action='+action;
-const invoiceUrl=id=>'/api/admin/native-document-source?kind=invoice&record='+encodeURIComponent(id);
+const nativeUrl=(kind,id)=>'/api/admin/native-document-source?kind='+encodeURIComponent(kind)+'&record='+encodeURIComponent(id);
+const invoiceUrl=id=>nativeUrl('invoice',id);
+async function previewNative(kind,id,reference,title){const {openPdfPreview}=await import('../verification/pdf-preview.mjs');return openPdfPreview(document.body,async()=>{const r=await fetch(nativeUrl(kind,id),{credentials:'same-origin',cache:'no-store'});if(!r.ok||!r.headers.get('content-type')?.startsWith('application/pdf'))throw Error('Pièce indisponible');return new Uint8Array(await r.arrayBuffer())},(reference||kind)+'.pdf',{title,allowPrint:true});}
+function nativeActions(parent,kind,id,reference,title){const b=element('button','Aperçu · '+title);b.type='button';b.onclick=()=>previewNative(kind,id,reference,title);const a=element('a','Télécharger PDF · '+title);a.href=nativeUrl(kind,id)+'&download=1';a.download=(reference||kind)+'.pdf';parent.append(b,document.createTextNode(' '),a);}
 export async function previewInvoice(id,reference){const {openPdfPreview}=await import('../verification/pdf-preview.mjs');return openPdfPreview(document.body,async()=>{const r=await fetch(invoiceUrl(id),{credentials:'same-origin',cache:'no-store'});if(!r.ok||!r.headers.get('content-type')?.startsWith('application/pdf'))throw Error('Facture indisponible');return new Uint8Array(await r.arrayBuffer())},(reference||'facture')+'.pdf',{title:'Aperçu de la facture',allowPrint:true});}
 function invoiceActions(parent,id,reference){const b=element('button','Aperçu de la facture');b.type='button';b.onclick=()=>previewInvoice(id,reference);const a=element('a','Télécharger la facture PDF');a.href=invoiceUrl(id)+'&download=1';a.download=(reference||'facture')+'.pdf';parent.append(b,document.createTextNode(' '),a);}
 export async function renderWorkspace(root,key,permissions,getWriteHeaders,notice='',filters={q:'',state:'all',offset:0}){
@@ -197,16 +200,17 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    if(focused){
     card.prepend(element('h3',(row.customer_name||'Client indisponible')+' · '+(row.display_reference||row.quote_reference||row.id)));
     card.append(element('p','Quantité remise · '+row.delivered_eggs+' / '+row.eggs+' œufs'));
-    for(const r of data.receipts||[])card.append(element('p',r.day+' · '+(r.kind==='receipt'?'Reçu':'Remboursé')+' · '+(r.amount_centimes/100).toFixed(2)+' HTG · '+r.evidence_ref));
-    for(const h of data.releases||[])card.append(element('p',h.recorded_at+' · Remise de '+h.eggs+' œufs'));
+    for(const r of data.receipts||[])card.append(element('p',r.day+' · '+(r.kind==='receipt'?'Reçu':'Remboursé')+' · '+(r.display_reference||'')+' · '+(r.amount_centimes/100).toFixed(2)+' HTG · '+r.evidence_ref));
+    for(const h of data.releases||[])card.append(element('p',(h.display_reference||'')+' · '+h.recorded_at+' · Remise de '+h.eggs+' œufs'));
     if(row.next_action==='settled')card.append(element('p','Vente comptabilisée · solde nul'));
     if(row.next_action==='recognize')card.append(element('p','Validation comptable en attente'));
     if(row.next_action==='cancelled')card.append(element('p','Commande annulée · aucun remboursement en attente'));
     for(const doc of data.documents||[]){
      const name=({receipt:'Reçu',invoice:'Facture',delivery_note:'Bon de remise'})[doc.kind];
-     if(doc.original){card.append(element('p',name+' · Original enregistré · '+doc.original));if(doc.kind==='invoice'&&row.invoice_id===doc.rid&&filters.onDocument)invoiceActions(card,row.invoice_id,row.invoice_reference);}
+     if(doc.original){card.append(element('p',name+' · '+(doc.display_reference||'')+' · Original enregistré · '+doc.original));if(doc.kind==='invoice'&&row.invoice_id===doc.rid&&permissions.has('invoice.read'))invoiceActions(card,row.invoice_id,row.invoice_reference);else if(filters.onDocument)nativeActions(card,doc.kind,doc.rid,doc.display_reference,name);}
      else if(filters.onDocument){
-      const b=element('button',name+' · Vérifier la pièce '+doc.rid);
+      card.append(element('p',name+' · '+(doc.display_reference||'')+' · Source provisoire non authentifiée'));if(doc.kind!=='invoice')nativeActions(card,doc.kind,doc.rid,doc.display_reference,name);
+      const b=element('button',name+' · Vérifier la pièce '+(doc.display_reference||doc.rid));
       b.onclick=()=>filters.onDocument({kind:doc.kind,id:doc.rid});card.append(b);
      }
     }
@@ -244,13 +248,13 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
 const commercialApi='/api/admin/order-policies';
 const htTime=s=>new Intl.DateTimeFormat('fr-FR',{timeZone:'America/Port-au-Prince',dateStyle:'short',timeStyle:'short'}).format(s*1000)+' (Haïti)';
 const htg=n=>(n/100).toFixed(2)+' HTG';
-async function showPaper(id){
+async function showPaper(id,reference){
  const {openPdfPreview}=await import('../verification/pdf-preview.mjs');
  await openPdfPreview(document.body,async()=>{
   const r=await fetch(commercialApi+'?pdf='+encodeURIComponent(id),{cache:'no-store'});
   if(!r.ok)throw Error('Pièce indisponible');
   return new Uint8Array(await r.arrayBuffer());
- },'GL-ZEPOUL-'+id+'.pdf');
+ },(reference||'piece-commerciale')+'.pdf');
 }
 function cmd(parent,title,handler){
  const b=element('button',title);b.type='button';parent.append(b);
@@ -346,5 +350,5 @@ function lifecycle(card,row,data,filters,headers){
   else if(t.due>0)add('Remboursement restant · '+htg(t.due),'payout',{credit:t.credit_id},[['amount','Montant réellement remboursé (HTG)','text',(t.due/100).toFixed(2)],['cash','Compte',{101:'Caisse',102:'Banque HTG'}],proof],'Je confirme que le remboursement a effectivement été exécuté.');
   else card.append(element('p','Avoir remboursé.'));
  }
- for(const p of data.papers||[])cmd(card,({ 'commercial.credit':'Avoir','commercial.payout':'Remboursement','order.refund':'Remboursement','return.receive':'Retour','commercial.quality':'Contrôle qualité','commercial.retain':'Justificatif de frais'})[p.action]+' · '+p.id,()=>showPaper(p.id));
+ for(const p of data.papers||[]){const title=({ 'commercial.credit':'Avoir','commercial.payout':'Remboursement','order.refund':'Remboursement','return.receive':'Retour','commercial.quality':'Contrôle qualité','commercial.retain':'Justificatif de frais'})[p.action]+' · '+(p.display_reference||'Pièce archivée');cmd(card,title,()=>showPaper(p.id,p.display_reference));const a=element('a','Télécharger PDF · '+title);a.href=commercialApi+'?pdf='+encodeURIComponent(p.id);a.download=(p.display_reference||'piece-commerciale')+'.pdf';card.append(a);}
 }
