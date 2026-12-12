@@ -1,3 +1,5 @@
+import {mountKeys,securityPanel,keyRequest} from './passkeys-ui.mjs';
+let expiryTimer,monitor;
 import {mountERP} from './erp-admin.mjs';
 const root=document.getElementById('erp');
 const element=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
@@ -8,6 +10,7 @@ async function session(){
  return result;
 }
 async function start(){
+ clearTimeout(expiryTimer);clearInterval(monitor);
  const state=await session();
  if(state.active){
   await mountERP(root,{getWriteHeaders:async()=>{
@@ -15,10 +18,21 @@ async function start(){
    if(!current.active){await start();throw Error('MFA required');}
    return {'x-erp-write':'1'};
   }});
+  if(state.passkeys){
+   securityPanel(root,state);
+   monitor=setInterval(async()=>{
+    try{
+     const next=await session();
+     if(!next.active){root.replaceChildren();await start()}
+    }catch{failed()}
+   },60000);
+   const remaining=state.expires*1000-Date.now();
+   expiryTimer=setTimeout(()=>{root.textContent='Session expirée.';start().catch(failed)},Math.max(1000,Math.min(remaining,900000)));
+  }
   return;
  }
  const section=element('section'),heading=element('h1','Vérification de sécurité'),message=element('p');
- message.textContent=state.stepUpAvailable?'Confirmez votre identité avec le code de votre application d’authentification pour accéder à la gestion.':'Votre connexion est reconnue. Une preuve de double authentification reste nécessaire pour accéder aux données et aux opérations.';
+ message.textContent=state.stepUpAvailable?'Confirmez votre identité avec le code de votre application d’authentification pour accéder à la gestion.':'Terminez la double authentification avec votre clé d’accès personnelle.';
  section.append(heading,message);
  if(state.stepUpAvailable){
   const form=element('form'),label=element('label','Code à 6 chiffres'),input=element('input'),submit=element('button','Vérifier et ouvrir la gestion'),status=element('p');
@@ -35,8 +49,16 @@ async function start(){
    }catch{input.value='';status.textContent='Vérification non confirmée. Réessayez.';}finally{submit.disabled=false;}
   });
  }
- const retry=element('button','Vérifier à nouveau');retry.type='button';retry.addEventListener('click',()=>start().catch(failed));section.append(retry);
+ if(state.passkeys)mountKeys(section,state,start);
  root.replaceChildren(section);
 }
-function failed(){root.textContent='Accès indisponible. Reconnectez-vous puis réessayez.';}
+document.querySelector('.top a')?.addEventListener('click',async event=>{
+ event.preventDefault();root.textContent='Déconnexion…';
+ try{await keyRequest('logout',{})}finally{location.assign('/cdn-cgi/access/logout')}
+});
+function failed(){
+ clearTimeout(expiryTimer);clearInterval(monitor);
+ const link=element('a','Se reconnecter à Cloudflare Access');link.href='/cdn-cgi/access/logout';
+ root.replaceChildren(element('p','Session expirée ou compte non autorisé. Pour une première connexion, demandez une invitation à la direction.'),link);
+}
 start().catch(failed);

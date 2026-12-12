@@ -68,3 +68,17 @@ test('director explicitly suspends one accountant permission at the current revi
  assert.equal(saved.revision,2);
  assert.equal(saved.role,'accountant');
 });
+test('missing signed amr offers concrete enrollment without granting business access',async()=>{
+ const dom=page(),calls=[];
+ const original=globalThis.PublicKeyCredential;
+ globalThis.PublicKeyCredential=class {static parseCreationOptionsFromJSON(){} static parseRequestOptionsFromJSON(){} toJSON(){}};
+ try{
+  globalThis.fetch=async url=>{calls.push(url);return response({success:true,active:false,passkeys:true,director:true,hasKey:false,amr:'missing'})};
+  await import('../cloudflare-staging/erp-entry.mjs?enrollment');
+  await waitFor(()=>document.querySelector('.key-panel'));
+  assert.match(document.body.textContent,/Créer ma clé d’accès/);
+  assert.match(document.body.textContent,/sans fournir le champ amr/);
+  assert.doesNotMatch(document.body.textContent,/Vérifier à nouveau/);
+  assert.deepEqual(calls,['/api/staging/session']);
+ }finally{globalThis.PublicKeyCredential=original;dom.window.close()}
+});
