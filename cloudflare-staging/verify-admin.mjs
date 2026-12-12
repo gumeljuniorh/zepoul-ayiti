@@ -50,3 +50,22 @@ export async function renderVerify(root,{getWriteHeaders,canWrite=false,isDirect
  }
  root.append(tools,registry);if(pattern.test(initialToken))check.click();
 }
+
+/** Isolated client-view rehearsal. Staging still requires its existing authorized session. */
+export async function renderClientVerification(root,{getWriteHeaders,token}={}){
+ const heading=el('h1','Zepoul Verify'),status=el('p','Vérification du document…'),details=el('dl'),actions=el('div');
+ status.setAttribute('role','status');
+ root.replaceChildren(heading,el('p','Consultation de document · environnement de test'),status,details,actions);
+ const request=async(action)=>{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const r=await fetch(api,{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:JSON.stringify({action,token})});if(!r.ok)throw Error('Document indisponible.');return r};
+ try{
+  if(!pattern.test(token||''))throw Error('Code invalide.');
+  const data=await (await request('metadata')).json();
+  if(!/^[A-Z0-9-]{3,80}$/.test(data.reference||'')||!Object.hasOwn(statuses,data.status)||!pattern.test(data.sha256||''))throw Error('Document indisponible.');
+  const date=value=>{const d=new Date(value);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('fr-FR',{day:'2-digit',month:'long',year:'numeric',timeZone:'UTC'}).format(d):'—'};
+  for(const [k,v] of [['Référence',data.reference],['Type',data.type==='quotation'?'Devis':types[data.type]||'Document'],['Date du document',date(data.issuedAt)],['Validité jusqu’au',date(data.expiresAt)]])details.append(el('dt',k),el('dd',v));
+  status.textContent=statuses[data.status];
+  const preview=button('Consulter le document original');
+  preview.onclick=()=>openPdfPreview(root,async()=>{const bytes=new Uint8Array(await (await request('pdf')).arrayBuffer());if(hex(await crypto.subtle.digest('SHA-256',bytes))!==data.sha256)throw Error('Intégrité non confirmée.');return bytes},data.reference+'.pdf',{title:'Document original'});
+  actions.append(preview,el('p','Comparez le document reçu avec l’original enregistré. Le code seul ne garantit pas leur identité.'));
+ }catch{status.textContent='Document inconnu, non publié ou inaccessible.';details.replaceChildren();actions.replaceChildren()}
+}
