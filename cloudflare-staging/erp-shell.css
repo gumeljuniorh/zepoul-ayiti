@@ -17,3 +17,24 @@
 .key-panel label{display:block;margin-block:1rem}.key-panel input{margin-right:10px}
 .key-panel article,.key-panel>div{border-top:1px solid #dce5dd;margin-top:1rem;padding-top:.5rem}
 .key-panel a{color:#145432}.key-panel button:disabled{opacity:.6}
+
+/* Dashboard report only: keep operational controls out of printed reports. */
+@page erp-dashboard { size:A4 portrait; margin:16mm; }
+@media print {
+ body:has(#erp .dashboard-report){page:erp-dashboard;background:white;color:#172a20;font-size:10pt}
+ body:has(#erp .dashboard-report) .skip,body:has(#erp .dashboard-report) .top a,body:has(#erp .dashboard-report) #erp>nav,body:has(#erp .dashboard-report) #erp>p,body:has(#erp .dashboard-report) #erp>.key-panel,body:has(#erp .dashboard-report) .dashboard-report form,body:has(#erp .dashboard-report) .dashboard-report button,body:has(#erp .dashboard-report) .dashboard-report a{display:none!important}
+ body:has(#erp .dashboard-report) .top{background:white;color:#172a20;border-bottom:1pt solid #315d43;padding:0 0 10pt;break-after:avoid}
+ body:has(#erp .dashboard-report) .top small{color:#315d43}
+ body:has(#erp .dashboard-report) #erp{display:block;max-width:none;padding:0;margin:12pt 0}
+ body:has(#erp .dashboard-report) #erp>section{display:block;border:0;border-radius:0;padding:0;overflow:visible}
+ .dashboard-report h2,.dashboard-report h3{break-after:avoid;margin:10pt 0 5pt}
+ .dashboard-report dl{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);margin:0 0 10pt;gap:2pt 12pt}
+ .dashboard-report dt,.dashboard-report dd{margin:0;padding:3pt 0;border-bottom:.4pt solid #ddd;break-inside:avoid}
+ .dashboard-report dd{text-align:right;font-weight:600}
+ .dashboard-report table{font-size:8pt;table-layout:auto}
+ .dashboard-report th,.dashboard-report td{padding:4pt;overflow-wrap:anywhere}
+ .dashboard-report thead{display:table-header-group}
+ .dashboard-report tr{break-inside:avoid}
+ .dashboard-report div{overflow:visible!important}
+ body:has(#erp .dashboard-report) footer{padding:8pt 0 0;border-top:.5pt solid #bbb;font-size:8pt}
+}
