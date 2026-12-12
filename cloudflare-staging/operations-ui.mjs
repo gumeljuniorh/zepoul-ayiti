@@ -159,7 +159,14 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
   const r=await fetch(commercialApi,{cache:'no-store'});
   if(r.ok){
    const history=element('details');history.append(element('summary','Retours et dossiers remis ou annulés'));
-   for(const o of (await r.json()).orders)cmd(history,o.customer_name+' · '+o.id+(o.review_return?' · À traiter':''),()=>filters.openFolder(o.id));
+   const result=await r.json();
+   if(result.stale)list.before(element('p','Contrôle Direction · aucune exécution automatique confirmée depuis 15 minutes. Vérifier la planification.'));
+   if(result.reports?.length){
+    const digest=element('details');digest.append(element('summary','Rapports automatiques · contrôles avant clôture'));
+    for(const d of result.reports)digest.append(element('p',d.period+' · '+d.start_day+' au '+d.end_day+' · '+d.days_recorded+' jour(s) renseigné(s) · '+(d.saleable==null?'Production à vérifier':d.saleable+' œufs commercialisables')+' · Coût enregistré '+(d.cost==null?'incomplet':htg(d.cost))+' · Situation au '+htTime(d.created)+' · '+(d.available<=0?'Réapprovisionnement à vérifier':d.available+' œufs disponibles')+' · Échéances fournisseurs '+d.suppliers+' · Réservations impayées '+d.unpaid+' · Retours à traiter '+d.pending));
+    list.before(digest);
+   }
+   for(const o of result.orders)cmd(history,o.customer_name+' · '+o.id+(o.review_return?' · À traiter':''),()=>filters.openFolder(o.id));
    list.before(history);
   }
  }
@@ -260,7 +267,15 @@ function decision(parent,title,action,base,fields,attest,headers,done){
   inputs.outcome.onchange=()=>{safe.checked=false;safe.required=inputs.outcome.value==='restock';l.hidden=!safe.required};
  }
  if(action==='credit'){
-  const update=()=>{inputs.fee.value=inputs.cause.value==='company'?(base.fee_max/100).toFixed(2):'0.00'};
+  inputs.fee.readOnly=true;
+  const update=()=>{
+   inputs.incurred.readOnly=inputs.cause.value!=='client';
+   if(inputs.incurred.readOnly)inputs.incurred.value='0.00';
+   const eligible=base.delivery-Math.round(Number(inputs.incurred.value.replace(',','.'))*100);
+   const total=base.method==='ratio'?Math.round(eligible*base.quantity/base.ordered):eligible;
+   inputs.fee.value=(Math.max(0,total-base.fees)/100).toFixed(2);
+  };
+  inputs.incurred.oninput=update;update();
   inputs.cause.onchange=update;
   form.append(element('p','Erreur de GL ZEPOUL PEYI : frais applicables remboursés. Décision du client : frais déjà engagés normalement conservés. Justifier toute exception et respecter les droits du client.'));
  }
@@ -273,7 +288,7 @@ function decision(parent,title,action,base,fields,attest,headers,done){
    const d={...base,action};
    for(const [k,i] of Object.entries(inputs)){
     const v=i.value.trim();
-    if(['amount','fee'].includes(k)){
+    if(['amount','fee','incurred'].includes(k)){
      if(!/^\d+([.,]\d{1,2})?$/.test(v))throw Error();
      d[k]=Math.round(Number(v.replace(',','.'))*100);
     }else d[k]=i.type==='checkbox'?i.checked:i.type==='number'?Number(v):v;
@@ -300,7 +315,7 @@ export async function reservationSettings(root,headers,reload){
  section.append(element('h3','Réservations et retours'),element('p','Réservation sans paiement : '+policy.hours+' h à partir de la réservation effective. Alerte dans le dernier quart de la durée, au plus une heure avant expiration. Un versement protège la commande. Remise après règlement intégral.'),
  element('p','Avant remise, seul un coût réel, justifié et légalement imputable selon les conditions acceptées peut être retenu. Après remise, les frais engagés restent normalement acquis en cas de décision du client. En cas de faute de notre part, rembourser les produits concernés et les frais applicables. Les retours physiques restent en quarantaine jusqu’au contrôle qualité.'));
  root.append(section);
- decision(section,'Modifier la durée','hours',{revision:policy.revision},[['hours','Durée en heures','number',policy.hours]],'Appliquer aux nouvelles réservations et réactivations.',headers,reload);
+ decision(section,'Modifier la durée','hours',{revision:policy.revision},[['hours','Durée en heures','number',policy.hours],['method','Frais remboursables en cas de retour partiel',{full:'Total dès le premier retour',ratio:'Prorata des quantités cumulées, arrondi au centime'},policy.method]],'Appliquer aux nouvelles réservations et réactivations.',headers,reload);
 }
 function lifecycle(card,row,data,filters,headers){
  if(row.hold_state){
@@ -320,7 +335,7 @@ function lifecycle(card,row,data,filters,headers){
   card.append(element('h3','Retour · '+t.evidence_ref+' · '+t.eggs+' œufs'),element('p',t.reason));
   if(!t.outcome)add('En quarantaine · contrôle qualité','quality',{intake:t.intake},[['outcome','Décision',{loss:'Perte',destroy:'Destruction',downgrade:'Déclassement',restock:'Réintégration autorisée'}],proof],'Je confirme le contrôle qualité et la décision enregistrée.');
   else card.append(element('p',({loss:'Perte',destroy:'Destruction',downgrade:'Déclassement',restock:'Réintégration autorisée'})[t.outcome]));
-  if(!t.credit_id&&row.next_action==='settled')add('Préparer l’avoir · marchandises '+htg(t.goods_due),'credit',{intake:t.intake,goods:t.goods_due,fee_max:t.fee_max},[['cause','Responsabilité',{client:'Décision du client',company:'Erreur ou non-conformité de GL ZEPOUL PEYI'}],['fee','Livraison à rembourser (HTG) · maximum '+htg(t.fee_max),'text'],proof],'J’approuve cet avoir et confirme que les frais et exceptions sont justifiés selon les conditions acceptées et les droits du client.');
+  if(!t.credit_id&&row.next_action==='settled')add('Préparer l’avoir · marchandises '+htg(t.goods_due),'credit',{intake:t.intake,goods:t.goods_due,fee_max:t.fee_max,method:t.method,delivery:t.delivery_fee_centimes,quantity:t.prior+t.eggs,ordered:t.ordered,fees:t.fees},[['cause','Responsabilité',{client:'Décision du client',company:'Erreur ou non-conformité de GL ZEPOUL PEYI'}],['incurred','Livraison engagée et imputable au client sur la commande (HTG)','text','0.00'],['fee','Livraison à rembourser (HTG) · maximum '+htg(t.fee_max),'text'],proof],'J’approuve cet avoir et confirme que les frais et exceptions sont justifiés selon les conditions acceptées et les droits du client.');
   else if(!t.credit_id)card.append(element('p','Avoir en attente de la comptabilisation de la vente. Vérification Direction requise.'));
   else if(t.due>0)add('Remboursement restant · '+htg(t.due),'payout',{credit:t.credit_id},[['amount','Montant réellement remboursé (HTG)','text',(t.due/100).toFixed(2)],['cash','Compte',{101:'Caisse',102:'Banque HTG'}],proof],'Je confirme que le remboursement a effectivement été exécuté.');
   else card.append(element('p','Avoir remboursé.'));
