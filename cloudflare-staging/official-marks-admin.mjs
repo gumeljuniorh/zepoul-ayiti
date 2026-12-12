@@ -5,9 +5,25 @@ async function toCanvas(blob){
  const img=await createImageBitmap(blob);
  try{
   const w=img.width,h=img.height;if(w<16||h<16||w*h>20000000)throw Error('Dimensions invalides.');
-  const scale=Math.min(1,1200/w,1200/h),canvas=el('canvas');canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);if(canvas.width<16||canvas.height<16)throw Error('Dimensions invalides.');
-  const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
-  let encoded='';for(const quality of [.95,.85,.75,.65]){encoded=canvas.toDataURL('image/jpeg',quality).split(',')[1];if(encoded.length<=200000)break}if(!encoded||encoded.length>200000)throw Error('Image trop volumineuse.');
+  const canvas=el('canvas'),ctx=canvas.getContext('2d');
+  let encoded='';
+  // Keep the private API limit. Always resample from the original bitmap.
+  for(const side of [1200,1000,840,720,600,480,360,256]){
+   const scale=Math.min(1,side/w,side/h);
+   canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
+   if(canvas.width<16||canvas.height<16)break;
+   ctx.imageSmoothingQuality='high';
+   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+   ctx.drawImage(img,0,0,canvas.width,canvas.height);
+   for(const quality of [.95,.88,.80,.72]){
+    const data=canvas.toDataURL('image/jpeg',quality);
+    if(!data.startsWith('data:image/jpeg;base64,'))continue;
+    const payload=data.split(',')[1];
+    if(payload&&payload.length<=200000){encoded=payload;break}
+   }
+   if(encoded)break;
+  }
+  if(!encoded)throw Error('Compression impossible. Vérifiez les dimensions de l’image.');
   // Decode the exact JPEG to be stored; no blob/data URL or CSP exception.
   const normalized=await createImageBitmap(new Blob([Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))],{type:'image/jpeg'}));
   try{const preview=el('canvas'),p=Math.min(1,180/normalized.width,140/normalized.height);preview.width=Math.max(1,Math.round(normalized.width*p));preview.height=Math.max(1,Math.round(normalized.height*p));preview.getContext('2d').drawImage(normalized,0,0,preview.width,preview.height);return {canvas:preview,encoded}}finally{normalized.close()}
