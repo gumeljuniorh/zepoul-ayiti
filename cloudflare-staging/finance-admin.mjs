@@ -1,3 +1,4 @@
+import {mountCostHistory} from './cost-history.mjs';
 import {mountBankReconciliation} from './bank-reconciliation.mjs';
 export async function renderFinance(root,{getWriteHeaders}={}){
  const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e};
@@ -27,6 +28,6 @@ export async function renderFinance(root,{getWriteHeaders}={}){
  }
  table('Résultats mensuels',[['Période',r=>r.period],['Revenus',r=>money(r.revenue_centimes)],['Charges',r=>money(r.expense_centimes)],['Résultat',r=>money(r.recorded_result_centimes)]],data.monthly);
  table('Affectations trimestrielles',[['Période',r=>r.period],['Réserve',r=>money(r.reserve_centimes)],['Dividende maximal',r=>money(r.maximum_dividend_centimes)],['Rapprochement',r=>r.reconciled===1?'Conforme':'À revoir']],data.allocations);
- const bank=document.createElement('section');section.append(bank);root.replaceChildren(section);await mountBankReconciliation(bank,{getWriteHeaders});
+ const bank=document.createElement('section'),cost=document.createElement('section');section.append(cost,bank);root.replaceChildren(section);mountCostHistory(cost);await mountBankReconciliation(bank,{getWriteHeaders});
  }catch{root.replaceChildren(node('p','Données financières indisponibles.'))}
 }
