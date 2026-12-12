@@ -2,7 +2,7 @@ const money=v=>Number.isSafeInteger(v)?new Intl.NumberFormat('fr-HT',{style:'cur
 const specs={
  audit:['Journal d’audit du personnel',[['actor_id','Acteur'],['action','Action'],['target_ref','Référence'],['recorded_at','Date et heure'],['reason','Motif administratif']]],
  inventory:['Inventaire',[['eggs_on_hand','Stock physique'],['reserved_eggs','Œufs réservés'],['available_eggs','Œufs disponibles'],['available_cartons','Caisses complètes (30 œufs)'],['loose_eggs','Œufs hors caisse'],['movement_count','Mouvements enregistrés']]],
- production:['Production',[['day','Date'],['active_hens','Poules actives'],['eggs','Œufs'],['rejected','Rejets'],['saleable_eggs','Œufs commercialisables'],['feed_grams','Aliment (g)']]],
+ production:['Production',[['day','Date'],['active_hens','Poules actives'],['eggs','Œufs'],['rejected','Rejets'],['saleable_eggs','Œufs commercialisables'],['feed_grams','Aliment (g)'],['mortality','Mortalités signalées'],['stock_loss','Pertes sur stock'],['incident','Motif']]],
  orders:['Commandes',[['id','Référence'],['customer_id','Client'],['day','Date'],['status','Statut'],['eggs','Œufs (historique interne)'],['eggs','Caisses + reste (équivalent)',v=>Number.isSafeInteger(v)&&v>=0?Math.floor(v/30)+' + '+v%30+' œuf(s)':'—'],['unit_price_centimes','Prix par caisse', (v,r)=>money(r.pricing_unit==='caisse'?v:v*30)],['pricing_unit','Base tarifaire',v=>v==='caisse'?'Caisse':'Œuf (historique)'],['merchandise_centimes','Montant marchandises',money],['delivery_fee_centimes','Livraison',money]]],
  invoices:['Factures',[['id','Référence'],['customer_id','Client'],['day','Date'],['status','Statut'],['total_centimes','Total',money]]],
  'document-approvals':['Approbations documentaires',[['document_kind','Type'],['record_id','Document'],['verification_ref','Référence de vérification'],['approved_at','Approbation']]]
@@ -92,9 +92,16 @@ function mountProductionForm(root,getWriteHeaders,reload,lots=[],history=[]){
   const none=node('option','Consommation déjà saisie ou hors stock suivi');none.value='separate';lot.append(none);
   label.append(lot);form.append(label);
  }
+ const incidents=node('details','');incidents.append(node('summary','Pertes et mortalité'));
+ for(const [k,t] of [['mortality','Poules mortes sur l’effectif saisi'],['stock_loss','Œufs perdus en stock, hors rejets déjà saisis'],['incident','Motif des pertes']]){
+  const l=node('label',t),i=document.createElement('input');i.name=k;
+  if(k!=='incident'){i.type='number';i.min='0';i.step='1'}else i.maxLength=160;
+  fields[k]=i;l.append(i);incidents.append(l);
+ }
+ form.append(incidents);
  const yieldInfo=node('p','');form.append(yieldInfo);
  const previous=history.filter(r=>r.day<fields.day.value).sort((a,b)=>b.day.localeCompare(a.day))[0];
- if(previous&&Number.isSafeInteger(previous.active_hens))fields.active_hens.value=previous.active_hens;
+ if(previous&&Number.isSafeInteger(previous.active_hens))fields.active_hens.value=previous.active_hens-(previous.mortality||0);
  const forecast=()=>{
   const hens=Number(fields.active_hens.value),n=quantity(),sell=n-Number(fields.rejected.value);
   lot.required=lots.length>0&&Number(fields.feed_grams.value)>0;
@@ -105,6 +112,10 @@ function mountProductionForm(root,getWriteHeaders,reload,lots=[],history=[]){
  let pending=null;form.addEventListener('submit',async e=>{
   e.preventDefault();if(submit.disabled)return;
   const d={day:fields.day.value,eggs:quantity()};for(const k of ['active_hens','rejected','feed_grams'])d[k]=Number(fields[k].value);
+  if(Number(fields.mortality.value)||Number(fields.stock_loss.value)){
+   d.mortality=Number(fields.mortality.value);d.stock_loss=Number(fields.stock_loss.value);d.incident=fields.incident.value.trim();
+   if(!d.incident||d.mortality>d.active_hens){status.textContent='Contrôlez la mortalité et indiquez le motif des pertes.';return}
+  }
   if(d.feed_grams&&lot.value&&lot.value!=='separate')d.feed_lot_id=lot.value;
   if(!valid(d.eggs)){status.textContent='Quantité de production invalide.';return;}
   if(d.rejected>d.eggs){status.textContent='Les rejets ne peuvent pas dépasser la collecte.';return;}
