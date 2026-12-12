@@ -225,12 +225,13 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      }
      else if(filters.onDocument){
       card.append(element('p',name+' · '+(doc.display_reference||'')+' · Source provisoire non authentifiée'));if(doc.kind!=='invoice')nativeActions(card,doc.kind,doc.rid,doc.display_reference,name);
-      const b=element('button',name+' · Vérifier la pièce '+(doc.display_reference||doc.rid));
-      b.onclick=()=>filters.onDocument({kind:doc.kind,id:doc.rid});card.append(b);
+      if(doc.kind!=='invoice'||!filters.invoiceAuthHeaders){const b=element('button',name+' · Vérifier la pièce '+(doc.display_reference||doc.rid));
+      b.onclick=()=>filters.onDocument({kind:doc.kind,id:doc.rid});card.append(b);}
      }
     }
    }
    if(row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')&&!(focused&&(data.documents||[]).some(d=>d.kind==='invoice'&&d.rid===row.invoice_id&&d.original)))invoiceActions(card,row.invoice_id,row.invoice_reference);
+   if(row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')&&filters.invoiceAuthHeaders&&!(focused&&(data.documents||[]).some(d=>d.kind==='invoice'&&d.rid===row.invoice_id&&d.original))){const auth=element('button','Authentifier la facture'),panel=element('div');auth.type='button';auth.onclick=async()=>{auth.disabled=true;try{const {renderInvoiceAuthentication}=await import('./verify-admin.mjs');await renderInvoiceAuthentication(panel,{id:row.invoice_id,reference:row.invoice_reference,getWriteHeaders:filters.invoiceAuthHeaders})}catch(e){panel.textContent=e.message;auth.disabled=false}};card.append(auth,panel);}
    if(row.status==='draft'&&!row.invoice_id){
     if(!row.quote_id)action(card,'Modifier','edit',['eggs','price'],row);
     action(card,'Émettre la facture','issue',[],row);
