@@ -1,12 +1,17 @@
 const marksApi='/api/admin/official-marks';
 const el=(tag,text='')=>{const e=document.createElement(tag);e.textContent=text;return e};
 const label=(text,input)=>{const l=el('label',text);l.append(input);return l};
-function toCanvas(blob){
- return new Promise((resolve,reject)=>{
-  const url=URL.createObjectURL(blob),img=new Image();
-  img.onload=()=>{try{const w=img.naturalWidth,h=img.naturalHeight;if(w<16||h<16||w*h>20000000)throw Error('Dimensions invalides.');const scale=Math.min(1,1200/w,1200/h),canvas=el('canvas');canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);if(canvas.width<16||canvas.height<16)throw Error('Dimensions invalides.');const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);let encoded='';for(const quality of [.95,.85,.75,.65]){encoded=canvas.toDataURL('image/jpeg',quality).split(',')[1];if(encoded.length<=200000)break}if(!encoded||encoded.length>200000)throw Error('Image trop volumineuse.');resolve({canvas,encoded})}catch(e){reject(e)}finally{URL.revokeObjectURL(url)}};
-  img.onerror=()=>{URL.revokeObjectURL(url);reject(Error('Image non lisible.'))};img.src=url;
- });
+async function toCanvas(blob){
+ const img=await createImageBitmap(blob);
+ try{
+  const w=img.width,h=img.height;if(w<16||h<16||w*h>20000000)throw Error('Dimensions invalides.');
+  const scale=Math.min(1,1200/w,1200/h),canvas=el('canvas');canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);if(canvas.width<16||canvas.height<16)throw Error('Dimensions invalides.');
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  let encoded='';for(const quality of [.95,.85,.75,.65]){encoded=canvas.toDataURL('image/jpeg',quality).split(',')[1];if(encoded.length<=200000)break}if(!encoded||encoded.length>200000)throw Error('Image trop volumineuse.');
+  // Decode the exact JPEG to be stored; no blob/data URL or CSP exception.
+  const normalized=await createImageBitmap(new Blob([Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))],{type:'image/jpeg'}));
+  try{const preview=el('canvas'),p=Math.min(1,180/normalized.width,140/normalized.height);preview.width=Math.max(1,Math.round(normalized.width*p));preview.height=Math.max(1,Math.round(normalized.height*p));preview.getContext('2d').drawImage(normalized,0,0,preview.width,preview.height);return {canvas:preview,encoded}}finally{normalized.close()}
+ }finally{img.close()}
 }
 export async function renderOfficialMarks(root,{getWriteHeaders}={}){
  const section=el('section'),status=el('p','Chargement de la configuration privée…');status.setAttribute('role','status');section.append(el('h3','Signature et cachet institutionnels'),status);root.append(section);
@@ -18,7 +23,7 @@ export async function renderOfficialMarks(root,{getWriteHeaders}={}){
   function ready(){save.disabled=busy||!selected.signature||!selected.stamp||!approve.checked||!reason.value.trim()}
   async function read(){
    const current=++generation;delete selected.signature;delete selected.stamp;approve.checked=false;pending=null;previews.replaceChildren();message.textContent='';ready();
-   try{for(const [key,input,title] of [['signature',signature,'Signature'],['stamp',stamp,'Cachet']]){const file=input.files?.[0];if(!file)continue;if(file.size>5000000||!['image/png','image/jpeg'].includes(file.type))throw Error('Choisissez une image PNG ou JPEG de 5 Mo maximum.');const v=await toCanvas(file);if(current!==generation||!section.isConnected)return;selected[key]=v.encoded;v.canvas.style.maxWidth='180px';v.canvas.style.height='auto';v.canvas.setAttribute('aria-label',title);previews.append(el('p',title),v.canvas)}}catch(e){if(current===generation){delete selected.signature;delete selected.stamp;previews.replaceChildren();message.textContent=e.message}}finally{if(current===generation)ready()}
+   try{for(const [key,input,title] of [['signature',signature,'Signature'],['stamp',stamp,'Cachet']]){const file=input.files?.[0];if(!file)continue;if(file.size>5000000||!['image/png','image/jpeg'].includes(file.type))throw Error('Choisissez une image PNG ou JPEG de 5 Mo maximum.');const v=await toCanvas(file);if(current!==generation||!section.isConnected)return;selected[key]=v.encoded;v.canvas.setAttribute('aria-label',title);previews.append(el('p',title),v.canvas)}}catch(e){if(current===generation){delete selected.signature;delete selected.stamp;previews.replaceChildren();message.textContent=e.message}}finally{if(current===generation)ready()}
   }
   for(const input of [signature,stamp])input.addEventListener('change',read);reason.addEventListener('input',()=>{pending=null;ready()});approve.addEventListener('change',ready);
   form.append(el('p','Les deux images approuvées sont traitées localement avant import. Aucun fichier source n’est publié. Les documents archivés ne sont jamais modifiés.'),label('Signature officielle (PNG/JPEG)',signature),label('Cachet officiel (PNG/JPEG)',stamp),previews,label('Motif de modification',reason),label('Je confirme que ces deux marques sont originales et autorisées.',approve),save,message);section.append(form);
