@@ -1,4 +1,5 @@
-export async function renderFinance(root){
+import {mountBankReconciliation} from './bank-reconciliation.mjs';
+export async function renderFinance(root,{getWriteHeaders}={}){
  const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e};
  const money=v=>Number.isSafeInteger(v)?new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG'}).format(v/100):'Non disponible';
  root.replaceChildren(node('p','Chargement…'));
@@ -25,6 +26,6 @@ export async function renderFinance(root){
  }
  table('Résultats mensuels',[['Période',r=>r.period],['Revenus',r=>money(r.revenue_centimes)],['Charges',r=>money(r.expense_centimes)],['Résultat',r=>money(r.recorded_result_centimes)]],data.monthly);
  table('Affectations trimestrielles',[['Période',r=>r.period],['Réserve',r=>money(r.reserve_centimes)],['Dividende maximal',r=>money(r.maximum_dividend_centimes)],['Rapprochement',r=>r.reconciled===1?'Conforme':'À revoir']],data.allocations);
- root.replaceChildren(section);
+ const bank=document.createElement('section');section.append(bank);root.replaceChildren(section);await mountBankReconciliation(bank,{getWriteHeaders});
  }catch{root.replaceChildren(node('p','Données financières indisponibles.'))}
 }
