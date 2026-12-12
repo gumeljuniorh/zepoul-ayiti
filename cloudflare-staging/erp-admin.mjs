@@ -57,7 +57,7 @@ function home(root,modules,permissions,select,write){
   });
   read('manage-orders','operations?action=orders',d=>{
    for(const o of d.rows){
-    const next=o.status==='confirmed'?'Contrôler le règlement':o.invoice_id?'Vérifier la réservation':'Facturation à préparer';
+    const next=({refund:'Remboursement en attente',collect:'Règlement en attente',pickup:'Retrait à préparer',delivery:'Livraison à préparer'})[o.next_action]|| (o.status==='confirmed'?'Contrôler le règlement':o.invoice_id?'Vérifier la réservation':'Facturation à préparer');
     task(2,next+' · '+o.eggs+' œufs · '+o.id,'manage-orders',{id:o.id});
    }
    if(d.rows.length===500)warnings.push('Commandes limitées aux 500 premiers dossiers');
@@ -81,7 +81,16 @@ function home(root,modules,permissions,select,write){
    if(d.controls?.pending_postings||d.controls?.journal_difference_centimes||d.controls?.unvalued_movements)task(0,'Écritures ou mouvements à contrôler','dashboard');
   });
   read('farm-inputs','farm-inputs',d=>{
-   values.push(['Lots disponibles',d.lots.filter(l=>l.available_milli>0).length]);
+   const usable=d.lots.filter(l=>l.available_milli>0&&(!l.expiry||l.expiry>=day));
+   values.push(['Lots disponibles',usable.length]);
+   for(const item of d.items||[]){
+    const free=item.on_hand_milli-item.expired_milli;
+    if(free<=item.threshold_milli)task(free===0?0:2,'Réapprovisionnement · '+item.name+' · '+(free/1000)+' '+item.unit,'farm-inputs',{item:item.id});
+   }
+   for(const lot of d.lots)if(lot.available_milli>0&&lot.expiry){
+    const days=(Date.parse(lot.expiry)-Date.parse(day))/86400000;
+    if(days<=7)task(days<0?0:2,(days<0?'Lot périmé':'Échéance '+lot.expiry)+' · '+lot.item_name+' · '+lot.lot,'farm-inputs');
+   }
    for(const lot of d.lots)if(lot.payable_centimes>0)task(4,'Dette fournisseur · '+lot.reference+' · '+money(lot.payable_centimes),'farm-inputs',{lot:lot.id});
   });
   await Promise.all(jobs);
@@ -118,7 +127,7 @@ export async function mountERP(root,{getWriteHeaders}={}){
  const win=document.defaultView;
  if(win?.location.protocol==='https:'||win?.location.protocol==='http:')win.history.replaceState(null,'','#'+key);
  for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.report===key));const target=document.createElement('div');panel.replaceChildren(target);
- try{if(key==='home')return await home(target,modules,permissions,select,typeof getWriteHeaders==='function');else if(key==='farm-inputs')await renderFarmInputs(target,{permissions,getWriteHeaders});else if(key.startsWith('manage-'))await renderWorkspace(target,key.slice(7),permissions,getWriteHeaders);else if(key==='quotes')await renderQuotes(target,{initialReference:options.reference,getWriteHeaders,canWrite:permissions.has('commercial.write'),isDirector:session.staff.role==='director'});else if(key==='verify'||key==='issue-documents')await renderVerify(target,{getWriteHeaders,canWrite:permissions.has('documents.write'),isDirector:session.staff.role==='director',mode:key==='issue-documents'?'issue':'verify',initialToken:document.defaultView?.location.hash.match(/^#verify=([a-f0-9]{64})$/)?.[1]||''});else if(key==='settings')await renderSettings(target,{getWriteHeaders});else if(key==='staff')await mountStaff(target,{getWriteHeaders,staffId:session.staff.id});else if(key==='finance')await renderFinance(target);else if(key==='handover')await mountHandover(target,{getWriteHeaders});else if(key==='dashboard')await renderDashboard(target);else if(key==='customers'||key==='history')await renderCommercial(target,key,{getWriteHeaders:permissions.has('commercial.write')?getWriteHeaders:undefined,canArchive:session.staff.role==='director'});else if(operationalKeys.includes(key))await renderOperational(target,key,{getWriteHeaders:(permissions.has('commercial.write')&&key==='orders')||(permissions.has('stock.write')&&key==='production')?getWriteHeaders:undefined});else await renderStatement(target,key)
+ try{if(key==='home')return await home(target,modules,permissions,select,typeof getWriteHeaders==='function');else if(key==='farm-inputs')await renderFarmInputs(target,{permissions,getWriteHeaders});else if(key.startsWith('manage-'))await renderWorkspace(target,key.slice(7),permissions,getWriteHeaders,'',{q:'',state:'all',offset:0,onHandover:order=>select('handover',{order})});else if(key==='quotes')await renderQuotes(target,{onConverted:id=>select('manage-orders',{id}),initialReference:options.reference,getWriteHeaders,canWrite:permissions.has('commercial.write'),isDirector:session.staff.role==='director'});else if(key==='verify'||key==='issue-documents')await renderVerify(target,{getWriteHeaders,canWrite:permissions.has('documents.write'),isDirector:session.staff.role==='director',mode:key==='issue-documents'?'issue':'verify',initialToken:document.defaultView?.location.hash.match(/^#verify=([a-f0-9]{64})$/)?.[1]||''});else if(key==='settings')await renderSettings(target,{getWriteHeaders});else if(key==='staff')await mountStaff(target,{getWriteHeaders,staffId:session.staff.id});else if(key==='finance')await renderFinance(target);else if(key==='handover')await mountHandover(target,{getWriteHeaders,order:options.order});else if(key==='dashboard')await renderDashboard(target);else if(key==='customers'||key==='history')await renderCommercial(target,key,{getWriteHeaders:permissions.has('commercial.write')?getWriteHeaders:undefined,canArchive:session.staff.role==='director'});else if(operationalKeys.includes(key))await renderOperational(target,key,{getWriteHeaders:(permissions.has('commercial.write')&&key==='orders')||(permissions.has('stock.write')&&key==='production')?getWriteHeaders:undefined});else await renderStatement(target,key)
  if(!target.isConnected)return;
  if(options.id&&key.startsWith('manage-')){
   const cards=[...target.querySelectorAll('[data-record-id]')],match=cards.find(c=>c.dataset.recordId===options.id);
@@ -129,6 +138,10 @@ export async function mountERP(root,{getWriteHeaders}={}){
   const b=[...target.querySelectorAll('button')].find(el=>el.textContent===options.open);
   if(key==='quotes'||key==='manage-expenses')b?.click();
   else [...target.querySelectorAll('h3')].find(el=>el.textContent===options.open)?.scrollIntoView?.();
+ }
+ if(options.item){
+  const input=target.querySelector('select[name=item_id]');
+  if(input){input.value=options.item;input.dispatchEvent(new Event('change'));input.focus()}
  }
  if(options.lot){
   const lot=[...target.querySelectorAll('select[name=lot_id]')].find(s=>s.closest('form')?.querySelector('[name=cash_account]')&&[...s.options].some(o=>o.value===options.lot));
