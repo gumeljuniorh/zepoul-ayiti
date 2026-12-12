@@ -57,6 +57,10 @@ function home(root,modules,permissions,select,write,director){
   });
   read('manage-orders','operations?action=orders',d=>{
    for(const o of d.rows){
+    if(o.hold_state==='expired'||o.hold_state==='warning'||o.overdue||o.review_return){
+     const t=o.review_return?'Retour à traiter':o.overdue?'Commande payée sans remise complète':o.hold_state==='expired'?'Réservation expirée':'Expiration proche';
+     task(o.hold_state==='warning'||o.review_return?0:1,t+' · '+o.customer_name+' · '+o.id,'manage-orders',{id:o.id});continue;
+    }
     const next=({refund:'Remboursement en attente',collect:'Règlement en attente',pickup:'Retrait à préparer',delivery:'Livraison à préparer'})[o.next_action]|| (o.status==='confirmed'?'Contrôler le règlement':o.invoice_id?'Vérifier la réservation':'Facturation à préparer');
     task(2,next+' · '+o.eggs+' œufs · '+o.id,'manage-orders',{id:o.id});
    }
