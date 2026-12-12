@@ -75,6 +75,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     const body={requestId,revision:row.revision??0,id:row.id??requestId};
     if(['configure','configure-individual'].includes(op))Object.assign(body,{role:row.role,disabled:Array.from(form.querySelectorAll('input[type=checkbox]:not(:checked)'),input=>input.value)});
     if(['archive','restore'].includes(op))Object.assign(body,{name:row.name,contact:row.contact});
+    if(op==='delete-draft')body.snapshot=Object.fromEntries(['customer_id','day','eggs','unit_price_centimes','handover_mode','delivery_fee_centimes'].map(k=>[k,row[k]]));
     if(op==='cancel')Object.assign(body,{status:row.status,invoice_id:row.invoice_id});
     try{
      for(const [name,input] of Object.entries(inputs)){
@@ -117,6 +118,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    if(row.status==='draft'&&!row.invoice_id){
     action(card,'Modifier','edit',['eggs','price'],row);
     action(card,'Émettre la facture','issue',[],row);
+    if(permissions.has('staff.manage'))action(card,'Supprimer le brouillon','delete-draft',['reason'],row);
    }else if(row.status==='draft')action(card,'Confirmer la commande','confirm',[],row);
    action(card,'Annuler la commande','cancel',[],row);
   }
