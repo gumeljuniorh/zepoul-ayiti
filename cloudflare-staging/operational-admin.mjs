@@ -18,7 +18,7 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
  if(!response.ok)throw Error('access or service unavailable');
  const data=await response.json();if(data.success!==true||!Array.isArray(data.records))throw Error('invalid response');
  root.replaceChildren(node('h2',title),node('p','Consultation sécurisée · Données staging'));
- if(key==='orders'&&typeof getWriteHeaders==='function'){const price=await fetch('/api/admin/quotes?offset=0',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);if(Number.isSafeInteger(price?.defaultPriceCentimes)&&price.defaultPriceCentimes>0)mountOrderForm(root,getWriteHeaders,()=>renderOperational(root,key,{getWriteHeaders,canReadInvoice}),price.defaultPriceCentimes);else root.append(node('p','Tarif par caisse non configuré ou indisponible. Contactez la Direction.'));}
+ if(key==='orders'&&typeof getWriteHeaders==='function'){const price=await fetch('/api/admin/quotes?tariff=1',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);if(Number.isSafeInteger(price?.defaultPriceCentimes)&&price.defaultPriceCentimes>0)mountOrderForm(root,getWriteHeaders,()=>renderOperational(root,key,{getWriteHeaders,canReadInvoice}),price.defaultPriceCentimes);else root.append(node('p','Tarif par caisse non configuré ou indisponible. Contactez la Direction.'));}
  if(key==='production'&&typeof getWriteHeaders==='function'){
   const inputs=await fetch('/api/admin/farm-inputs',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
   const lots=inputs?.lots?.filter?.(x=>x.category==='feed'&&['kg','g'].includes(x.unit)&&x.available_milli>0)??[];

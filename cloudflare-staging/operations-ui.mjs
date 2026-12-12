@@ -171,7 +171,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     for(const d of result.reports)digest.append(element('p',d.period+' · '+d.start_day+' au '+d.end_day+' · '+d.days_recorded+' jour(s) renseigné(s) · '+(d.saleable==null?'Production à vérifier':d.saleable+' œufs commercialisables')+' · Coût enregistré '+(d.cost==null?'incomplet':htg(d.cost))+' · Situation au '+htTime(d.created)+' · '+(d.available<=0?'Réapprovisionnement à vérifier':d.available+' œufs disponibles')+' · Échéances fournisseurs '+d.suppliers+' · Réservations impayées '+d.unpaid+' · Retours à traiter '+d.pending));
     list.before(digest);
    }
-   for(const o of result.orders)cmd(history,o.customer_name+' · '+o.id+(o.review_return?' · À traiter':''),()=>filters.openFolder(o.id));
+   for(const o of result.orders)cmd(history,o.customer_name+' · '+(o.display_reference||o.id)+(o.review_return?' · À traiter':''),()=>filters.openFolder(o.id));
    list.before(history);
   }
  }
@@ -211,7 +211,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      }
     }
    }
-   if(row.invoice_id&&filters.onDocument&&!(focused&&(data.documents||[]).some(d=>d.kind==='invoice'&&d.rid===row.invoice_id&&d.original)))invoiceActions(card,row.invoice_id,row.invoice_reference);
+   if(row.invoice_id&&row.status!=='cancelled'&&filters.onDocument&&!(focused&&(data.documents||[]).some(d=>d.kind==='invoice'&&d.rid===row.invoice_id&&d.original)))invoiceActions(card,row.invoice_id,row.invoice_reference);
    if(row.status==='draft'&&!row.invoice_id){
     if(!row.quote_id)action(card,'Modifier','edit',['eggs','price'],row);
     action(card,'Émettre la facture','issue',[],row);
