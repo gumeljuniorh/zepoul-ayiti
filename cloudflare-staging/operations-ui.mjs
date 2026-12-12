@@ -365,5 +365,11 @@ function lifecycle(card,row,data,filters,headers){
   else if(t.due>0)add('Remboursement restant · '+htg(t.due),'payout',{credit:t.credit_id},[['amount','Montant réellement remboursé (HTG)','text',(t.due/100).toFixed(2)],['cash','Compte',{101:'Caisse',102:'Banque HTG'}],proof],'Je confirme que le remboursement a effectivement été exécuté.');
   else card.append(element('p','Avoir remboursé.'));
  }
- for(const p of data.papers||[]){const title=({ 'commercial.credit':'Avoir','commercial.payout':'Remboursement','order.refund':'Remboursement','return.receive':'Retour','commercial.quality':'Contrôle qualité','commercial.retain':'Justificatif de frais'})[p.action]+' · '+(p.display_reference||'Pièce archivée');cmd(card,title,()=>showPaper(p.id,p.display_reference));const a=element('a','Télécharger PDF · '+title);a.href=commercialApi+'?pdf='+encodeURIComponent(p.id);a.download=(p.display_reference||'piece-commerciale')+'.pdf';card.append(a);}
+ for(const p of data.papers||[]){
+  const title=({ 'commercial.credit':'Avoir','commercial.payout':'Remboursement','order.refund':'Remboursement','return.receive':'Retour','commercial.quality':'Contrôle qualité','commercial.retain':'Justificatif de frais'})[p.action]+' · '+(p.display_reference||'Pièce commerciale');
+  const kind=({'commercial.credit':'credit_note','commercial.payout':'refund_receipt','order.refund':'refund_receipt','return.receive':'return_note','commercial.quality':'quality_decision','commercial.retain':'retained_fee_certificate'})[p.action];
+  if(!p.original){card.append(element('p',title+' · Source provisoire non authentifiée'));cmd(card,title,()=>showPaper(p.id,p.display_reference));const a=element('a','Télécharger PDF · '+title);a.href=commercialApi+'?pdf='+encodeURIComponent(p.id);a.download=(p.display_reference||'piece-commerciale')+'.pdf';card.append(a);if(p.eligible&&filters.onDocument)cmd(card,'Authentifier · '+title,()=>filters.onDocument({kind,id:p.id}));}
+  else if(p.document_state==='valid'){card.append(element('p',title+' · Original authentifié · '+p.original));nativeActions(card,kind,p.id,p.display_reference,title);}
+  else {card.append(element('p',title+' · '+(p.document_state==='expired'?'Validité expirée':'Original révoqué ou remplacé')));const a=element('a','Consulter l’archive historique');a.href=nativeUrl(kind,p.id)+'&historical=1&reference='+encodeURIComponent(p.original)+'&download=1';card.append(a);}
+ }
 }
