@@ -1,3 +1,4 @@
+import {reservationSettings} from './operations-ui.mjs';
 import {renderOfficialMarks} from './official-marks-admin.mjs';
 const el=(tag,text='')=>{const e=document.createElement(tag);e.textContent=text;return e};
 const label=(text,input)=>{const l=el('label',text);l.append(input);return l};
@@ -14,6 +15,7 @@ export async function renderSettings(root,{getWriteHeaders}={}){
  reason.required=true;reason.maxLength=128;reason.name='reason';save.type='submit';
  form.append(el('h3','Valeurs proposées à la création'),label('Durée de vérification par défaut',months),label('Prix proposé par caisse (HTG, facultatif)',price),el('p','Un prix vide ne propose aucun tarif. Le prix peut comporter deux décimales. Les valeurs proposées restent modifiables dans chaque nouveau document.'),label('Motif de modification',reason),save,message);
  root.append(section,form);
+ await reservationSettings(root,getWriteHeaders,()=>renderSettings(root,{getWriteHeaders}));
  await renderOfficialMarks(root,{getWriteHeaders});
  if(typeof getWriteHeaders!=='function'){for(const x of [months,price,reason,save])x.disabled=true;return}
  let pending=null;
