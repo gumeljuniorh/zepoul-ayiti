@@ -113,6 +113,7 @@ function home(root,modules,permissions,select,write,director){
    if(d.controls?.pending_postings||d.controls?.journal_difference_centimes||d.controls?.unvalued_movements)task(0,'Écritures ou mouvements à contrôler','dashboard');
   });
   read('farm-inputs','farm-inputs',d=>{
+   for(const p of d.orders||[])if(p.stage==='overdue')task(1,'Échéance dépassée · '+p.supplier+' · '+money(p.payable),'farm-inputs',{purchase:true});
    const usable=d.lots.filter(l=>l.available_milli>0&&(!l.expiry||l.expiry>=day));
    values.push(['Lots disponibles',usable.length]);
    const feed=(d.items||[]).filter(i=>i.category==='feed');
@@ -179,6 +180,7 @@ export async function mountERP(root,{getWriteHeaders}={}){
   if(key==='quotes'||key==='manage-expenses')b?.click();
   else [...target.querySelectorAll('h3')].find(el=>el.textContent===options.open)?.scrollIntoView?.();
  }
+ if(options.purchase){const group=target.querySelector('details');if(group)group.open=true}
  if(options.item){
   const input=target.querySelector('select[name=item_id]');
   if(input){input.value=options.item;input.dispatchEvent(new Event('change'));input.focus()}
