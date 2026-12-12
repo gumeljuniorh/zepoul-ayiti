@@ -1,4 +1,4 @@
-export function mountHandover(root,{getWriteHeaders,order}={}){
+export function mountHandover(root,{getWriteHeaders,order,onDone}={}){
  const form=document.createElement("form"),status=document.createElement("p");status.setAttribute("role","status");
  const fields={order_id:"Référence de commande",eggs:"Quantité remise (œufs)",recipient:"Réceptionnaire",proof_ref:"Référence de preuve"};
  for(const [name,label] of Object.entries(fields)){
@@ -22,7 +22,7 @@ export function mountHandover(root,{getWriteHeaders,order}={}){
  const headers=new Headers(await getWriteHeaders());headers.set("Content-Type","application/json");
  const response=await fetch("/api/admin/handover",{method:"POST",credentials:"same-origin",headers,body:JSON.stringify({...payload,id:pending.id})});
  const result=await response.json();if(!response.ok||result.success!==true)throw Error("remise non confirmée");
- status.textContent="Remise enregistrée : "+result.handover.id;pending=null;form.reset();
+ status.textContent="Remise enregistrée : "+result.handover.id;pending=null;form.reset();if(onDone)await onDone();
  }catch{status.textContent="Remise non confirmée. Vérifiez la commande ou réessayez sans modifier les données.";}finally{button.disabled=false;}
  });root.replaceChildren(form);
 }
