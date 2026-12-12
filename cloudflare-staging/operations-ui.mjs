@@ -31,7 +31,7 @@ const nativeUrl=(kind,id)=>'/api/admin/native-document-source?kind='+encodeURICo
 const invoiceUrl=id=>nativeUrl('invoice',id);
 async function previewNative(kind,id,reference,title){const {openPdfPreview}=await import('../verification/pdf-preview.mjs');return openPdfPreview(document.body,async()=>{const r=await fetch(nativeUrl(kind,id),{credentials:'same-origin',cache:'no-store'});if(!r.ok||!r.headers.get('content-type')?.startsWith('application/pdf'))throw Error('Pièce indisponible');return new Uint8Array(await r.arrayBuffer())},(reference||kind)+'.pdf',{title,allowPrint:true});}
 function nativeActions(parent,kind,id,reference,title){const b=element('button','Aperçu · '+title);b.type='button';b.onclick=()=>previewNative(kind,id,reference,title);const a=element('a','Télécharger PDF · '+title);a.href=nativeUrl(kind,id)+'&download=1';a.download=(reference||kind)+'.pdf';parent.append(b,document.createTextNode(' '),a);}
-export async function previewInvoice(id,reference){const {openPdfPreview}=await import('../verification/pdf-preview.mjs');return openPdfPreview(document.body,async()=>{const r=await fetch(invoiceUrl(id),{credentials:'same-origin',cache:'no-store'});if(!r.ok||!r.headers.get('content-type')?.startsWith('application/pdf'))throw Error('Facture indisponible');return new Uint8Array(await r.arrayBuffer())},(reference||'facture')+'.pdf',{title:'Aperçu de la facture',allowPrint:true});}
+export async function previewInvoice(id,reference){const {openPdfPreview}=await import('../verification/pdf-preview.mjs');return openPdfPreview(document.body,async()=>{const r=await fetch(invoiceUrl(id),{credentials:'same-origin',cache:'no-store'});if(r.status===410)throw Error('Facture révoquée, expirée ou remplacée. Consultez la Direction.');if(r.status===409)throw Error('Facture annulée ou source non admissible.');if(!r.ok||!r.headers.get('content-type')?.startsWith('application/pdf'))throw Error('Facture indisponible');return new Uint8Array(await r.arrayBuffer())},(reference||'facture')+'.pdf',{title:'Aperçu de la facture',allowPrint:true});}
 function invoiceActions(parent,id,reference){const b=element('button','Aperçu de la facture');b.type='button';b.onclick=()=>previewInvoice(id,reference);const a=element('a','Télécharger la facture PDF');a.href=invoiceUrl(id)+'&download=1';a.download=(reference||'facture')+'.pdf';parent.append(b,document.createTextNode(' '),a);}
 export async function renderWorkspace(root,key,permissions,getWriteHeaders,notice='',filters={q:'',state:'all',offset:0}){
  const [title,,right]=workspaces[key];
@@ -216,7 +216,13 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     if(row.next_action==='cancelled')card.append(element('p','Commande annulée · aucun remboursement en attente'));
     for(const doc of data.documents||[]){
      const name=({receipt:'Reçu',invoice:'Facture',delivery_note:'Bon de remise'})[doc.kind];
-     if(doc.original){card.append(element('p',name+' · '+(doc.display_reference||'')+' · Original enregistré · '+doc.original));if(doc.kind==='invoice'&&row.invoice_id===doc.rid&&permissions.has('invoice.read'))invoiceActions(card,row.invoice_id,row.invoice_reference);else if(filters.onDocument)nativeActions(card,doc.kind,doc.rid,doc.display_reference,name);}
+     if(doc.original){
+      const label=({valid:'Original authentifié',revoked:'Original révoqué',expired:'Validité expirée',superseded:'Original remplacé'})[doc.document_state]||'État à vérifier';
+      card.append(element('p',name+' · '+(doc.display_reference||'')+' · '+label+' · '+doc.original));
+      if(doc.document_state==='valid'){
+       if(doc.kind==='invoice'&&row.invoice_id===doc.rid&&permissions.has('invoice.read'))invoiceActions(card,row.invoice_id,row.invoice_reference);else if(filters.onDocument)nativeActions(card,doc.kind,doc.rid,doc.display_reference,name);
+      }else if(filters.onDocument){const a=element('a','Consulter l’archive historique · '+label);a.href=nativeUrl(doc.kind,doc.rid)+'&historical=1&reference='+encodeURIComponent(doc.original)+'&download=1';card.append(a,element('p','Ne pas utiliser comme document authentifié valide.'));}
+     }
      else if(filters.onDocument){
       card.append(element('p',name+' · '+(doc.display_reference||'')+' · Source provisoire non authentifiée'));if(doc.kind!=='invoice')nativeActions(card,doc.kind,doc.rid,doc.display_reference,name);
       const b=element('button',name+' · Vérifier la pièce '+(doc.display_reference||doc.rid));
