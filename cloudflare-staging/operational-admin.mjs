@@ -37,10 +37,23 @@ function mountProductionForm(root,getWriteHeaders,reload){
  const fields={};for(const [key,label,type] of [['day','Date de collecte','date'],['active_hens','Poules actives','number'],['eggs','Œufs collectés','number'],['rejected','Œufs rejetés','number'],['feed_grams','Aliments consommés (g)','number']]){
   const l=node('label',label),i=document.createElement('input');i.type=type;i.required=true;if(type==='number'){i.step='1';i.min='0';i.max='1000000000';}else{i.max=new Date().toISOString().slice(0,10);i.value=i.max;}fields[key]=i;l.append(i);form.append(l);
  }
- form.append(submit,status);root.append(form);
+ const mode=document.createElement('select'),modeLabel=node('label','Unité de saisie'),boxLabel=node('label','Caisses complètes de 30 œufs'),looseLabel=node('label','Œufs supplémentaires'),boxes=document.createElement('input'),loose=document.createElement('input'),preview=node('p','');
+ mode.name='production_unit';for(const [value,label] of [['eggs','Œufs'],['caisses','Caisses + œufs supplémentaires']]){const o=node('option',label);o.value=value;mode.append(o)}
+ boxes.name='caisses';loose.name='loose_eggs';for(const i of [boxes,loose]){i.type='number';i.min='0';i.step='1';i.value='0'}boxes.max='33333333';loose.max='29';
+ fields.eggs.name='eggs';const eggLabel=fields.eggs.parentElement;modeLabel.append(mode);boxLabel.append(boxes);looseLabel.append(loose);preview.setAttribute('role','status');
+ form.insertBefore(modeLabel,eggLabel);form.insertBefore(boxLabel,eggLabel);form.insertBefore(looseLabel,eggLabel);
+ const quantity=()=>{if(mode.value==='eggs')return fields.eggs.value===''?NaN:Number(fields.eggs.value);if(boxes.value===''||loose.value==='')return NaN;const c=Number(boxes.value),r=Number(loose.value);return Number.isSafeInteger(c)&&c>=0&&c<=33333333&&Number.isSafeInteger(r)&&r>=0&&r<30?c*30+r:NaN};
+ const valid=n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000000;
+ function refresh(){const n=quantity();preview.textContent=valid(n)?n+' œufs = '+Math.floor(n/30)+' caisse(s) + '+n%30+' œuf(s)':'Quantité à vérifier.'}
+ let previousMode='eggs';
+ function applyMode(){const byBox=mode.value==='caisses';if(byBox!== (previousMode==='caisses')){const oldMode=mode.value;mode.value=previousMode;const n=quantity();mode.value=oldMode;if(!valid(n)){mode.value=previousMode;preview.textContent='Corrigez la quantité avant de changer d’unité.';return}if(byBox){boxes.value=String(Math.floor(n/30));loose.value=String(n%30)}else fields.eggs.value=String(n);previousMode=oldMode}eggLabel.hidden=byBox;fields.eggs.disabled=byBox;fields.eggs.required=!byBox;boxLabel.hidden=looseLabel.hidden=!byBox;boxes.disabled=loose.disabled=!byBox;boxes.required=loose.required=byBox;refresh()}
+ mode.addEventListener('change',applyMode);for(const i of [fields.eggs,boxes,loose])i.addEventListener('input',refresh);
+ fields.eggs.value='0';applyMode();
+ form.append(preview,submit,status);root.append(form);
  let pending=null;form.addEventListener('submit',async e=>{
   e.preventDefault();if(submit.disabled)return;
-  const d={day:fields.day.value};for(const k of ['active_hens','eggs','rejected','feed_grams'])d[k]=Number(fields[k].value);
+  const d={day:fields.day.value,eggs:quantity()};for(const k of ['active_hens','rejected','feed_grams'])d[k]=Number(fields[k].value);
+  if(!valid(d.eggs)){status.textContent='Quantité de production invalide.';return;}
   if(d.rejected>d.eggs){status.textContent='Les rejets ne peuvent pas dépasser la collecte.';return;}
   const fingerprint=JSON.stringify(d);if(!pending||pending.fingerprint!==fingerprint)pending={fingerprint,id:crypto.randomUUID()};
   submit.disabled=true;status.textContent='Enregistrement…';
