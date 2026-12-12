@@ -92,3 +92,34 @@ export async function renderClientVerification(root,{getWriteHeaders,token}={}){
   actions.append(preview,el('p','Comparez le document reçu avec l’original enregistré. Le code seul ne garantit pas leur identité.'));
  }catch{status.textContent='Document inconnu, non publié ou inaccessible.';details.replaceChildren();actions.replaceChildren()}
 }
+
+
+// Invoice-local flow: retain the same native source, protected writes and archived bytes.
+export async function renderInvoiceAuthentication(root,{id,reference,getWriteHeaders}){
+ root.replaceChildren(el('h4','Authentification de la facture'),el('p','STAGING — document de test uniquement.'));
+ const status=el('p'),months=select({1:'1 mois',3:'3 mois',6:'6 mois',9:'9 mois',18:'18 mois'}),approve=el('input'),prepare=button('Préparer la facture authentifiée'),publish=button('Valider et authentifier'),preview=button('Aperçu du PDF final');
+ status.setAttribute('role','status');approve.type='checkbox';prepare.disabled=publish.disabled=preview.disabled=true;
+ root.append(status,label('Validité',months),label('J’autorise la signature et le cachet privés.',approve),prepare,preview,publish);
+ let pending=null,bytes=null,busy=false;
+ const post=async(data,binary=false)=>{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const r=await fetch(api,{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:JSON.stringify(data)});if(!r.ok)throw Error(r.status===403?'Autorisation refusée.':r.status===409?'État de la facture incompatible.':'Opération non confirmée.');return binary?new Uint8Array(await r.arrayBuffer()):r.json()};
+ const source=async()=>fetch('/api/admin/native-document-source?kind=invoice&record='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store'});
+ const state=await source();if(!state.ok||state.headers.get('x-document-state')!=='provisional'){status.textContent='Une source provisoire admissible est nécessaire. Un original existant ne sera pas remplacé.';return}
+ const cfg=await fetch(api,{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+ if(!cfg?.marksConfigured){status.textContent='Signature et cachet non configurés ou accès indisponible.';return}
+ if([1,3,6,9,18].includes(cfg.defaultValidityMonths))months.value=String(cfg.defaultValidityMonths);
+ const reset=()=>{pending=bytes=null;prepare.disabled=!approve.checked||busy;publish.disabled=preview.disabled=true};approve.onchange=months.onchange=reset;
+ prepare.onclick=async()=>{if(busy||!approve.checked)return;busy=true;prepare.disabled=true;months.disabled=approve.disabled=true;try{
+ const check=await source();if(!check.ok||check.headers.get('x-document-state')!=='provisional')throw Error('La facture n’est plus une source provisoire.');
+ const ref='ZP-DOC-STG-'+crypto.randomUUID().replaceAll('-','').toUpperCase(),r=await post({action:'prepare-native',reference:ref,type:'invoice',recordId:id,validityMonths:Number(months.value),confirmMarks:true});
+ const data=Uint8Array.from(atob(r.pdfBase64),v=>v.charCodeAt(0));if(r.reference!==ref||!pattern.test(r.token)||r.url!==base+r.token||hex(await crypto.subtle.digest('SHA-256',data))!==r.sha256)throw Error('Intégrité non confirmée.');
+ pending=r;bytes=data;preview.disabled=false;status.textContent='Contrôlez le PDF final avant de valider son authentification.';
+ await openPdfPreview(root,()=>data,(reference||'facture')+'.pdf',{title:'Aperçu de la facture à authentifier',allowDownload:false});publish.disabled=false;
+ }catch(e){status.textContent=e.message;pending=bytes=null;preview.disabled=publish.disabled=true}finally{busy=false;months.disabled=approve.disabled=false;prepare.disabled=!approve.checked}};
+ preview.onclick=()=>bytes&&openPdfPreview(root,()=>bytes,(reference||'facture')+'.pdf',{title:'Aperçu de la facture à authentifier',allowDownload:false});
+ publish.onclick=async()=>{if(busy||!pending||!bytes||!approve.checked)return;if(!window.confirm('Confirmer l’authentification et l’archivage de cette facture de test ?'))return;busy=true;publish.disabled=prepare.disabled=preview.disabled=true;months.disabled=approve.disabled=true;try{
+ const check=await source();if(!check.ok||check.headers.get('x-document-state')!=='provisional')throw Error('Un original existe déjà ou la facture a changé.');
+ const r=await post({action:'publish',token:pending.token,pdfBase64:b64(bytes),confirmFinal:true});if(r.sha256!==pending.sha256||r.status!=='valid')throw Error('Publication non confirmée.');
+ const token=pending.token,sha=pending.sha256;pending=bytes=null;status.textContent='Facture authentifiée · '+r.reference;
+ await openPdfPreview(root,async()=>{const original=await post({action:'pdf',token},true);if(hex(await crypto.subtle.digest('SHA-256',original))!==sha)throw Error('Intégrité non confirmée.');return original},(reference||'facture')+'.pdf',{title:'Original authentifié'});
+ }catch(e){status.textContent=e.message;publish.disabled=!pending;preview.disabled=!bytes;months.disabled=approve.disabled=false;prepare.disabled=!approve.checked}finally{busy=false}};
+}
