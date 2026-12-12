@@ -27,6 +27,9 @@ function value(key,v){
  return ['kind','document_kind','status','handover_mode'].includes(key)&&Object.hasOwn(translations,v)?translations[v]:String(v);
 }
 const url=action=>'/api/admin/operations?action='+action;
+const invoiceUrl=id=>'/api/admin/native-document-source?kind=invoice&record='+encodeURIComponent(id);
+export async function previewInvoice(id,reference){const {openPdfPreview}=await import('../verification/pdf-preview.mjs');return openPdfPreview(document.body,async()=>{const r=await fetch(invoiceUrl(id),{credentials:'same-origin',cache:'no-store'});if(!r.ok||!r.headers.get('content-type')?.startsWith('application/pdf'))throw Error('Facture indisponible');return new Uint8Array(await r.arrayBuffer())},(reference||'facture')+'.pdf',{title:'Aperçu de la facture',allowPrint:true});}
+function invoiceActions(parent,id,reference){const b=element('button','Aperçu de la facture');b.type='button';b.onclick=()=>previewInvoice(id,reference);const a=element('a','Télécharger la facture PDF');a.href=invoiceUrl(id)+'&download=1';a.download=(reference||'facture')+'.pdf';parent.append(b,document.createTextNode(' '),a);}
 export async function renderWorkspace(root,key,permissions,getWriteHeaders,notice='',filters={q:'',state:'all',offset:0}){
  const [title,,right]=workspaces[key];
  const writable=permissions.has(right)&&typeof getWriteHeaders==='function';
@@ -45,7 +48,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
   open.onclick=()=>{
    const form=element('form'),inputs={},profileInputs={},error=element('p');
    form.className='operation';error.setAttribute('role','alert');
-   form.append(element('h3',title),element('p',row.id||''));
+   form.append(element('h3',title),element('p',row.display_reference||row.id||''));
    const requestId=crypto.randomUUID();
    for(const field of fields){
     const label=element('label',field==='eggs'&&row.pricing_unit==='caisse'?'Quantité de caisses':field==='price'&&row.pricing_unit==='caisse'?'Prix par caisse (HTG)':labels[field]),input=element(choices[field]?'select':'input');
@@ -63,6 +66,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      label.textContent='Montant effectivement '+(op==='refund'?'remboursé':'reçu')+' (HTG)';
      input.step='0.01';input.min='0.01';input.max=(row.balance/100).toFixed(2);input.value=input.max;
     }
+    if(op==='edit'&&field==='price'){input.readOnly=true;label.textContent+=' · Tarif enregistré';}
     label.append(input);form.append(label);
    }
    if(key==='suppliers'&&op==='save'){
@@ -122,6 +126,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      if(!response.ok||!result.success){error.textContent=result.message||(cashOp?'Opération refusée. Vérifiez la référence, le règlement et les droits.':response.status===403?'Autorisation refusée.':'Opération refusée. Vérifiez le stock et la facture.');return}
      if(key==='orders'&&filters.openFolder&&op!=='delete-draft'){
       await filters.openFolder(row.id,'Enregistré · '+(result.id||row.id));
+      if(op==='issue'&&filters.onDocument)await previewInvoice(result.id,row.invoice_reference);
       if(op==='refund'&&filters.onDocument)await showPaper(result.id);
       if(op==='receipt'&&filters.onDocument){
        try{
@@ -166,7 +171,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     for(const d of result.reports)digest.append(element('p',d.period+' · '+d.start_day+' au '+d.end_day+' · '+d.days_recorded+' jour(s) renseigné(s) · '+(d.saleable==null?'Production à vérifier':d.saleable+' œufs commercialisables')+' · Coût enregistré '+(d.cost==null?'incomplet':htg(d.cost))+' · Situation au '+htTime(d.created)+' · '+(d.available<=0?'Réapprovisionnement à vérifier':d.available+' œufs disponibles')+' · Échéances fournisseurs '+d.suppliers+' · Réservations impayées '+d.unpaid+' · Retours à traiter '+d.pending));
     list.before(digest);
    }
-   for(const o of result.orders)cmd(history,o.customer_name+' · '+o.id+(o.review_return?' · À traiter':''),()=>filters.openFolder(o.id));
+   for(const o of result.orders)cmd(history,o.customer_name+' · '+(o.display_reference||o.id)+(o.review_return?' · À traiter':''),()=>filters.openFolder(o.id));
    list.before(history);
   }
  }
@@ -174,7 +179,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  for(const row of data.rows){
   const card=element('article'),details=element('dl');if(row.id)card.dataset.recordId=row.id;card.append(details);list.append(card);
   for(const [field,v] of Object.entries(row)){
-   if(labels[field])details.append(element('dt',field==='unit_price_centimes'&&row.pricing_unit==='caisse'?'Prix par caisse':labels[field]),element('dd',field==='pricing_unit'?(v==='caisse'?'Caisse':'Œuf (historique)'):value(field,v)));
+   if(labels[field])details.append(element('dt',field==='unit_price_centimes'&&row.pricing_unit==='caisse'?'Prix par caisse':labels[field]),element('dd',field==='customer_id'?(row.customer_name||'Client indisponible'):field==='id'&&key==='orders'?(row.display_reference||v):field==='invoice_id'?(row.invoice_reference||v||'—'):field==='pricing_unit'?(v==='caisse'?'Caisse':'Œuf (historique)'):value(field,v)));
   }
   if(key==='policy')action(card,'Configurer','configure',[],row);
   if(key==='individual-policy')action(card,'Configurer les droits','configure-individual',['reason'],row);
@@ -190,7 +195,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     const open=element('button','Ouvrir le dossier');open.onclick=()=>filters.openFolder(row.id);card.prepend(open);
    }
    if(focused){
-    card.prepend(element('h3',row.customer_name+' · '+(row.quote_reference||row.id)));
+    card.prepend(element('h3',(row.customer_name||'Client indisponible')+' · '+(row.display_reference||row.quote_reference||row.id)));
     card.append(element('p','Quantité remise · '+row.delivered_eggs+' / '+row.eggs+' œufs'));
     for(const r of data.receipts||[])card.append(element('p',r.day+' · '+(r.kind==='receipt'?'Reçu':'Remboursé')+' · '+(r.amount_centimes/100).toFixed(2)+' HTG · '+r.evidence_ref));
     for(const h of data.releases||[])card.append(element('p',h.recorded_at+' · Remise de '+h.eggs+' œufs'));
@@ -199,13 +204,14 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     if(row.next_action==='cancelled')card.append(element('p','Commande annulée · aucun remboursement en attente'));
     for(const doc of data.documents||[]){
      const name=({receipt:'Reçu',invoice:'Facture',delivery_note:'Bon de remise'})[doc.kind];
-     if(doc.original)card.append(element('p',name+' · Original enregistré · '+doc.original));
+     if(doc.original){card.append(element('p',name+' · Original enregistré · '+doc.original));if(doc.kind==='invoice'&&row.invoice_id===doc.rid&&filters.onDocument)invoiceActions(card,row.invoice_id,row.invoice_reference);}
      else if(filters.onDocument){
       const b=element('button',name+' · Vérifier la pièce '+doc.rid);
       b.onclick=()=>filters.onDocument({kind:doc.kind,id:doc.rid});card.append(b);
      }
     }
    }
+   if(row.invoice_id&&row.status!=='cancelled'&&filters.onDocument&&!(focused&&(data.documents||[]).some(d=>d.kind==='invoice'&&d.rid===row.invoice_id&&d.original)))invoiceActions(card,row.invoice_id,row.invoice_reference);
    if(row.status==='draft'&&!row.invoice_id){
     if(!row.quote_id)action(card,'Modifier','edit',['eggs','price'],row);
     action(card,'Émettre la facture','issue',[],row);

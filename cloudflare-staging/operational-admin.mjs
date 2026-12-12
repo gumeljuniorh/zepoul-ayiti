@@ -1,15 +1,16 @@
+import {previewInvoice} from './operations-ui.mjs';
 const money=v=>Number.isSafeInteger(v)?new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG'}).format(v/100):'—';
 const specs={
  audit:['Journal d’audit du personnel',[['actor_id','Acteur'],['action','Action'],['target_ref','Référence'],['recorded_at','Date et heure'],['reason','Motif administratif']]],
  inventory:['Inventaire',[['eggs_on_hand','Stock physique'],['reserved_eggs','Œufs réservés'],['available_eggs','Œufs disponibles'],['available_cartons','Caisses complètes (30 œufs)'],['loose_eggs','Œufs hors caisse'],['movement_count','Mouvements enregistrés']]],
  production:['Production',[['day','Date'],['active_hens','Poules actives'],['eggs','Œufs'],['rejected','Rejets'],['saleable_eggs','Œufs commercialisables'],['feed_grams','Aliment (g)'],['mortality','Mortalités signalées'],['stock_loss','Pertes sur stock'],['incident','Motif']]],
- orders:['Commandes',[['id','Référence'],['customer_id','Client'],['day','Date'],['status','Statut'],['eggs','Œufs (historique interne)'],['eggs','Caisses + reste (équivalent)',v=>Number.isSafeInteger(v)&&v>=0?Math.floor(v/30)+' + '+v%30+' œuf(s)':'—'],['unit_price_centimes','Prix par caisse', (v,r)=>money(r.pricing_unit==='caisse'?v:v*30)],['pricing_unit','Base tarifaire',v=>v==='caisse'?'Caisse':'Œuf (historique)'],['merchandise_centimes','Montant marchandises',money],['delivery_fee_centimes','Livraison',money]]],
- invoices:['Factures',[['id','Référence'],['customer_id','Client'],['day','Date'],['status','Statut'],['total_centimes','Total',money]]],
+ orders:['Commandes',[['display_reference','Référence',(v,r)=>v||r.id],['customer_name','Client',v=>v||'Client indisponible'],['day','Date'],['status','Statut'],['eggs','Œufs (historique interne)'],['eggs','Caisses + reste (équivalent)',v=>Number.isSafeInteger(v)&&v>=0?Math.floor(v/30)+' + '+v%30+' œuf(s)':'—'],['unit_price_centimes','Prix par caisse', (v,r)=>money(r.pricing_unit==='caisse'?v:v*30)],['pricing_unit','Base tarifaire',v=>v==='caisse'?'Caisse':'Œuf (historique)'],['merchandise_centimes','Montant marchandises',money],['delivery_fee_centimes','Livraison',money]]],
+ invoices:['Factures',[['display_reference','Référence',(v,r)=>v||r.id],['customer_name','Client',v=>v||'Client indisponible'],['day','Date'],['status','Statut'],['total_centimes','Total',money]]],
  'document-approvals':['Approbations documentaires',[['document_kind','Type'],['record_id','Document'],['verification_ref','Référence de vérification'],['approved_at','Approbation']]]
 };
 export const operationalKeys=Object.freeze(Object.keys(specs));
 const node=(tag,value)=>{const e=document.createElement(tag);e.textContent=value;return e};
-export async function renderOperational(root,key,{getWriteHeaders}={}){
+export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice=false}={}){
  if(!Object.hasOwn(specs,key))throw Error('unknown module');
  if(key==='audit')return renderAudit(root);
  const [title,columns]=specs[key];root.replaceChildren(node('h2',title),node('p','Chargement…'));
@@ -17,7 +18,7 @@ export async function renderOperational(root,key,{getWriteHeaders}={}){
  if(!response.ok)throw Error('access or service unavailable');
  const data=await response.json();if(data.success!==true||!Array.isArray(data.records))throw Error('invalid response');
  root.replaceChildren(node('h2',title),node('p','Consultation sécurisée · Données staging'));
- if(key==='orders'&&typeof getWriteHeaders==='function')mountOrderForm(root,getWriteHeaders,()=>renderOperational(root,key,{getWriteHeaders}));
+ if(key==='orders'&&typeof getWriteHeaders==='function'){const price=await fetch('/api/admin/quotes?tariff=1',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);if(Number.isSafeInteger(price?.defaultPriceCentimes)&&price.defaultPriceCentimes>0)mountOrderForm(root,getWriteHeaders,()=>renderOperational(root,key,{getWriteHeaders,canReadInvoice}),price.defaultPriceCentimes);else root.append(node('p','Tarif par caisse non configuré ou indisponible. Contactez la Direction.'));}
  if(key==='production'&&typeof getWriteHeaders==='function'){
   const inputs=await fetch('/api/admin/farm-inputs',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
   const lots=inputs?.lots?.filter?.(x=>x.category==='feed'&&['kg','g'].includes(x.unit)&&x.available_milli>0)??[];
@@ -26,8 +27,8 @@ export async function renderOperational(root,key,{getWriteHeaders}={}){
  }
  if(!data.records.length){root.append(node('p','Aucun enregistrement.'));return}
  const table=document.createElement('table'),head=document.createElement('thead'),hr=document.createElement('tr'),body=document.createElement('tbody');
- for(const [,label] of columns){const th=node('th',label);th.scope='col';hr.append(th)}head.append(hr);
- for(const record of data.records){const tr=document.createElement('tr');for(const [field,,format] of columns){const v=record[field];tr.append(node('td',format?format(v,record):String(v??'—')))}body.append(tr)}
+ for(const [,label] of columns){const th=node('th',label);th.scope='col';hr.append(th)}if(key==='invoices'&&canReadInvoice)hr.append(node('th','PDF'));head.append(hr);
+ for(const record of data.records){const tr=document.createElement('tr');for(const [field,,format] of columns){const v=record[field];tr.append(node('td',format?format(v,record):String(v??'—')))}if(key==='invoices'&&canReadInvoice){const td=node('td','');if(record.status==='issued'){const b=node('button','Aperçu'),a=node('a','Télécharger');b.type='button';b.onclick=()=>previewInvoice(record.id,record.display_reference);a.href='/api/admin/native-document-source?kind=invoice&record='+encodeURIComponent(record.id)+'&download=1';a.download=(record.display_reference||'facture')+'.pdf';td.append(b,document.createTextNode(' '),a);}tr.append(td)}body.append(tr)}
  table.append(head,body);const wrap=document.createElement('div');wrap.style.overflowX='auto';wrap.append(table);root.append(wrap,node('p','Au maximum 100 enregistrements récents.'));
 }
 
@@ -44,7 +45,7 @@ async function renderAudit(root){
  reset.addEventListener('click',()=>{form.reset();filters={};load(0)});prev.addEventListener('click',()=>load(Math.max(0,offset-100)));next.addEventListener('click',()=>load(offset+100));await load(0);
 }
 
-function mountOrderForm(root,getWriteHeaders,reload){
+function mountOrderForm(root,getWriteHeaders,reload,priceCentimes){
  const form=document.createElement('form'),status=node('p',''),submit=node('button','Créer le brouillon');status.setAttribute('role','status');submit.type='submit';
  const search=node('input',''),searchLabel=node('label','Rechercher un client par nom ou téléphone'),find=node('button','Rechercher'),selection=document.createElement('select'),selectionLabel=node('label','Client / Raison sociale'),feedback=node('p','');
  search.type='search';search.name='order_customer_search';search.placeholder='Nom ou téléphone';search.maxLength=200;find.type='button';selection.name='customer_id';selection.required=true;feedback.setAttribute('role','status');
@@ -55,7 +56,7 @@ function mountOrderForm(root,getWriteHeaders,reload){
  for(const row of data.rows){if(typeof row.id!=='string'||!row.id||typeof row.name!=='string')continue;const contact=row.profile?.phone||row.profile?.whatsapp||row.contact;const o=node('option',row.name+(contact?' · '+contact:''));o.value=row.id;selection.append(o)}feedback.textContent=selection.options.length===1?'Aucun client trouvé.':data.nextOffset!=null?'Affinez la recherche pour voir les autres clients.':'Sélectionnez le client souhaité.';selection.disabled=false;
  }catch{if(sequence===customerSequence)feedback.textContent='Liste indisponible. Réessayez la recherche.';}}
  find.addEventListener('click',loadCustomers);search.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();loadCustomers()}});search.addEventListener('input',()=>{++customerSequence;selection.disabled=true;selection.replaceChildren();feedback.textContent='Lancez la recherche pour sélectionner un client.'});loadCustomers();
- const fields={customer_id:selection};for(const [key,label] of [['caisses','Quantité de caisses (30 œufs)',''],['caisse_price','Prix par caisse (HTG)'],['delivery_fee','Livraison (HTG)']]){const l=node('label',label),i=document.createElement('input');i.type='number';i.name=key;i.required=true;i.step=key==='caisses'?'1':'0.01';i.min=key==='caisses'?'1':key==='caisse_price'?'0.01':'0';if(key==='delivery_fee')i.value='0';fields[key]=i;l.append(i);form.append(l)}
+ const fields={customer_id:selection};for(const [key,label] of [['caisses','Quantité de caisses (30 œufs)',''],['caisse_price','Prix par caisse (HTG)'],['delivery_fee','Livraison (HTG)']]){const l=node('label',label),i=document.createElement('input');i.type='number';i.name=key;i.required=true;i.step=key==='caisses'?'1':'0.01';i.min=key==='caisses'?'1':key==='caisse_price'?'0.01':'0';if(key==='delivery_fee')i.value='0';if(key==='caisse_price'){i.value=(priceCentimes/100).toFixed(2);i.readOnly=true;}fields[key]=i;l.append(i);form.append(l)}
  const priceNote=node('p','Prix exact par caisse de 30 œufs. Aucun arrondi automatique.');const total=node('p','');total.setAttribute('role','status');form.append(priceNote,total);
  const cents=value=>{const m=/^(\d+)(?:\.(\d{1,2}))?$/.exec(value);if(!m)return NaN;const n=Number(m[1])*100+Number((m[2]||'').padEnd(2,'0'));return Number.isSafeInteger(n)?n:NaN};
  function orderAmounts(){const count=Number(fields.caisses.value),price=cents(fields.caisse_price.value),delivery=cents(fields.delivery_fee.value);if(!Number.isSafeInteger(count)||count<=0||!Number.isSafeInteger(count*30)||!Number.isSafeInteger(price)||price<=0||!Number.isSafeInteger(delivery)||delivery<0||!Number.isSafeInteger(count*price+delivery)||count*price+delivery>1e12)return null;return {eggs:count*30,unit_price_centimes:price,pricing_unit:'caisse',delivery_fee_centimes:delivery,total:count*price+delivery}}
