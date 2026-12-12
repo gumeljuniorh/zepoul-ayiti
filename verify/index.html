@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="description" content="Vérifiez l’authenticité d’un document émis par GL Zepoul Peyi et comparez-le à son original archivé.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
+<meta name="referrer" content="no-referrer">
+<title>Vérification des documents | Zepoul Ayiti</title>
+<link rel="stylesheet" href="/verification/verify.css?v=20261209-verify5">
+<script src="/verification/verify.js?v=20261209-verify5" defer></script>
+</head>
+<body>
+<main>
+<header><img src="/logo-mark.jpg" alt="" width="56" height="56"><div><h1>ZEPOUL VERIFY</h1><p>Registre officiel des documents · GL Zepoul Peyi</p></div></header>
+<section aria-labelledby="verify-title">
+<h2 id="verify-title">Vérification des documents</h2>
+<p>Tous les documents PDF enregistrés par GL Zepoul Peyi peuvent être vérifiés ici : devis, attestations, contrats, factures, reçus et autres documents enregistrés. Scannez le QR code ou saisissez le code de vérification pour consulter l’original. Le code seul ne prouve pas l’authenticité du document qui vous a été remis.</p>
+<form id="lookup"><label for="token">Code de vérification</label><input id="token" name="token" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80" required><button>Vérifier</button></form>
+<p id="status" role="status" aria-live="polite">Aucun document sélectionné.</p>
+<div id="result" hidden>
+<dl id="metadata"></dl>
+<div class="document-panel">
+<h3>Original enregistré par GL Zepoul Peyi</h3>
+<p id="preview-status" role="status" aria-live="polite"></p>
+<div class="document-actions">
+<a id="download" class="action primary" download hidden>Télécharger le PDF original</a>
+<a id="open" class="action secondary" target="_blank" rel="noopener noreferrer" hidden>Ouvrir le PDF original</a>
+</div>
+<p class="preview-help">Vérifiez que toutes les informations du document reçu correspondent à celles de l’original : texte, noms, dates, montants, référence et, le cas échéant, signatures et cachets. En cas de différence, contactez GL Zepoul Peyi avant d’accepter le document.</p>
+<div id="preview-pages" aria-label="Aperçu de l’original enregistré" hidden></div>
+<p id="preview-note" role="status" aria-live="polite"></p>
+</div>
+<hr>
+<h3>Comparer le document reçu</h3>
+<p>Si vous disposez du PDF reçu, sélectionnez-le pour comparer son empreinte SHA-256 à celle de l’original. Le fichier reste sur votre appareil. Pour un document papier, comparez visuellement son contenu, sa date et sa référence avec l’original affiché.</p>
+<label for="check">Sélectionner le PDF reçu</label>
+<input type="file" accept="application/pdf,.pdf" id="check" disabled><p id="integrity" role="status" aria-live="polite"></p>
+</div>
+</section>
+<footer>GL Zepoul Peyi | Port-de-Paix, Haïti · <a href="/">Retour au site</a></footer>
+</main>
+</body>
+</html>

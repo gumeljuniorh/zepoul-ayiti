@@ -2,10 +2,11 @@
 const $=id=>document.getElementById(id);
 let current=null, seq=0, comparisonSeq=0, pdfUrl=null, controller=null;
 const admin=document.body?.dataset?.page==="admin";
+const staging=document.body?.dataset?.environment==="staging";
 const readToken=()=>$("token").value.replace(/\s+/g,"").toLowerCase();
 function adminActions(){if(!admin)return;const allowed=current?.ready&&["valid","pending","expired"].includes(current.d.status)&&current.token===readToken();$("verify-admin-actions").hidden=!current?.ready;$("verify-admin-revoke").disabled=!allowed;}
 const hex=arr=>Array.from(new Uint8Array(arr),b=>b.toString(16).padStart(2,"0")).join("");
-const documentTypes={"quotation":"Devis commercial","employment":"Attestation de travail","salary":"Attestation de salaire","employment_contract":"Contrat de travail","internship":"Attestation de stage","service_certificate":"Certificat de service","recommendation":"Lettre de recommandation","administrative_letter":"Lettre administrative","mission_order":"Ordre de mission","authorization":"Autorisation","power_of_attorney":"Procuration","meeting_minutes":"Procès-verbal","internal_decision":"Décision interne","invoice":"Facture","receipt":"Reçu de paiement","delivery_note":"Bon de livraison","purchase_order":"Bon de commande","payment_certificate":"Attestation de paiement","commercial_letter":"Correspondance commerciale","partnership_agreement":"Convention de partenariat","service_contract":"Contrat de prestation de services","supplier_certificate":"Attestation fournisseur","stock_certificate":"Attestation de stock","production_report":"Rapport de production","quality_certificate":"Certificat interne de qualité","other":"Autre document"};
+const documentTypes={"credit_note":"Avoir","refund_receipt":"Reçu de remboursement","return_note":"Bon de retour","quality_decision":"Décision qualité","retained_fee_certificate":"Justificatif de frais retenus","quotation":"Devis commercial","employment":"Attestation de travail","salary":"Attestation de salaire","employment_contract":"Contrat de travail","internship":"Attestation de stage","service_certificate":"Certificat de service","recommendation":"Lettre de recommandation","administrative_letter":"Lettre administrative","mission_order":"Ordre de mission","authorization":"Autorisation","power_of_attorney":"Procuration","meeting_minutes":"Procès-verbal","internal_decision":"Décision interne","invoice":"Facture","receipt":"Reçu de paiement","delivery_note":"Bon de livraison","purchase_order":"Bon de commande","payment_certificate":"Attestation de paiement","commercial_letter":"Correspondance commerciale","partnership_agreement":"Convention de partenariat","service_contract":"Contrat de prestation de services","supplier_certificate":"Attestation fournisseur","stock_certificate":"Attestation de stock","production_report":"Rapport de production","quality_certificate":"Certificat interne de qualité","other":"Autre document"};
 const statuses={
  pending:"Original enregistré — statut en attente",
  demo:"Démonstration — document fictif, sans valeur commerciale",
@@ -22,9 +23,9 @@ function releasePdf(){
  if(pdfUrl){URL.revokeObjectURL(pdfUrl);pdfUrl=null;}
 }
 async function api(token,kind,signal){
- return fetch("/api/verification",{method:"POST",headers:{"Content-Type":"application/json"},
+ return fetch(staging?"/api/staging/verify-document":"/api/verification",{method:"POST",headers:{"Content-Type":"application/json",...(staging?{"x-erp-write":"1"}:{})},
   body:JSON.stringify(token==="demo"?{demo:true,kind}:{token,kind}),
-  cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",signal});
+  cache:"no-store",credentials:staging?"same-origin":"omit",referrerPolicy:"no-referrer",signal});
 }
 async function loadPdf(c,n,signal){
  $("preview-status").textContent="Chargement et contrôle de l’intégrité du document…";
@@ -88,7 +89,7 @@ async function lookup(token){
   try{
    await loadPdf(current,n,signal);
    if(n!==seq||signal.aborted)return;
-   $("status").textContent=statuses[d.status];$("status").dataset.state=d.status;
+   $("status").textContent=(staging?"STAGING — document de test · ":"")+statuses[d.status];$("status").dataset.state=d.status;
   }catch{
    if(n!==seq||signal.aborted)return;
    releasePdf();$("status").textContent="Original non vérifié — consultation indisponible.";
