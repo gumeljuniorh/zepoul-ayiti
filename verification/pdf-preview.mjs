@@ -27,7 +27,7 @@ export async function renderPdfPreview(bytes,container,{lastOnly=false}={}){
 }
 
 /** ERP: view the same PDF bytes that the download button will save. No iframe, navigation or remote viewer. */
-export async function openPdfPreview(root,loadBytes,name,{title='Aperçu du document',allowDownload=true,allowPrint=false}={}){
+export async function openPdfPreview(root,loadBytes,name,{title='Aperçu du document',allowDownload=true,allowPrint=true}={}){
  const existing=root.querySelector('dialog.erp-pdf-preview');if(existing){existing.close();existing.remove()}
  const dialog=document.createElement('dialog');dialog.className='erp-pdf-preview';dialog.setAttribute('aria-label',title);
  const header=document.createElement('header'),heading=document.createElement('h2');heading.textContent=title;
