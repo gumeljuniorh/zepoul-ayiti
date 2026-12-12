@@ -55,18 +55,18 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    const requestId=crypto.randomUUID();
    let pos=null;
    if(op==='receipt'){
-    const mode=element('select'),tender=element('input'),ref=element('input'),received=element('input'),returned=element('input'),summary=element('p');
-    for(const [v,t] of [['cash','Espèces'],['bank','Virement bancaire'],['moncash','MonCash — intégration à configurer'],['natcash','NatCash — intégration à configurer']]){const o=element('option',t);o.value=v;mode.append(o)}
-    mode.name='pos_mode';tender.name='pos_tender';ref.name='pos_reference';received.name='pos_received';returned.name='pos_change_returned';
+    const mode=element('select'),tender=element('input'),ref=element('input'),received=element('input'),returned=element('input'),proof=element('input'),summary=element('p');
+    for(const [v,t] of [['cash','Espèces'],['bank','Virement bancaire'],['moncash','MonCash'],['natcash','NatCash']]){const o=element('option',t);o.value=v;mode.append(o)}
+    mode.name='pos_mode';tender.name='pos_tender';ref.name='pos_reference';received.name='pos_received';returned.name='pos_change_returned';proof.name='pos_proof';proof.maxLength=200;
     tender.type='text';tender.inputMode='decimal';tender.required=true;tender.value=(row.balance/100).toFixed(2);ref.maxLength=123;received.type=returned.type='checkbox';received.required=true;summary.setAttribute('role','status');
     const field=(t,i)=>{const l=element('label',t);l.append(i);form.append(l);return l};
-    field('Mode de paiement',mode);const tenderLabel=field('Montant remis par le client (HTG)',tender),refLabel=field('Référence bancaire réelle',ref),receivedLabel=field('Je confirme avoir effectivement reçu les fonds.',received),returnedLabel=field('Je confirme avoir rendu la monnaie calculée.',returned);form.append(summary);
+    field('Mode de paiement',mode);const tenderLabel=field('Montant remis par le client (HTG)',tender),refLabel=field('Référence réelle de transaction',ref),proofLabel=field('Référence de la preuve du crédit réel (relevé opérateur)',proof),receivedLabel=field('Je confirme avoir effectivement vérifié la réception des fonds.',received),returnedLabel=field('Je confirme avoir rendu la monnaie calculée.',returned);form.append(summary);
     const parse=()=>{const m=/^(\d+)(?:[.,](\d{1,2}))?$/.exec(tender.value.trim());return m?Number(m[1])*100+Number((m[2]||'').padEnd(2,'0')):NaN};
-    const recalc=()=>{const t=parse(),cash=mode.value==='cash',bank=mode.value==='bank',valid=Number.isSafeInteger(t)&&t>0&&t<=1e12&&Number.isSafeInteger(row.balance)&&row.balance>0;const change=valid&&cash?Math.max(0,t-row.balance):0;
-     refLabel.hidden=!bank;ref.required=bank;ref.disabled=!bank;returnedLabel.hidden=!change;returned.required=change>0;returned.disabled=!change;receivedLabel.hidden=!(cash||bank);received.disabled=!(cash||bank);tenderLabel.hidden=!(cash||bank);tender.disabled=!(cash||bank);
-     summary.textContent=!(cash||bank)?'Canal non configuré : aucun encaissement ne sera enregistré.':!valid||bank&&t>row.balance?'Montant invalide.': 'À encaisser : '+htg(Math.min(t,row.balance))+' · Monnaie à rendre : '+htg(change)+' · Reste à payer : '+htg(Math.max(0,row.balance-t));
+    const recalc=()=>{const t=parse(),cash=mode.value==='cash',mobile=['moncash','natcash'].includes(mode.value),electronic=!cash,valid=Number.isSafeInteger(t)&&t>0&&t<=1e12&&Number.isSafeInteger(row.balance)&&row.balance>0;const change=valid&&cash?Math.max(0,t-row.balance):0;
+     refLabel.hidden=!electronic;ref.required=electronic;ref.disabled=!electronic;proofLabel.hidden=!mobile;proof.required=mobile;proof.disabled=!mobile;returnedLabel.hidden=!change;returned.required=change>0;returned.disabled=!change;receivedLabel.hidden=false;received.disabled=false;tenderLabel.hidden=false;tender.disabled=false;
+     summary.textContent=!valid||electronic&&t>row.balance?'Montant invalide.': 'À encaisser : '+htg(Math.min(t,row.balance))+' · Monnaie à rendre : '+htg(change)+' · Reste à payer : '+htg(Math.max(0,row.balance-t));
     };
-    for(const input of [mode,tender,ref])input.addEventListener('input',()=>{received.checked=returned.checked=false;recalc()});mode.addEventListener('change',recalc);recalc();pos={mode,ref,received,returned,parse};
+    for(const input of [mode,tender,ref,proof])input.addEventListener('input',()=>{received.checked=returned.checked=false;recalc()});mode.addEventListener('change',recalc);recalc();pos={mode,ref,proof,received,returned,parse};
     fields=[];
    }
    for(const field of fields){
@@ -134,9 +134,9 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      if(key==='suppliers'&&op==='save'){const profile=Object.fromEntries(Object.entries(profileInputs).map(([k,input])=>[k,input.value.trim()]));if(row.id||Object.values(profile).some(Boolean))body.profile=profile;}
      if(op==='edit'&&row.pricing_unit==='caisse'){const m=/^(\d+)(?:\.(\d{1,2}))?$/.exec(inputs.price.value);if(!m||!Number.isSafeInteger(body.eggs)||body.eggs<=0){error.textContent='Quantité ou prix invalide.';return}body.eggs*=30;body.price=Number(m[1])*100+Number((m[2]||'').padEnd(2,'0'));body.pricing_unit='caisse'}
      if(pos){
-      const t=pos.parse(),cash=pos.mode.value==='cash',bank=pos.mode.value==='bank',balance=row.balance,change=cash?Math.max(0,t-balance):0;
-      if(!(cash||bank)||!Number.isSafeInteger(t)||t<=0||t>1e12||!Number.isSafeInteger(balance)||balance<=0||bank&&t>balance||!pos.received.checked||change>0&&!pos.returned.checked||bank&&!pos.ref.value.trim()){error.textContent='Vérifiez le montant, le canal et la réception réelle des fonds.';return}
-      Object.assign(body,{order_id:row.id,action:'receipt',payment_mode:pos.mode.value,expected_balance_centimes:balance,amount_centimes:Math.min(t,balance),cash_account:cash?'101':'102',reference:cash?'POS-CASH:'+requestId:'BANK:'+pos.ref.value.trim(),received_confirmed:true,tendered_centimes:t,change_centimes:change,change_returned:pos.returned.checked,reason:'Encaissement confirmé',day:new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date())});
+      const t=pos.parse(),cash=pos.mode.value==='cash',mobile=['moncash','natcash'].includes(pos.mode.value),electronic=!cash,balance=row.balance,change=cash?Math.max(0,t-balance):0;
+      if(!['cash','bank','moncash','natcash'].includes(pos.mode.value)||!Number.isSafeInteger(t)||t<=0||t>1e12||!Number.isSafeInteger(balance)||balance<=0||electronic&&t>balance||!pos.received.checked||change>0&&!pos.returned.checked||electronic&&!pos.ref.value.trim()||mobile&&!pos.proof.value.trim()){error.textContent='Vérifiez le montant, le canal et la réception réelle des fonds.';return}
+      Object.assign(body,{order_id:row.id,action:'receipt',payment_mode:pos.mode.value,expected_balance_centimes:balance,amount_centimes:Math.min(t,balance),cash_account:({cash:'101',bank:'102',moncash:'103',natcash:'104'})[pos.mode.value],reference:cash?'POS-CASH:'+requestId:pos.mode.value.toUpperCase()+':'+(mobile?pos.ref.value.trim().toUpperCase():pos.ref.value.trim()),...(mobile?{verification_method:'agent',proof_ref:pos.proof.value.trim()}:{}),received_confirmed:true,tendered_centimes:t,change_centimes:change,change_returned:pos.returned.checked,reason:'Encaissement confirmé',day:new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date())});
      }else if(cashOp){
       const amount=Math.round(body.amount*100);
       if(!Number.isSafeInteger(amount)||amount<=0||amount>row.balance){error.textContent='Montant invalide.';return}
