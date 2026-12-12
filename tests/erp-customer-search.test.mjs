@@ -26,3 +26,12 @@ test('name is the only required customer field and the profile editor restores o
  assert.equal(posts[1].profile.phone,null);assert.equal(posts[1].profile.email,row.profile.email);await new Promise(r=>setTimeout(r,20));
  }finally{globalThis.document=doc;globalThis.fetch=fetcher;dom.window.close()}
 });
+
+test('customer archive controls require director UI capability and a reason',async()=>{
+ const dom=new JSDOM('<main></main>',{url:'https://erp-staging.zepoulayiti.com/erp'}),doc=globalThis.document,fetcher=globalThis.fetch;globalThis.document=dom.window.document;const calls=[];let archived=0;
+ globalThis.fetch=async(url,options={})=>{calls.push({url,options});if(options.method==='POST'){archived=1;return Response.json({success:true})}return Response.json({success:true,rows:archived&&!url.includes('state=archived')?[]:[{id:'c',name:'Client',revision:archived,archived,profile:{}}],nextOffset:null})};
+ try{const root=document.querySelector('main'),headers=async()=>({'x-erp-write':'1'});await renderCommercial(root,'customers',{getWriteHeaders:headers});assert.ok(![...root.querySelectorAll('button')].some(b=>b.textContent==='Archiver'));
+ await renderCommercial(root,'customers',{getWriteHeaders:headers,canArchive:true});[...root.querySelectorAll('button')].find(b=>b.textContent==='Archiver').click();const reason=root.querySelector('[name=archive_reason]');assert.equal(reason.required,true);reason.value='Motif test';reason.closest('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));for(let i=0;i<50&&!root.textContent.includes('Client archivé.');i++)await new Promise(r=>setTimeout(r,10));assert.equal(JSON.parse(calls.find(c=>c.options.method==='POST').options.body).reason,'Motif test');
+ const state=root.querySelector('[name=customer_state]');state.value='archived';state.closest('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));for(let i=0;i<50&&![...root.querySelectorAll('button')].some(b=>b.textContent==='Restaurer');i++)await new Promise(r=>setTimeout(r,10));assert.ok([...root.querySelectorAll('button')].some(b=>b.textContent==='Restaurer'));assert.ok(![...root.querySelectorAll('button')].some(b=>b.textContent==='Modifier'));
+ }finally{globalThis.document=doc;globalThis.fetch=fetcher;dom.window.close()}
+});
