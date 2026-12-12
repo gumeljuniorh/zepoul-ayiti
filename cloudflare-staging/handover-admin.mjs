@@ -1,9 +1,11 @@
-export function mountHandover(root,{getWriteHeaders}={}){
+export function mountHandover(root,{getWriteHeaders,order}={}){
  const form=document.createElement("form"),status=document.createElement("p");status.setAttribute("role","status");
  const fields={order_id:"Référence de commande",eggs:"Quantité remise (œufs)",recipient:"Réceptionnaire",proof_ref:"Référence de preuve"};
  for(const [name,label] of Object.entries(fields)){
  const wrapper=document.createElement("label"),input=document.createElement("input");wrapper.textContent=label;input.name=name;input.required=true;
  if(name==="eggs"){input.type="number";input.min="1";input.step="1";}else input.maxLength=name==="recipient"?200:name==="proof_ref"?256:128;
+ if(order&&name==='order_id'){input.value=order.id;input.readOnly=true}
+ if(order&&name==='eggs'){input.max=String(order.eggs-order.delivered_eggs);input.value=input.max}
  wrapper.append(input);form.append(wrapper);
  }
  const button=document.createElement("button");button.textContent="Confirmer la remise";button.type="submit";form.append(button,status);

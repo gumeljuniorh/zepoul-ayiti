@@ -38,7 +38,8 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  const data=await res.json();
  if(!res.ok||!data.success){status.textContent=data.message||'Accès refusé. Vérifiez votre session.';return}
  function action(parent,title,op,fields=[],row={}){
-  if(!writable)return;
+  const cashOp=op==='receipt'||op==='refund';
+  if(cashOp?!permissions.has('payment.approve')||!getWriteHeaders:!writable)return;
   const open=element('button',title);open.type='button';parent.append(open);
   open.onclick=()=>{
    const form=element('form'),inputs={},profileInputs={},error=element('p');
@@ -57,6 +58,10 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      if(field==='amount'&&row.balance)input.max=row.balance;
     }else if(field==='hash'){input.type='file';input.accept='application/pdf'}
     else{input.maxLength=128;input.value=row[field]??''}
+    if(cashOp&&field==='amount'){
+     label.textContent='Montant effectivement '+(op==='refund'?'remboursé':'reçu')+' (HTG)';
+     input.step='0.01';input.min='0.01';input.max=(row.balance/100).toFixed(2);input.value=input.max;
+    }
     label.append(input);form.append(label);
    }
    if(key==='suppliers'&&op==='save'){
@@ -100,10 +105,16 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      }
      if(key==='suppliers'&&op==='save'){const profile=Object.fromEntries(Object.entries(profileInputs).map(([k,input])=>[k,input.value.trim()]));if(row.id||Object.values(profile).some(Boolean))body.profile=profile;}
      if(op==='edit'&&row.pricing_unit==='caisse'){const m=/^(\d+)(?:\.(\d{1,2}))?$/.exec(inputs.price.value);if(!m||!Number.isSafeInteger(body.eggs)||body.eggs<=0){error.textContent='Quantité ou prix invalide.';return}body.eggs*=30;body.price=Number(m[1])*100+Number((m[2]||'').padEnd(2,'0'));body.pricing_unit='caisse'}
+     if(cashOp){
+      const amount=Math.round(body.amount*100);
+      if(!Number.isSafeInteger(amount)||amount<=0||amount>row.balance){error.textContent='Montant invalide.';return}
+      Object.assign(body,{order_id:row.id,action:op,amount_centimes:amount,cash_account:body.cash,
+       reason:body.reason||'Encaissement confirmé',day:new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date())});
+     }
      const headers=await getWriteHeaders();
-     const response=await fetch(op==='confirm'?'/api/admin/orders/confirm':url(op),{method:'POST',credentials:'same-origin',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)});
+     const response=await fetch(cashOp?'/api/admin/order-cash':op==='confirm'?'/api/admin/orders/confirm':url(op),{method:'POST',credentials:'same-origin',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)});
      const result=await response.json();
-     if(!response.ok||!result.success){error.textContent=result.message||(response.status===403?'Autorisation refusée.':'Opération refusée. Vérifiez le stock et la facture.');return}
+     if(!response.ok||!result.success){error.textContent=result.message||(cashOp?'Opération refusée. Vérifiez la référence, le règlement et les droits.':response.status===403?'Autorisation refusée.':'Opération refusée. Vérifiez le stock et la facture.');return}
      await renderWorkspace(root,key,permissions,getWriteHeaders,'Enregistré · '+(result.id||body.id),filters);
     }catch{error.textContent='Confirmation indisponible. Réessayez sans changer les valeurs.'}
     finally{save.disabled=close.disabled=false}
@@ -144,7 +155,24 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     action(card,'Émettre la facture','issue',[],row);
     if(permissions.has('staff.manage'))action(card,'Supprimer le brouillon','delete-draft',['reason'],row);
    }else if(row.status==='draft')action(card,'Confirmer la commande','confirm',[],row);
-   action(card,'Annuler la commande','cancel',[],row);
+   const fmt=n=>(n/100).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' HTG';
+   if(row.customer_name)card.append(element('p',row.customer_name+' · Total '+fmt(row.total_centimes)+' · Avance '+fmt(row.advance_centimes)+' · Reste dû '+fmt(row.balance_due)));
+   if(row.next_action==='collect'){
+    card.append(element('p','Remise bloquée jusqu’au règlement intégral, livraison comprise.'));
+    action(card,'Enregistrer le règlement','receipt',['reference','amount','cash'],{...row,balance:row.balance_due});
+   }
+   if(row.next_action==='refund'){
+    card.append(element('p','À rembourser · '+fmt(row.advance_centimes)));
+    action(card,'Confirmer le remboursement effectué','refund',['reference','amount','cash','reason'],{...row,balance:row.advance_centimes});
+   }
+   if(['pickup','delivery'].includes(row.next_action)){
+    card.append(element('p','Commande intégralement réglée'));
+    if(permissions.has('handover.write')&&filters.onHandover){
+     const go=element('button',row.next_action==='pickup'?'Préparer le retrait':'Préparer la livraison');
+     go.onclick=()=>filters.onHandover(row);card.append(go);
+    }
+   }
+   if(row.status!=='cancelled'&&!row.delivered_eggs)action(card,'Annuler la commande','cancel',['reason'],row);
   }
   if(key==='sales'&&!row.approved_at&&row.status==='fulfilled')action(card,'Comptabiliser la vente','recognize',[],row);
   if(key==='payments')action(card,'Encaisser','collect',['reference','amount','cash'],row);
