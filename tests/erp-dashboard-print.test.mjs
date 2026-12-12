@@ -21,7 +21,7 @@ test('dashboard remainder and print presentation in Chromium',async()=>{
  assert.equal(await remainder.textContent(),'24');
  assert.equal(await page.locator('nav').isVisible(),true);
  await page.emulateMedia({media:'print'});
- for(const selector of ['nav','.top a','.key-panel','#erp>p','.dashboard-report form','.dashboard-report button','.dashboard-report a'])assert.equal(await page.locator(selector).isVisible(),false,selector);
+ for(const selector of ['nav','.top a','.key-panel','#erp>p','.dashboard-report form','.dashboard-report button','.dashboard-report a']){const matches=page.locator(selector);assert.ok(await matches.count()>0,selector);for(const match of await matches.all())assert.equal(await match.isVisible(),false,selector);}
  assert.equal(await remainder.isVisible(),true);
  assert.equal(await page.locator('footer').isVisible(),true);
  assert.equal(await page.locator('#erp').evaluate(e=>getComputedStyle(e).display),'block');
