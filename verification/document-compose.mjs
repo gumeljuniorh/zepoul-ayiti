@@ -4,11 +4,13 @@ import {inspectPdfContent} from "./pdf-content-bounds.mjs?v=20261209-docs6";
 
 // Preserve vector artwork and normalize small body text to Graham letterhead proportions. Only verified blank margins
 // may be cropped; never add a page solely for authentication.
-export async function composeAuthenticatedPdf(source,reg,mode,lib=globalThis.PDFLib,inspect=inspectPdfContent,placement=null){
+export async function composeAuthenticatedPdf(source,reg,mode,lib=globalThis.PDFLib,inspect=inspectPdfContent,placement=null,verificationBase='https://www.zepoulayiti.com/verification/#'){
  if(!lib)throw Error("Le moteur PDF n’est pas disponible.");
  const {PDFDocument,StandardFonts,rgb,PDFString}=lib;
  if(!["graham","original"].includes(mode))throw Error("Présentation non reconnue.");
- if(!reg||!/^[A-Z0-9-]{3,80}$/.test(reg.reference)||!/^[a-f0-9]{64}$/.test(reg.token)||reg.url!=="https://www.zepoulayiti.com/verification/#"+reg.token)throw Error("Référence de vérification invalide.");
+ const staging=verificationBase==='https://erp-staging.zepoulayiti.com/erp#verify=';
+ if(!staging&&verificationBase!=='https://www.zepoulayiti.com/verification/#')throw Error('Origine de vérification non autorisée.');
+ if(!reg||!/^[A-Z0-9-]{3,80}$/.test(reg.reference)||!/^[a-f0-9]{64}$/.test(reg.token)||reg.url!==verificationBase+reg.token||(staging&&!reg.reference.startsWith('ZP-DOC-STG-')))throw Error("Référence de vérification invalide.");
  let original;
  try{original=await PDFDocument.load(source,{updateMetadata:false});}catch{throw Error("PDF illisible, protégé ou non pris en charge.");}
  const pages=original.getPages();
@@ -39,7 +41,7 @@ export async function composeAuthenticatedPdf(source,reg,mode,lib=globalThis.PDF
  }));
  if(mode==="graham"&&grahamScale<.85)throw Error("Le contenu est trop dense pour le papier Graham sans réduction excessive. Choisissez « conserver l’original » ou réorganisez le PDF source.");
  const out=await PDFDocument.create();
- out.setTitle(reg.reference+" — GL Zepoul Peyi");out.setAuthor("GL Zepoul Peyi");out.setSubject("Original authentifié — ZEPOUL VERIFY");
+ out.setTitle(reg.reference+" — GL Zepoul Peyi");out.setAuthor("GL Zepoul Peyi");out.setSubject(staging?"Document de test — ZEPOUL VERIFY STAGING":"Original authentifié — ZEPOUL VERIFY");
  const font=await out.embedFont(StandardFonts.Helvetica),bold=await out.embedFont(StandardFonts.HelveticaBold),mono=await out.embedFont(StandardFonts.Courier);
  const navy=rgb(16/255,40/255,73/255),gold=rgb(200/255,161/255,47/255),slate=rgb(82/255,98/255,122/255);
  const logo=mode==="graham"?await out.embedJpg(Uint8Array.from(atob(logoB64),c=>c.charCodeAt(0))):null;
@@ -58,13 +60,13 @@ export async function composeAuthenticatedPdf(source,reg,mode,lib=globalThis.PDF
   p.drawRectangle({x,y,width:size,height:size,color:rgb(1,1,1)});
   for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(qr.isDark(r,c))p.drawRectangle({x:x+(c+4)*step,y:top-(r+5)*step,width:step,height:step,color:rgb(0,0,0)});
   const fit=(t,z,f=font)=>Math.min(z*s,avail/f.widthOfTextAtSize(t,z*s)*z*s);
-  const title="AUTHENTIFICATION DU DOCUMENT";
+  const title=staging?"STAGING — DOCUMENT DE TEST":"AUTHENTIFICATION DU DOCUMENT";
   write(p,title,tx,y+82*s,fit(title,8,bold),bold);
   write(p,"Code de vérification :",tx,y+66*s,8*s,font,slate);
   const first=reg.token.slice(0,32),second=reg.token.slice(32);
   write(p,first,tx,y+53*s,fit(first,7.5),font,rgb(0,0,0));
   write(p,second,tx,y+41*s,fit(second,7.5),font,rgb(0,0,0));
-  const url="www.zepoulayiti.com/verification/";
+  const url=staging?"erp-staging.zepoulayiti.com/erp":"www.zepoulayiti.com/verification/";
   const linkSize=fit(url,8),linkWidth=font.widthOfTextAtSize(url,linkSize);
   write(p,url,tx,y+24*s,linkSize,font,navy);
   line(p,tx,tx+linkWidth,y+22.5*s,navy,.45*s);

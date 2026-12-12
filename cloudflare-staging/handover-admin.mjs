@@ -1,18 +1,28 @@
-export function mountHandover(root,{getWriteHeaders}={}){
+export function mountHandover(root,{getWriteHeaders,order,onDone}={}){
  const form=document.createElement("form"),status=document.createElement("p");status.setAttribute("role","status");
+ const inputs={};
  const fields={order_id:"Référence de commande",eggs:"Quantité remise (œufs)",recipient:"Réceptionnaire",proof_ref:"Référence de preuve"};
  for(const [name,label] of Object.entries(fields)){
  const wrapper=document.createElement("label"),input=document.createElement("input");wrapper.textContent=label;input.name=name;input.required=true;
  if(name==="eggs"){input.type="number";input.min="1";input.step="1";}else input.maxLength=name==="recipient"?200:name==="proof_ref"?256:128;
+ if(name==='order_id'){input.type='hidden';wrapper.hidden=!order;if(order){input.value=order.id;wrapper.textContent='Commande : '+(order.display_reference||'Commande sélectionnée');input.readOnly=true}}
+ inputs[name]=input;
+ if(order&&name==='eggs'){input.max=String(order.eggs-order.delivered_eggs);input.value=input.max}
  wrapper.append(input);form.append(wrapper);
  }
  const button=document.createElement("button");button.textContent="Confirmer la remise";button.type="submit";form.append(button,status);
  let pending=null;
+ let selection=null,search='',offset=0,seq=0;
+ const node=(t,s)=>{const n=document.createElement(t);if(s!==undefined)n.textContent=s;return n};
+ const picker=node('section'),searchForm=node('form'),label=node('label','Client ou référence de commande'),query=node('input'),find=node('button','Rechercher'),results=node('div'),prev=node('button','Précédent'),next=node('button','Suivant');query.type='search';query.maxLength=128;label.append(query);find.type='submit';prev.type=next.type='button';searchForm.append(label,find);picker.append(node('h2','Commandes intégralement réglées'),searchForm,results,prev,next);
+ const choose=row=>{selection=row;inputs.order_id.value=row.id;inputs.eggs.max=String(row.remaining_eggs);inputs.eggs.value=inputs.eggs.max;status.textContent=row.display_reference+' · '+row.customer_name+' · '+row.remaining_eggs+' œufs à remettre';button.disabled=false;};
+ async function load(n){if(pending)return;const token=++seq;selection=null;inputs.order_id.value='';inputs.eggs.value='';inputs.eggs.removeAttribute('max');button.disabled=true;prev.disabled=next.disabled=true;results.replaceChildren(node('p','Chargement…'));try{const r=await fetch('/api/admin/handover?'+new URLSearchParams({q:search,offset:String(n)}),{credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok||!d.success||!Array.isArray(d.rows))throw Error();if(token!==seq)return;offset=n;results.replaceChildren();for(const row of d.rows){const b=node('button',row.display_reference+' · '+row.customer_name+' · '+row.remaining_eggs+' œufs · '+(row.handover_mode==='delivery'?'Livraison':'Retrait'));b.type='button';b.onclick=()=>{if(!pending)choose(row)};results.append(b)}if(!d.rows.length)results.append(node('p','Aucune commande éligible à la remise.'));prev.disabled=n===0;next.disabled=d.nextOffset!==n+50;}catch{if(token===seq)results.replaceChildren(node('p','Liste indisponible. Réessayez.'));}}
+ searchForm.onsubmit=e=>{e.preventDefault();search=query.value.trim();load(0)};prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);
  form.addEventListener("submit",async e=>{
  e.preventDefault();if(button.disabled)return;
  if(typeof getWriteHeaders!=="function"){status.textContent="Session sécurisée non configurée.";return;}
  const payload=Object.fromEntries(new FormData(form));payload.eggs=Number(payload.eggs);
- if(!Number.isSafeInteger(payload.eggs)||payload.eggs<=0)return;
+ if(!payload.order_id||!Number.isSafeInteger(payload.eggs)||payload.eggs<=0||payload.eggs>Number(inputs.eggs.max))return;
  const key=JSON.stringify(payload);
  if(pending&&pending.key!==key){status.textContent="Une remise précédente reste à vérifier. Réessayez avec les mêmes données.";return;}
  pending??={key,id:crypto.randomUUID()};button.disabled=true;
@@ -20,7 +30,7 @@ export function mountHandover(root,{getWriteHeaders}={}){
  const headers=new Headers(await getWriteHeaders());headers.set("Content-Type","application/json");
  const response=await fetch("/api/admin/handover",{method:"POST",credentials:"same-origin",headers,body:JSON.stringify({...payload,id:pending.id})});
  const result=await response.json();if(!response.ok||result.success!==true)throw Error("remise non confirmée");
- status.textContent="Remise enregistrée : "+result.handover.id;pending=null;form.reset();
- }catch{status.textContent="Remise non confirmée. Vérifiez la commande ou réessayez sans modifier les données.";}finally{button.disabled=false;}
- });root.replaceChildren(form);
+ status.textContent="Remise enregistrée : "+(result.handover.display_reference||'confirmée');pending=null;form.reset();if(onDone)await onDone();else if(!order)await load(offset);
+ }catch{status.textContent="Remise non confirmée. Vérifiez la commande ou réessayez sans modifier les données.";}finally{button.disabled=!order&&!selection;}
+ });root.replaceChildren(...(order?[form]:[picker,form]));if(!order)load(0);
 }
