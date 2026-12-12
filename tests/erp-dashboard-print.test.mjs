@@ -11,8 +11,10 @@ test('dashboard remainder and print presentation in Chromium',async()=>{
  await page.route('https://erp-staging.zepoulayiti.com/**',async route=>{
  const path=new URL(route.request().url()).pathname;
  if(path==='/erp')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="fr"><head><link rel="stylesheet" href="/erp-shell.css"></head><body><a class="skip">Aller</a><header class="top"><h1>ZEPOUL AYITI</h1><a>Déconnexion</a></header><main id="erp"><p>Direction générale</p><nav>Modules</nav><section><div id="report"></div></section><section class="key-panel">Sécurité</section></main><footer>GL ZEPOUL PEYI</footer><script type="module">import {renderDashboard} from "/dashboard.mjs"; await renderDashboard(document.querySelector("#report"));</script></body></html>'});
- if(path==='/erp-shell.css'||path==='/dashboard.mjs')return route.fulfill({contentType:path.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(new URL('../cloudflare-staging'+path,import.meta.url),'utf8')});
- if(path==='/api/admin/dashboard')return route.fulfill({json:{success:true,currency:'HTG',scope:'selected_period',period:{from:'2026-12-01',to:'2026-12-11'},metrics:{},current:{available_eggs:294,available_cartons:9},controls:{},expense_breakdown:[],trends:[]}});
+ if(path==='/erp-shell.css'||path==='/dashboard.mjs'||path==='/statements.mjs')return route.fulfill({contentType:path.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(new URL('../cloudflare-staging'+path,import.meta.url),'utf8')});
+ if(['/verification/pdf-preview.mjs','/verification/graham-logo.mjs','/verification/vendor/pdf-lib-1.17.1.min.js','/verification/vendor/pdfjs-4.10.38/pdf.mjs','/verification/vendor/pdfjs-4.10.38/pdf.worker.mjs'].includes(path))
+  return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('..'+path,import.meta.url))});
+ if(path==='/api/admin/dashboard')return route.fulfill({json:{success:true,currency:'HTG',scope:'selected_period',period:{from:'2026-12-01',to:'2026-12-11'},metrics:{eggs:125},current:{available_eggs:294,available_cartons:9},controls:{},expense_breakdown:[],trends:[]}});
  return route.abort();
  });
  await page.goto('https://erp-staging.zepoulayiti.com/erp');
@@ -27,5 +29,9 @@ test('dashboard remainder and print presentation in Chromium',async()=>{
  assert.equal(await page.locator('#erp').evaluate(e=>getComputedStyle(e).display),'block');
  await page.emulateMedia({media:'screen'});
  assert.equal(await page.locator('nav').isVisible(),true);
+ await page.getByText('Générer le PDF').click({timeout:5000});
+ await page.locator('dialog canvas').first().waitFor({timeout:10000});
+ await page.locator('dialog button:enabled').filter({hasText:'Imprimer le PDF'}).waitFor({timeout:5000});
+ assert.equal(await page.getByText('Télécharger le PDF').isEnabled(),true);
  }finally{await browser.close()}
 });
