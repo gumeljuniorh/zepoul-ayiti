@@ -28,3 +28,9 @@ test('history dates validate, retain customer filter and reset independently',as
  const reset=[...root.querySelectorAll('button')].find(b=>b.textContent==='Toutes les dates');reset.click();assert.equal(calls.at(-1),'/api/admin/history?offset=0&customer=customer-1');await new Promise(r=>setTimeout(r,10));
  }finally{globalThis.document=doc;globalThis.fetch=fetcher;dom.window.close();}
 });
+
+test('quote history clearly distinguishes a quotation from a recognized sale',async()=>{
+ const dom=new JSDOM('<main></main>',{url:'https://erp-staging.zepoulayiti.com/erp'}),doc=globalThis.document,fetcher=globalThis.fetch;globalThis.document=dom.window.document;
+ globalThis.fetch=async()=>Response.json({success:true,rows:[{day:'2026-12-11',customer_id:'c',kind:'quote',reference:'ZP-DEV-STG-TEST',status:'approved',amount_centimes:600000}],nextOffset:null});
+ try{const root=document.querySelector('main');await renderCommercial(root,'history');assert.match(root.textContent,/Ne pas additionner/);assert.deepEqual([...root.querySelectorAll('tbody td')].slice(2,5).map(x=>x.textContent),['Devis','ZP-DEV-STG-TEST','Approuvé']);}finally{globalThis.document=doc;globalThis.fetch=fetcher;dom.window.close();}
+});
