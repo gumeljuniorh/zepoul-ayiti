@@ -13,7 +13,7 @@ export async function renderSettings(root,{getWriteHeaders}={}){
  for(const v of [1,3,6,9,18]){const o=el('option',v+' mois');o.value=String(v);months.append(o)}months.value=String(settings.verifyMonths);months.name='verifyMonths';
  price.type='text';price.inputMode='decimal';price.maxLength=10;price.name='quotePrice';price.value=settings.quotePriceCentimes===null?'':(settings.quotePriceCentimes/100).toFixed(2);
  reason.required=true;reason.maxLength=128;reason.name='reason';save.type='submit';
- form.append(el('h3','Valeurs proposées à la création'),label('Durée de vérification par défaut',months),label('Prix proposé par caisse (HTG, facultatif)',price),el('p','Un prix vide ne propose aucun tarif. Le prix peut comporter deux décimales. Les valeurs proposées restent modifiables dans chaque nouveau document.'),label('Motif de modification',reason),save,message);
+ form.append(el('h3','Tarif commercial et durée de vérification'),label('Durée de vérification par défaut',months),label('Tarif officiel par caisse (HTG)',price),el('p','Le tarif enregistré est obligatoire pour les nouveaux devis et commandes. Il ne peut pas être modifié dans les formulaires commerciaux. Un tarif vide bloque les nouvelles créations. Les documents et commandes existants conservent leurs prix.'),label('Motif de modification',reason),save,message);
  root.append(section,form);
  await reservationSettings(root,getWriteHeaders,()=>renderSettings(root,{getWriteHeaders}));
  await renderOfficialMarks(root,{getWriteHeaders});
