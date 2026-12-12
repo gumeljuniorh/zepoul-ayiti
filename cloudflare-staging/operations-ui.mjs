@@ -228,7 +228,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  }
 }
 
-const commercialApi='/api/admin/commercial';
+const commercialApi='/api/admin/order-policies';
 const htTime=s=>new Intl.DateTimeFormat('fr-FR',{timeZone:'America/Port-au-Prince',dateStyle:'short',timeStyle:'short'}).format(s*1000)+' (Haïti)';
 const htg=n=>(n/100).toFixed(2)+' HTG';
 async function showPaper(id){
