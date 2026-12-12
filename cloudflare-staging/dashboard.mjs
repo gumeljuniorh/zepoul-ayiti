@@ -24,8 +24,31 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard')
    content.append(el('h3','Contrôles comptables'),list({pending_postings:'Écritures en attente',unvalued_movements:'Mouvements non valorisés',journal_difference_centimes:'Écart comptable'},data.controls));
    content.append(el('h3','Dépenses enregistrées par catégorie'),table([['classification','Classification'],['category','Catégorie'],['expense_centimes','Montant HTG']],data.expense_breakdown));
    content.append(el('h3','Évolution de l’activité'),table([['period','Période'],['revenue_centimes','CA'],['accounted_expense_centimes','Charges'],['recorded_result_centimes','Résultat'],['eggs','Œufs'],['laying_rate','Taux de ponte']],data.trends));
-   const csv=el('a','Exporter les séries CSV');const download=new URL(report);download.searchParams.set('format','csv');csv.href=download.pathname+download.search;const print=el('button','Imprimer / Enregistrer en PDF');print.type='button';print.addEventListener('click',()=>window.print());content.append(csv,print);
+   const csv=el('a','Exporter les séries CSV');const download=new URL(report);download.searchParams.set('format','csv');csv.href=download.pathname+download.search;content.append(csv);
+   const {attachReport}=await import('./statements.mjs');
+   if(!signal.aborted)attachReport(content,'dashboard',()=>dashboardModel(data));
   }catch{if(!signal.aborted)status.textContent='Données indisponibles, période invalide ou accès non autorisé.';}finally{if(!signal.aborted)submit.disabled=false;}
  }
  form.addEventListener('submit',e=>{e.preventDefault();load();});await load();
+}
+
+function dashboardModel(data){
+ const {from,to}=data.period;
+ const section=(name,labels,values)=>({
+  headers:[name,'Valeur'],widths:[348,160],right:1,
+  rows:Object.entries(labels).map(([k,label])=>[label,format(k,values?.[k])])
+ });
+ const current=data.current;
+ if(!Object.values(data.metrics).some(Number.isFinite))throw Error('Indicateurs indisponibles');
+ const sections=[
+  section('Indicateurs de la période',metricLabels,data.metrics),
+  section('Situation actuelle hors période · coût moyen pondéré',currentLabels,{...current,
+   available_loose_eggs:Number.isSafeInteger(current?.available_eggs)&&current.available_eggs>=0?current.available_eggs%30:null}),
+  section('Contrôles · mouvements non valorisés exclus de la valeur',{pending_postings:'Écritures en attente',unvalued_movements:'Mouvements non valorisés',journal_difference_centimes:'Écart comptable'},data.controls)
+ ];
+ if(data.expense_breakdown?.length)sections.push({headers:['Classification','Catégorie','Montant HTG'],widths:[174,184,150],right:2,
+  rows:data.expense_breakdown.map(r=>[r.classification??'Non disponible',r.category??'Non disponible',format('expense_centimes',r.expense_centimes)])});
+ if(data.trends?.length)sections.push({headers:['Période','CA','Charges','Résultat','Œufs','Ponte'],widths:[72,95,95,95,70,81],right:1,
+  rows:data.trends.map(r=>[r.period,...['revenue_centimes','accounted_expense_centimes','recorded_result_centimes','eggs','laying_rate'].map(k=>format(k,r[k]))])});
+ return {title:'Tableau de bord',period:'Du '+from+' au '+to,sections};
 }
