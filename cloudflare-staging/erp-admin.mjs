@@ -145,7 +145,7 @@ export async function mountERP(root,{getWriteHeaders}={}){
  }
  if(options.lot){
   const lot=[...target.querySelectorAll('select[name=lot_id]')].find(s=>s.closest('form')?.querySelector('[name=cash_account]')&&[...s.options].some(o=>o.value===options.lot));
-  if(lot){lot.value=options.lot;lot.focus()}
+  if(lot){lot.value=options.lot;lot.dispatchEvent(new Event("change"));lot.focus()}
  }
  }catch{target.textContent='Module indisponible.'}}
  const modules=new Map();

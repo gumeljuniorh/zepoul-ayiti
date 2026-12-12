@@ -21,6 +21,28 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders}){
    if(type==='select'){const blank=el('option','Sélectionner…');blank.value='';input.append(blank);for(const [value,caption] of Object.entries(options||{})){const o=el('option',caption);o.value=value;input.append(o)}}else{input.type=type;input.maxLength=200;if(type==='text'&&options==='decimal')input.inputMode='decimal'}
    input.value=initial;l.append(input);f.append(l);inputs[name]=input;
   }
+  if(action==='purchase'){
+   const price=el('input'),l=el('label','Prix unitaire (HTG, facultatif)'),ok=el('input'),receipt=el('label','Marchandises réellement reçues et quantités contrôlées');
+   price.name='unit_cost';price.inputMode='decimal';l.append(price);
+   ok.type='checkbox';ok.name='received';ok.required=true;receipt.prepend(ok);
+   f.insertBefore(l,inputs.cost.parentNode);f.append(receipt);
+   const total=()=>{
+    inputs.cost.readOnly=!!price.value.trim();price.setCustomValidity('');
+    if(!inputs.cost.readOnly)return;
+    try{
+     const n=(BigInt(scaled(inputs.quantity.value,3))*BigInt(scaled(price.value,2))+500n)/1000n;
+     if(n<=0n||n>1000000000n)throw Error();
+     inputs.cost.value=(Number(n)/100).toFixed(2);
+    }catch{inputs.cost.value='';price.setCustomValidity('Vérifiez la quantité et le prix unitaire.')}
+   };
+   price.oninput=inputs.quantity.oninput=total;
+  }
+  if(action==='payment'){
+   inputs.lot_id.addEventListener('change',()=>{
+    const lot=d.lots.find(x=>x.id===inputs.lot_id.value);
+    inputs.amount.value=lot?(lot.payable_centimes/100).toFixed(2):'';
+   });
+  }
   const submit=el('button','Enregistrer'),result=el('p');submit.type='submit';result.setAttribute('role','status');f.append(submit,result);forms.append(section);let pending=null;
   f.addEventListener('submit',async e=>{e.preventDefault();if(submit.disabled)return;try{
    const values=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value.trim()]));const payload={action,...convert(values)},fingerprint=JSON.stringify(payload);
