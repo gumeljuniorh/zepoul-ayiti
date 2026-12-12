@@ -26,6 +26,8 @@ export async function renderFinance(root,{getWriteHeaders}={}){
  for(const [label] of columns){const th=node('th',label);th.scope='col';hr.append(th)}head.append(hr);t.append(head);
  const body=document.createElement('tbody');for(const row of rows){const tr=document.createElement('tr');for(const [,get] of columns)tr.append(node('td',get(row)));body.append(tr)}t.append(body);section.append(t);
  }
+ table('Trésorerie par canal',[['Compte',r=>r.name],['Solde comptabilisé',r=>money(r.balance_centimes)]],data.treasury);
+ if(Array.isArray(data.treasury)&&data.treasury.length&&data.treasury.every(r=>Number.isSafeInteger(r.balance_centimes)))section.append(node('p','Trésorerie consolidée : '+money(data.treasury.reduce((sum,r)=>sum+r.balance_centimes,0))));
  table('Résultats mensuels',[['Période',r=>r.period],['Revenus',r=>money(r.revenue_centimes)],['Charges',r=>money(r.expense_centimes)],['Résultat',r=>money(r.recorded_result_centimes)]],data.monthly);
  table('Affectations trimestrielles',[['Période',r=>r.period],['Réserve',r=>money(r.reserve_centimes)],['Dividende maximal',r=>money(r.maximum_dividend_centimes)],['Rapprochement',r=>r.reconciled===1?'Conforme':'À revoir']],data.allocations);
  const bank=document.createElement('section'),cost=document.createElement('section');section.append(cost,bank);root.replaceChildren(section);mountCostHistory(cost);await mountBankReconciliation(bank,{getWriteHeaders});
