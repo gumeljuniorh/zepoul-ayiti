@@ -4,7 +4,7 @@ import { sync } from './scripts/sync-components.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 const read = file => readFileSync(new URL(file, import.meta.url), 'utf8');
-const pages = ['index.html', 'about.html', 'expertise.html', 'services.html', 'vision.html', 'communications.html', 'social/index.html'];
+const pages = ['index.html', 'about.html', 'expertise.html', 'services.html', 'vision.html', 'communications.html', 'social.html'];
 const expected = ["Accueil","Nos produits","Notre entreprise","Contact","Demander une cotation"];
 for (const file of pages) {
   test(`${file}: coherent navigation and accessible mobile control`, () => {
@@ -14,18 +14,18 @@ for (const file of pages) {
     assert.match(html, /aria-controls="mobile-menu"/);
     assert.match(html, /data-menu-target="mobile-menu"/);
     assert.equal((html.match(/<h1\b/g) || []).length, 1);
-    assert.match(html, /design\.css\?v=/);
+    assert.match(html, /(?:home|[a-z]+-design)-bundle\.css\?v=/);
     assert(!nav.includes('communications.html'));
   });
 }
-test('home preserves all functional quote controls and endpoint', () => {
-  const html = read('index.html');
+test('dedicated quote page preserves all functional controls and endpoint', () => {
+  const html = read('cotation.html');
   assert.match(html, /<form[^>]*id="quote-form"[^>]*action="\/api\/quote"[^>]*method="POST"/);
   for (const id of ['frequency','vol','zone','details','inst','email','phone','quote-whatsapp-prepare','quote-whatsapp-open','quote-whatsapp-message','form-status']) assert(html.includes(`id="${id}"`));
   assert.match(html, /class="cf-turnstile"/);
   assert.match(html, /name="_honey"/);
-  assert.match(html, /data-inventory-panel data-commercialisation="preparation" hidden/);
-  assert.match(html, /<video[^>]*controls muted autoplay loop playsinline preload="none"/);
+  assert.match(read("index.html"), /data-inventory-panel data-commercialisation="preparation" hidden/);
+  assert.match(read("index.html"), /<video[^>]*controls muted autoplay loop playsinline preload="none"/);
 });
 test('only the public long-term objective remains, without invented current production', () => {
   const home = read('index.html');
@@ -54,9 +54,9 @@ test('communications retain their three real dates and zoom controls', () => {
   assert.match(html,/data-lightbox-close/);
 });
 test('official social destinations and QR page remain available', () => {
-  const html = read('social/index.html');
+  const html = read('social.html');
   for(const url of ['https://www.facebook.com/p/Zepoul-Ayiti-61578818947873/','https://www.instagram.com/zepoul_ayiti/','https://www.tiktok.com/@zepoul.ayiti','https://x.com/Zepoul_Ayiti','https://wa.me/50944975668']) assert(html.includes(url));
-  assert(existsSync(new URL('social/index.html',import.meta.url)));
+  assert(existsSync(new URL('social.html',import.meta.url)));
 });
 
 
@@ -114,9 +114,9 @@ test('operational editorial copy does not activate or fabricate stock', () => {
 });
 
 test('editorial revision preserves essential commercial and privacy distinctions', () => {
-  assert(read('index.html').includes('La cotation ne vaut pas confirmation de commande.'));
-  assert(read('index.html').includes('Cet envoi est distinct du formulaire.'));
-  assert(read('services.html').includes('Les commandes sont soumises aux disponibilités confirmées.'));
+  assert(read('cotation.html').includes('Votre demande ne confirme pas une commande.'));
+  assert(read('cotation.html').includes("Cette option est différente de l'envoi en ligne."));
+  assert(read('services.html').includes('Avant toute commande, notre équipe confirme la disponibilité des œufs'));
   assert(read('services.html').includes('Analyse de votre demande'));
   const privacy = read('politique-confidentialite.html');
   for (const term of ['La durée de conservation n’est pas encore définie.', 'Google Apps Script et Google Sheets', 'Vos droits', 'ni vendues ni louées']) assert(privacy.includes(term));
@@ -132,8 +132,8 @@ test('footers contain only the requested identity, communications, social and le
   for (const file of footerPages) {
     const html = read(file);
     const footer = html.match(/<footer\b[^>]*>[\s\S]*?<\/footer>/)[0];
-    const prefix = file.startsWith('social/') ? '../' : '';
-    assert.deepEqual([...footer.matchAll(/<a\b[^>]*href="([^"]+)"/g)].map(m => m[1]), ['mailto:commercial@zepoulayiti.com', 'https://wa.me/50944975668', prefix + 'communications.html', ...socialLinks, prefix + 'mentions-legales.html', prefix + 'politique-confidentialite.html'], file);
+    const extra = file === 'index.html' ? ['/social/'] : [];
+    assert.deepEqual([...footer.matchAll(/<a\b[^>]*href="([^"]+)"/g)].map(m => m[1]), ['mailto:commercial@zepoulayiti.com', 'https://wa.me/50944975668', '/communications/', ...extra, ...socialLinks, '/mentions-legales/', '/politique-confidentialite/'], file);
     for (const text of ['Zepoul Ayiti', 'GL Zepoul Peyi', 'Port-de-Paix, Haïti', '© 2026 GL Zepoul Peyi. Tous droits réservés.']) assert(footer.includes(text), file);
     assert(!footer.includes('Découvrir'), file);
     assert(!/footer-tagline|#commande/.test(footer), file);
@@ -237,12 +237,14 @@ test('mobile menu closes on outside click and when switching to desktop', () => 
   assert.equal(h.menu.getAttribute('aria-hidden'), 'true');
 });
 
-test('Contact destination includes company, email and WhatsApp before the unchanged quote form', () => {
+test('Contact destination includes company, email, WhatsApp and a quote link', () => {
   const html = read('index.html');
-  const intro = html.slice(html.indexOf('id="commande"'), html.indexOf('<form class="order-box"'));
-  const config = JSON.parse(read('shared/site.json'));
+  assert(html.includes('href="/contact/"'));
+  const intro = read('contact.html').split('<main')[1].split('</main>')[0];
+  const config = {brand:'Zepoul Ayiti',company:'GL Zepoul Peyi',email:'commercial@zepoulayiti.com',whatsapp:'https://wa.me/50944975668'};
+  assert(read('contact.html').includes('href="/cotation/"'));
   assert(intro.includes(config.brand));
-  assert(intro.includes(config.company));
+  assert(read('contact.html').includes(config.company));
   assert(intro.includes('href="mailto:' + config.email + '"'));
   assert(intro.includes('href="' + config.whatsapp + '"'));
 });
