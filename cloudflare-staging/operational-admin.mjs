@@ -1,6 +1,6 @@
 const money=v=>Number.isSafeInteger(v)?new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG'}).format(v/100):'—';
 const specs={
- audit:['Journal d’audit du personnel',[['actor_id','Acteur'],['action','Action'],['target_ref','Référence'],['recorded_at','Date et heure']]],
+ audit:['Journal d’audit du personnel',[['actor_id','Acteur'],['reason','Motif'],['action','Action'],['target_ref','Référence'],['recorded_at','Date et heure']]],
  inventory:['Inventaire',[['eggs_on_hand','Stock physique'],['reserved_eggs','Œufs réservés'],['available_eggs','Œufs disponibles'],['available_cartons','Cartons complets (30 œufs)'],['loose_eggs','Œufs hors carton'],['movement_count','Mouvements enregistrés']]],
  production:['Production',[['day','Date'],['active_hens','Poules actives'],['eggs','Œufs'],['rejected','Rejets'],['saleable_eggs','Œufs commercialisables'],['feed_grams','Aliment (g)']]],
  orders:['Commandes',[['id','Référence'],['customer_id','Client'],['day','Date'],['status','Statut'],['eggs','Œufs'],['unit_price_centimes','Prix unitaire',money]]],

@@ -11,7 +11,7 @@ export const workspaces={
  ledger:['Journal comptable','finance.read'],
  documents:['Validation de documents','documents.read','documents.write']
 };
-const labels={role:'Fonction',disabled:'Droits suspendus',id:'Référence',name:'Nom',contact:'Contact',revision:'Version',archived:'Archivé',customer_id:'Client',day:'Date',status:'État',eggs:'Œufs',price:'Prix unitaire (centimes)',unit_price_centimes:'Prix unitaire',invoice_id:'Facture',handover_mode:'Remise',delivery_fee_centimes:'Livraison',total_centimes:'Total',approved_at:'Validation',balance:'Solde',amount_centimes:'Montant',category:'Libellé',source_ref:'Justificatif',account_code:'Compte',debit:'Débit',credit:'Crédit',kind:'Type',eggs_delta:'Variation',document_kind:'Type',record_id:'Source',document_sha256:'Empreinte SHA-256',cash:'Trésorerie',amount:'Montant (centimes HTG)',account:'Compte de charge',reference:'Référence unique',hash:'Document PDF'};
+const labels={reason:'Motif obligatoire',role:'Fonction',disabled:'Droits suspendus',id:'Référence',name:'Nom',contact:'Contact',revision:'Version',archived:'Archivé',customer_id:'Client',day:'Date',status:'État',eggs:'Œufs',price:'Prix unitaire (centimes)',unit_price_centimes:'Prix unitaire',invoice_id:'Facture',handover_mode:'Remise',delivery_fee_centimes:'Livraison',total_centimes:'Total',approved_at:'Validation',balance:'Solde',amount_centimes:'Montant',category:'Libellé',source_ref:'Justificatif',account_code:'Compte',debit:'Débit',credit:'Crédit',kind:'Type',eggs_delta:'Variation',document_kind:'Type',record_id:'Source',document_sha256:'Empreinte SHA-256',cash:'Trésorerie',amount:'Montant (centimes HTG)',account:'Compte de charge',reference:'Référence unique',hash:'Document PDF'};
 const translations={confirmed:'Confirmée',fulfilled:'Livrée',draft:'Brouillon',pickup:'Retrait',delivery:'Livraison',sale:'Vente',loss:'Perte',return:'Retour',adjustment:'Correction',invoice:'Facture',payment:'Paiement',production:'Production'};
 const choices={cash:{101:'Caisse',102:'Banque HTG'},account:{520:'Transport',521:'Administration',522:'Sécurité',523:'Énergie et eau',524:'Entretien',525:'Télécommunications',526:'Services professionnels',527:'Frais bancaires',529:'Intérêts'},kind:{invoice:'Facture',payment:'Paiement',pickup:'Retrait',delivery:'Livraison'}};
 const money=new Intl.NumberFormat('fr-FR',{style:'currency',currency:'HTG'});
@@ -72,14 +72,14 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     event.preventDefault();if(save.disabled)return;
     save.disabled=close.disabled=true;error.textContent='';
     const body={requestId,revision:row.revision??0,id:row.id??requestId};
-    if(op==='configure')Object.assign(body,{role:row.role,disabled:Array.from(form.querySelectorAll('input:not(:checked)'),input=>input.value)});
+    if(op==='configure')Object.assign(body,{role:row.role,disabled:Array.from(form.querySelectorAll('input[type=checkbox]:not(:checked)'),input=>input.value)});
     if(op==='archive')Object.assign(body,{name:row.name,contact:row.contact});
     if(op==='cancel')Object.assign(body,{status:row.status,invoice_id:row.invoice_id});
     try{
      for(const [name,input] of Object.entries(inputs)){
       if(name==='hash'){
        const file=input.files[0];
-       if(file.size>20_000_000||await file.slice(0,5).text()!=='%PDF-'){error.textContent='PDF valide de 20 Mo maximum requis.';return}
+       if(file.size>1_500_000||await file.slice(0,5).text()!=='%PDF-'){error.textContent='PDF valide de 1,5 Mo maximum requis.';return}
        const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
        body.hash=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
       }else body[name]=input.type==='number'?input.valueAsNumber:input.value.trim();
@@ -105,17 +105,17 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
   for(const [field,v] of Object.entries(row)){
    if(labels[field])details.append(element('dt',labels[field]),element('dd',value(field,v)));
   }
-  if(key==='policy')action(card,'Configurer','configure',[],row);
-  if(key==='suppliers'&&!row.archived){
-   action(card,'Modifier','save',['name','contact'],row);
-   action(card,'Archiver','archive',[],row);
+  if(key==='policy')action(card,'Configurer','configure',['reason'],row);
+  if(key==='suppliers'&&!row.archived&&permissions.has('suppliers.rectify')){
+   action(card,'Modifier','save',['name','contact','reason'],row);
+   if(permissions.has('suppliers.archive'))action(card,'Archiver','archive',['reason'],row);
   }
   if(key==='orders'){
    if(row.status==='draft'&&!row.invoice_id){
-    action(card,'Modifier','edit',['eggs','price'],row);
+    if(permissions.has('orders.rectify'))action(card,'Modifier','edit',['eggs','price','reason'],row);
     action(card,'Émettre la facture','issue',[],row);
    }else if(row.status==='draft')action(card,'Confirmer la commande','confirm',[],row);
-   action(card,'Annuler la commande','cancel',[],row);
+
   }
   if(key==='sales'&&!row.approved_at&&row.status==='fulfilled')action(card,'Comptabiliser la vente','recognize',[],row);
   if(key==='payments')action(card,'Encaisser','collect',['reference','amount','cash'],row);

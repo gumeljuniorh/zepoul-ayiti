@@ -5,12 +5,13 @@ const root=document.getElementById('erp');
 const element=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
 async function session(){
  const response=await fetch('/api/staging/session',{credentials:'same-origin',cache:'no-store'});
+ if([401,403].includes(response.status))throw Object.assign(Error('session denied'),{revoked:true});
  const result=await response.json();
  if(!response.ok||result.success!==true)throw Error('session unavailable');
  return result;
 }
 async function start(){
- clearTimeout(expiryTimer);clearInterval(monitor);
+ clearTimeout(expiryTimer);monitor=null;
  const state=await session();
  if(state.active){
   await mountERP(root,{getWriteHeaders:async()=>{
@@ -20,14 +21,25 @@ async function start(){
   }});
   if(state.passkeys){
    securityPanel(root,state);
-   monitor=setInterval(async()=>{
+   // A timer is only a prompt to revalidate. Preserve the current DOM on renewal.
+   let expires=state.expires;
+   async function check(){
+    if(monitor!==check)return;
     try{
      const next=await session();
-     if(!next.active){root.replaceChildren();await start()}
-    }catch{failed()}
-   },60000);
-   const remaining=state.expires*1000-Date.now();
-   expiryTimer=setTimeout(()=>{root.textContent='Session expirée.';start().catch(failed)},Math.max(1000,Math.min(remaining,900000)));
+     if(monitor!==check)return;
+     if(!next.active){root.replaceChildren();await start();return}
+     expires=next.expires;
+    }catch(error){
+     if(monitor!==check)return;
+     if(error.revoked||Date.now()>=expires*1000){failed();return}
+    }
+    schedule();
+   }
+   function schedule(){
+    expiryTimer=setTimeout(check,Math.max(1000,Math.min(expires*1000-Date.now(),60000)));
+   }
+   monitor=check;schedule();
   }
   return;
  }
@@ -57,7 +69,7 @@ document.querySelector('.top a')?.addEventListener('click',async event=>{
  try{await keyRequest('logout',{})}finally{location.assign('/cdn-cgi/access/logout')}
 });
 function failed(){
- clearTimeout(expiryTimer);clearInterval(monitor);
+ clearTimeout(expiryTimer);monitor=null;
  const link=element('a','Se reconnecter à Cloudflare Access');link.href='/cdn-cgi/access/logout';
  root.replaceChildren(element('p','Session expirée ou compte non autorisé. Pour une première connexion, demandez une invitation à la direction.'),link);
 }

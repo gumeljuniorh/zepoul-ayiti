@@ -27,7 +27,7 @@ test('customer form creates then edits selected revision, preserving request ide
  await renderCommercial(root,'customers',{getWriteHeaders:async()=>({'x-erp-write':'1'})});
  const submit=()=>document.querySelector('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
  document.querySelector('input').value='TEST client';submit();await waitFor(()=>document.querySelector('td button'));
- document.querySelector('td button').click();document.querySelector('input').value='TEST revised';failOnce=true;submit();await waitFor(()=>document.body.textContent.includes('Enregistrement non confirmé'));
+ document.querySelector('td button').click();document.querySelector('input').value='TEST revised';document.querySelectorAll('input')[2].value='Correction de nom';failOnce=true;submit();await waitFor(()=>document.body.textContent.includes('Enregistrement non confirmé'));
  submit();await waitFor(()=>document.querySelector('tbody').textContent.includes('TEST revised'));
  assert.deepEqual(requests.map(r=>r.method),['POST','PATCH','PATCH']);assert.equal(requests[1].data.id,requests[0].data.id);assert.equal(requests[1].data.revision,0);assert.equal(requests[1].data.changeId,requests[2].data.changeId);assert.ok(requests.every(r=>r.headers.get('x-erp-write')==='1'));dom.window.close();
 });
@@ -42,7 +42,7 @@ test('supplier form follows server grants, writes with MFA headers and reloads s
  const headers=async()=>({'x-erp-write':'1'});
  await renderWorkspace(root,'suppliers',new Set(['commercial.read']),headers);
  assert.equal(root.querySelector('button'),null);
- await renderWorkspace(root,'suppliers',new Set(['commercial.write']),headers);
+ await renderWorkspace(root,'suppliers',new Set(['commercial.write','suppliers.rectify','suppliers.archive']),headers);
  root.querySelector('button').click();
  root.querySelector('[name=name]').value='Ferme';
  root.querySelector('[name=contact]').value='Contact';
@@ -62,6 +62,7 @@ test('director explicitly suspends one accountant permission at the current revi
  await renderWorkspace(root,'policy',new Set(['staff.manage']),async()=>({'x-erp-write':'1'}));
  root.querySelector('button').click();
  root.querySelector('input[value="payment.approve"]').click();
+ root.querySelector("[name=reason]").value="Révision des droits";
  root.querySelector('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
  await waitFor(()=>saved);
  assert.deepEqual(saved.disabled,['payment.approve']);
@@ -81,4 +82,26 @@ test('missing signed amr offers concrete enrollment without granting business ac
   assert.doesNotMatch(document.body.textContent,/Vérifier à nouveau/);
   assert.deepEqual(calls,['/api/staging/session']);
  }finally{globalThis.PublicKeyCredential=original;dom.window.close()}
+});
+test('scheduled renewal preserves unsaved customer values and navigation while session stays valid',async()=>{
+ const dom=page(),timer=globalThis.setTimeout;
+ let scheduled,active=true,loads=0;
+ globalThis.setTimeout=(fn,delay,...args)=>{
+  if(delay===60000){scheduled=fn;return 0}
+  return timer(fn,delay,...args);
+ };
+ try{
+  globalThis.fetch=async url=>{
+   if(url==='/api/staging/session')return response({success:true,active,passkeys:true,expires:Date.now()/1000+3600});
+   if(url==='/api/admin/me'){loads++;return response({success:true,staff:{id:'d',role:'director'},permissions:['commercial.read','commercial.write']})}
+   return response({success:true,rows:[],nextOffset:null});
+  };
+  await import('../cloudflare-staging/erp-entry.mjs?refresh');
+  await waitFor(()=>scheduled);
+  const input=document.querySelector('form input');input.value='Non sauvegardé';
+  await scheduled();
+  assert.equal(document.querySelector('form input'),input);
+  assert.equal(input.value,'Non sauvegardé');assert.equal(loads,1);
+  active=false;await scheduled();assert.equal(document.querySelector('nav'),null);
+ }finally{globalThis.setTimeout=timer;dom.window.close()}
 });
