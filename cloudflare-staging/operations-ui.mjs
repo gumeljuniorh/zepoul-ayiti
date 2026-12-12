@@ -109,19 +109,20 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    };
   };
  }
+ let supplierControls=null;
  if(key==='suppliers'){
   action(root,'Ajouter un fournisseur','save',['name','contact']);
   const form=element('form'),label=element('label','Rechercher un fournisseur'),search=element('input'),stateLabel=element('label','Statut'),state=element('select'),submit=element('input');
   search.type='search';search.name='supplier_search';search.maxLength=200;search.value=filters.q;label.append(search);
   for(const [v,t] of [['all','Tous'],['active','Actifs'],['archived','Archivés']]){const o=element('option',t);o.value=v;state.append(o)}state.value=filters.state;state.name='supplier_state';stateLabel.append(state);
-  submit.type='submit';submit.value='Rechercher';form.append(label,stateLabel,submit);root.append(form);
+  submit.type='submit';submit.value='Rechercher';form.append(label,stateLabel,submit);supplierControls=element('div');supplierControls.append(form);
   form.onsubmit=e=>{e.preventDefault();renderWorkspace(root,key,permissions,getWriteHeaders,'',{q:search.value.trim(),state:state.value,offset:0})};
-  const pages=element('div');for(const [title,n,enabled] of [['Précédent',Math.max(0,filters.offset-100),filters.offset>0],['Suivant',filters.offset+100,data.nextOffset===filters.offset+100]]){const b=element('input');b.type='button';b.value=title;b.disabled=!enabled;b.onclick=()=>renderWorkspace(root,key,permissions,getWriteHeaders,'',{...filters,offset:n});pages.append(b)}root.append(pages);
+  const pages=element('div');for(const [title,n,enabled] of [['Précédent',Math.max(0,filters.offset-100),filters.offset>0],['Suivant',filters.offset+100,data.nextOffset===filters.offset+100]]){const b=element('input');b.type='button';b.value=title;b.disabled=!enabled;b.onclick=()=>renderWorkspace(root,key,permissions,getWriteHeaders,'',{...filters,offset:n});pages.append(b)}supplierControls.append(pages);
  }
  if(key==='expenses')action(root,'Saisir une dépense réglée','spend',['category','reference','account','cash','amount']);
  if(key==='movements')action(root,'Déclarer une perte','loss',['reference','eggs']);
  if(key==='documents')action(root,'Approuver une empreinte PDF','approve',['kind','id','hash']);
- root.append(editor,list);
+ root.append(editor,list);if(supplierControls)root.append(supplierControls);
  if(!data.rows.length)list.append(element('p','Aucun enregistrement.'));
  for(const row of data.rows){
   const card=element('article'),details=element('dl');card.append(details);list.append(card);
