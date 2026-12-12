@@ -19,14 +19,42 @@ export async function renderOfficialMarks(root,{getWriteHeaders}={}){
   const r=await fetch(marksApi,{credentials:'same-origin',cache:'no-store'});if(r.status===403||r.status===404){section.remove();return}const state=await r.json();if(!r.ok||!state.success)throw Error();status.textContent=state.configured?'Version approuvée : '+state.revision:'Aucune version approuvée.';
   if(typeof getWriteHeaders!=='function')return;
   const form=el('form'),signature=el('input'),stamp=el('input'),reason=el('input'),approve=el('input'),save=el('button','Enregistrer la version privée'),message=el('p'),previews=el('div');message.setAttribute('role','alert');for(const input of [signature,stamp]){input.type='file';input.accept='image/png,image/jpeg';input.required=true}signature.name='official_signature';stamp.name='official_stamp';reason.name='official_reason';reason.required=true;reason.maxLength=128;approve.type='checkbox';approve.required=true;approve.name='official_approved';save.type='submit';save.disabled=true;
-  const selected={};let generation=0,pending=null,busy=false;const controls=[signature,stamp,reason,approve];
+  const pack=el('input');
+  pack.type='file';pack.accept='.json,application/json';pack.name='official_bundle';
+  const selected={};let generation=0,pending=null,busy=false;const controls=[pack,signature,stamp,reason,approve];
   function ready(){save.disabled=busy||!selected.signature||!selected.stamp||!approve.checked||!reason.value.trim()}
   async function read(){
    const current=++generation;delete selected.signature;delete selected.stamp;approve.checked=false;pending=null;previews.replaceChildren();message.textContent='';ready();
    try{for(const [key,input,title] of [['signature',signature,'Signature'],['stamp',stamp,'Cachet']]){const file=input.files?.[0];if(!file)continue;if(file.size>5000000||!['image/png','image/jpeg'].includes(file.type))throw Error('Choisissez une image PNG ou JPEG de 5 Mo maximum.');const v=await toCanvas(file);if(current!==generation||!section.isConnected)return;selected[key]=v.encoded;v.canvas.setAttribute('aria-label',title);previews.append(el('p',title),v.canvas)}}catch(e){if(current===generation){delete selected.signature;delete selected.stamp;previews.replaceChildren();message.textContent=e.message}}finally{if(current===generation)ready()}
   }
   for(const input of [signature,stamp])input.addEventListener('change',read);reason.addEventListener('input',()=>{pending=null;ready()});approve.addEventListener('change',ready);
-  form.append(el('p','Les deux images approuvées sont traitées localement avant import. Aucun fichier source n’est publié. Les documents archivés ne sont jamais modifiés.'),label('Signature officielle (PNG/JPEG)',signature),label('Cachet officiel (PNG/JPEG)',stamp),previews,label('Motif de modification',reason),label('Je confirme que ces deux marques sont originales et autorisées.',approve),save,message);section.append(form);
+  function unpackImage(data,name){
+   if(typeof data!=='string'||data.length>6700000)throw Error();
+   const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+   if(bytes.length>5000000||![137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v))throw Error();
+   const transfer=new DataTransfer();
+   transfer.items.add(new File([bytes],name+'.png',{type:'image/png'}));
+   return transfer.files;
+  }
+  pack.onchange=async()=>{
+   const file=pack.files?.[0];if(!file||busy)return;
+   busy=true;generation++;pending=null;approve.checked=false;
+   delete selected.signature;delete selected.stamp;previews.replaceChildren();
+   for(const input of controls)input.disabled=true;
+   signature.value=stamp.value=reason.value='';ready();
+   try{
+    if(file.size>14000000)throw Error();
+    const data=JSON.parse(await file.text());
+    if(data?.format!=='zepoul-marks-v1')throw Error();
+    const sig=unpackImage(data.signature,'signature'),seal=unpackImage(data.stamp,'cachet');
+    signature.files=sig;stamp.files=seal;
+    reason.value='Import groupé de la signature graphique et du cachet autorisés';
+    await read();
+   }catch{signature.value=stamp.value='';message.textContent='Paquet invalide. Choisissez le fichier JSON privé ZEPOUL.'}
+   finally{pack.value='';busy=false;for(const input of controls)input.disabled=false;ready()}
+  };
+  form.append(label('Importer ensemble la signature et le cachet (JSON privé)',pack));
+  form.append(el('p','Les deux images approuvées sont traitées localement avant import. Aucun fichier source n’est publié. Les documents archivés ne sont jamais modifiés.'),label('Signature officielle (PNG/JPEG)',signature),label('Cachet officiel (PNG/JPEG)',stamp),previews,label('Motif de modification',reason),label('Je confirme que j’autorise cette signature graphique et ce cachet pour les documents admissibles.',approve),save,message);section.append(form);
   form.onsubmit=async e=>{e.preventDefault();if(save.disabled||!section.isConnected)return;busy=true;ready();for(const input of controls)input.disabled=true;try{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const data={requestId:pending??(pending=crypto.randomUUID()),revision:state.revision,approved:true,reason:reason.value.trim(),signature:selected.signature,stamp:selected.stamp};const response=await fetch(marksApi,{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:JSON.stringify(data)}),result=await response.json();if(!response.ok||!result.success)throw Error(response.status===409?'Version modifiée : rouvrez les paramètres.':response.status===403?'Autorisation refusée.':'Import non confirmé.');delete selected.signature;delete selected.stamp;previews.replaceChildren();form.reset();pending=null;state.revision=result.revision;status.textContent='Version approuvée : '+result.revision;message.textContent='Import privé confirmé.'}catch(e){message.textContent=e.message}finally{busy=false;for(const input of controls)input.disabled=false;ready()}};
  }catch{status.textContent='Configuration privée indisponible.'}
 }
