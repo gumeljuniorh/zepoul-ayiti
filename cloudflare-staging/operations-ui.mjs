@@ -126,7 +126,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      if(!response.ok||!result.success){error.textContent=result.message||(cashOp?'Opération refusée. Vérifiez la référence, le règlement et les droits.':response.status===403?'Autorisation refusée.':'Opération refusée. Vérifiez le stock et la facture.');return}
      if(key==='orders'&&filters.openFolder&&op!=='delete-draft'){
       await filters.openFolder(row.id,'Enregistré · '+(result.id||row.id));
-      if(op==='issue'&&filters.onDocument)await previewInvoice(result.id,row.invoice_reference);
+      if(op==='issue'&&permissions.has('invoice.read'))await previewInvoice(result.id,row.invoice_reference);
       if(op==='refund'&&filters.onDocument)await showPaper(result.id);
       if(op==='receipt'&&filters.onDocument){
        try{
@@ -211,7 +211,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      }
     }
    }
-   if(row.invoice_id&&row.status!=='cancelled'&&filters.onDocument&&!(focused&&(data.documents||[]).some(d=>d.kind==='invoice'&&d.rid===row.invoice_id&&d.original)))invoiceActions(card,row.invoice_id,row.invoice_reference);
+   if(row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')&&!(focused&&(data.documents||[]).some(d=>d.kind==='invoice'&&d.rid===row.invoice_id&&d.original)))invoiceActions(card,row.invoice_id,row.invoice_reference);
    if(row.status==='draft'&&!row.invoice_id){
     if(!row.quote_id)action(card,'Modifier','edit',['eggs','price'],row);
     action(card,'Émettre la facture','issue',[],row);
