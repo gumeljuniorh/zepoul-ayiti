@@ -69,6 +69,12 @@ function home(root,modules,permissions,select,write,director){
   read('manage-payments','operations?action=payments',d=>{
    for(const f of d.rows)task(1,'Solde à encaisser · '+money(f.balance)+' · '+f.id,'manage-payments',{id:f.id});
   });
+  if(director)read('dashboard','order-policies?summary=alerts',d=>{
+   if(d.asOf!==day||d.readOnly!==true||!d.counts)throw Error('invalid alerts');
+   const labels=[['lowStock','Articles au seuil de réapprovisionnement'],['expiredLots','Lots expirés en stock'],['lateDeliveries','Commandes fournisseur non reçues à échéance'],['supplierPayablesDue','Commandes à échéance avec solde fournisseur'],['missingProduction','Collecte de la veille manquante'],['feedExceptions','Exceptions alimentation de la veille']];
+   if(labels.some(([k])=>!Number.isSafeInteger(d.counts[k])||d.counts[k]<0))throw Error('incomplete alerts');
+   for(const [k,label] of labels)values.push([label,d.counts[k]]);
+  });
   if(director)read('dashboard','order-policies?summary=cost',d=>{
    const row=d.records[0];if(!row)return;
    const fmt=x=>Number.isFinite(x)?(x/100).toFixed(2)+' HTG':'Données insuffisantes';
