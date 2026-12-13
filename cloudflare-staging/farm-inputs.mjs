@@ -75,6 +75,20 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders}){
     ['po_day','Commande du','date',null,false,day()],['po_due','Échéance fournisseur','date'],['po_quantity','Quantité commandée','text','decimal'],['po_price','Prix unitaire convenu (HTG)','text','decimal']
    ],v=>({supplier_id:v.po_supplier,item_id:v.po_item,day:v.po_day,due:v.po_due,quantity:scaled(v.po_quantity,3),price:scaled(v.po_price,2)})));
   }
+  const proposals=el('section');proposals.append(el('h3','Propositions de réapprovisionnement'));panel.append(proposals);
+  try{
+   const response=await fetch(api+'?view=replenishment',{credentials:'same-origin',cache:'no-store'}),plan=await response.json();
+   if(!response.ok||plan.success!==true||plan.readOnly!==true||plan.asOf!==day()||!Array.isArray(plan.rows))throw Error();
+   proposals.append(el('p','Seuil configuré, hors lots déjà expirés. Les commandes attendues ne sont pas des réceptions garanties ; les retards doivent être vérifiés. Aucun achat automatique.'));
+   if(plan.more)proposals.append(el('p','Affichage limité aux 100 premiers articles concernés.'));
+   if(!plan.rows.length)proposals.append(el('p','Aucun article au seuil configuré.'));
+   for(const x of plan.rows){
+    const card=el('article');card.append(el('h4',x.name+' · '+units[x.unit]),el('p','Disponible '+qty(x.usable_milli)+' · Seuil '+qty(x.threshold_milli)+' · Attendu '+qty(x.expected_milli)+' · En retard '+qty(x.overdue_milli)),el('p','Complément indicatif à examiner : '+qty(x.suggested_milli)+' '+units[x.unit]));
+    const orderForm=panel.querySelector('form:has([name=po_item])');
+    if(financeWrite&&orderForm&&Object.hasOwn(itemOptions,x.id)&&Number.isSafeInteger(x.suggested_milli)&&x.suggested_milli>0&&x.suggested_milli<=1000000000){const b=el('button','Préparer le bon de commande');b.type='button';b.onclick=()=>{panel.open=true;orderForm.elements.po_item.value=x.id;orderForm.elements.po_quantity.value=String(x.suggested_milli/1000);orderForm.elements.po_quantity.dispatchEvent(new Event('input'));orderForm.elements.po_supplier.focus()};card.append(b)}
+    proposals.append(card);
+   }
+  }catch{proposals.append(el('p','Propositions indisponibles. Vérifier les stocks et commandes.'))}
   for(const p of orders){
    const item=el('details');panel.append(item);
    item.append(el('summary',p.supplier+' · '+(p.display_reference||p.reference)+' · '+({closed:'Clôturé',receive:'À recevoir',payment:'À régler',overdue:'En retard'})[p.stage]),
