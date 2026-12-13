@@ -1,3 +1,4 @@
+import {renderEncashments} from './encashments-ui.mjs';
 const supplierFields=[['legal_name','Raison sociale',160],['phone','Téléphone',40],['whatsapp','WhatsApp',40],['email','Courriel',254],['country','Pays',80],['address','Adresse',250],['nif','NIF',60],['cip','CIP',60],['category','Catégorie',100],['payment_terms','Conditions de paiement',120],['currency','Devise',3],['notes','Observations',400]];
 const capabilities={'commercial.write':'Clients, fournisseurs et commandes','finance.write':'Ventes et dépenses','payment.approve':'Encaissements','stock.write':'Production et pertes','handover.write':'Remises','documents.write':'Approbation de documents'};
 const roles={sales:'Ventes',accountant:'Comptabilité',production:'Production',administrator:'Administration'};
@@ -34,11 +35,14 @@ function nativeActions(parent,kind,id,reference,title){const b=element('button',
 export async function previewInvoice(id,reference){const {openPdfPreview}=await import('../verification/pdf-preview.mjs');return openPdfPreview(document.body,async()=>{const r=await fetch(invoiceUrl(id),{credentials:'same-origin',cache:'no-store'});if(r.status===425)throw Error('Facture émise. Authentification automatique en attente ; actualisez le dossier.');if(r.status===410)throw Error('Facture révoquée, expirée ou remplacée. Consultez la Direction.');if(r.status===409)throw Error('Facture annulée ou source non admissible.');if(!r.ok||!r.headers.get('content-type')?.startsWith('application/pdf'))throw Error('Facture indisponible');return new Uint8Array(await r.arrayBuffer())},(reference||'facture')+'.pdf',{title:'Aperçu de la facture',allowPrint:true});}
 function invoiceActions(parent,id,reference){const b=element('button','Aperçu de la facture');b.type='button';b.onclick=()=>previewInvoice(id,reference);const a=element('a','Télécharger la facture PDF');a.href=invoiceUrl(id)+'&download=1';a.download=(reference||'facture')+'.pdf';parent.append(b,document.createTextNode(' '),a);}
 export async function renderWorkspace(root,key,permissions,getWriteHeaders,notice='',filters={q:'',state:'all',offset:0}){
+ if(key==='payments'&&!filters.legacyPayments)return renderEncashments(root,{permissions,openFolder:filters.openFolder,openLegacy:permissions.has('payment.approve')&&typeof getWriteHeaders==='function'?()=>renderWorkspace(root,key,permissions,getWriteHeaders,'',{...filters,legacyPayments:true}):undefined});
  const [title,,right]=workspaces[key];
  const writable=permissions.has(right)&&typeof getWriteHeaders==='function';
  const status=element('p',notice||filters.notice||''),editor=element('div'),list=element('div');
  status.setAttribute('role','status');list.className='records';
  root.replaceChildren(element('h2',title),status,editor,list);
+ if(key==='payments'&&filters.legacyPayments){const back=element('button','Retour aux encaissements');back.type='button';back.onclick=()=>renderWorkspace(root,key,permissions,getWriteHeaders,'',{...filters,legacyPayments:false});root.prepend(back);}
+
  const filterQuery=key==='suppliers'&&(filters.q||filters.state!=='all'||filters.offset)?'&'+new URLSearchParams(filters):'';
  const focused=key==='orders'&&filters.focus;
  const res=await fetch(focused?'/api/admin/order-cash?id='+encodeURIComponent(filters.focus):url(key)+filterQuery,{credentials:'same-origin',cache:'no-store'});
