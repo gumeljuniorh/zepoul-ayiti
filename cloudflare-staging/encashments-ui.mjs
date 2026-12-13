@@ -1,3 +1,4 @@
+import {openPdfPreview} from '../verification/pdf-preview.mjs';
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e};
 const money=v=>Number.isSafeInteger(v)?new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG'}).format(v/100):'Indisponible';
 const channels={'101':'Espèces','102':'Banque','103':'MonCash','104':'NatCash'};
@@ -26,7 +27,9 @@ export async function renderEncashments(root,{permissions,openFolder,openLegacy}
  for(const row of d.rows){const card=el('article');card.append(el('h3',row.customer_name||'Client'),el('p',row.day+' · Facture '+(row.invoice_reference||'Non renseignée')));
  if(selected==='all'){
  card.append(el('p',money(row.amount_centimes)+' · '+(channels[row.cash_account]||'Mode non renseigné')),el('p',(row.reversed?'Contrepassé · ':'Encaissé · ')+row.receipt_reference+' · '+row.payment_reference));
- if(row.receipt_access===1&&permissions?.has('invoice.read')&&permissions?.has('payment.approve')){const a=el('a','Télécharger le reçu PDF');a.href='/api/admin/native-document-source?kind=receipt&record='+encodeURIComponent(row.id)+'&download=1';card.append(a);}
+ if(row.receipt_access===1&&permissions?.has('invoice.read')&&permissions?.has('payment.approve')){
+ const path='/api/admin/native-document-source?kind=receipt&record='+encodeURIComponent(row.id),b=el('button','Aperçu du reçu PDF');b.type='button';b.onclick=()=>openPdfPreview(document.body,async()=>{const r=await fetch(path,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Reçu indisponible');return new Uint8Array(await r.arrayBuffer())},'recu-'+String(row.receipt_reference).replace(/[^a-zA-Z0-9-]/g,'-')+'.pdf',{title:'Aperçu du reçu'});card.append(b);
+ }
  }else card.append(el('p','Facture : '+money(row.total_centimes)+' · Encaissé : '+money(row.paid_centimes)+' · Avoirs : '+money(row.credit_centimes)+' · Reste : '+money(row.balance_centimes)));
  if(row.order_id&&typeof openFolder==='function'){const b=el('button','Ouvrir le dossier commercial');b.type='button';b.onclick=()=>openFolder(row.order_id);card.append(b)}
  else if(selected!=='all'&&row.balance_centimes>0&&typeof openLegacy==='function'){const b=el('button','Encaissement historique');b.type='button';b.onclick=openLegacy;card.append(b)}
