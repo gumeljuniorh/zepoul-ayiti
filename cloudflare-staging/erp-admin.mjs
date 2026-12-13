@@ -69,6 +69,11 @@ function home(root,modules,permissions,select,write,director){
   read('manage-payments','operations?action=payments',d=>{
    for(const f of d.rows)task(1,'Solde à encaisser · '+money(f.balance)+' · '+f.id,'manage-payments',{id:f.id});
   });
+  if(director)read('dashboard','order-policies?summary=forecast',d=>{
+   if(d.asOf!==day||d.estimateOnly!==true||!Number.isSafeInteger(d.daysRecorded)||d.daysRecorded<0||d.daysRecorded>7||!(d.averageSaleableEggs===null||Number.isSafeInteger(d.averageSaleableEggs)&&d.averageSaleableEggs>=0)||!(d.feedAutonomyDays===null||Number.isFinite(d.feedAutonomyDays)&&d.feedAutonomyDays>=0))throw Error('invalid forecast');
+   values.push(['Prévision quotidienne · moyenne des 7 jours précédents',d.averageSaleableEggs===null?'Indisponible · '+d.daysRecorded+'/7 jours':d.averageSaleableEggs+' œufs']);
+   values.push(['Autonomie estimée · consommation sur 7 jours, hors péremptions futures',d.feedAutonomyDays===null?'Indisponible':d.feedAutonomyDays.toFixed(1)+' jours']);
+  });
   if(director)read('dashboard','order-policies?summary=alerts',d=>{
    if(d.asOf!==day||d.readOnly!==true||!d.counts)throw Error('invalid alerts');
    const labels=[['lowStock','Articles au seuil de réapprovisionnement'],['expiredLots','Lots expirés en stock'],['lateDeliveries','Commandes fournisseur non reçues à échéance'],['supplierPayablesDue','Commandes à échéance avec solde fournisseur'],['missingProduction','Collecte de la veille manquante'],['feedExceptions','Exceptions alimentation de la veille']];
@@ -97,8 +102,8 @@ function home(root,modules,permissions,select,write,director){
    const past=days.map(date=>d.records.find(r=>r.day===date));
    if(past.every(r=>r&&[r.feed_grams,r.saleable_eggs,r.eggs,r.active_hens].every(n=>Number.isSafeInteger(n)&&n>=0))){
     week=past;
-    values.push(['Prévision quotidienne · moyenne des 7 jours précédents',Math.round(past.reduce((n,r)=>n+r.saleable_eggs,0)/7)+' œufs']);
-   }else values.push(['Prévision indisponible','7 jours consécutifs de collecte requis']);
+    if(!director)values.push(['Prévision quotidienne · moyenne des 7 jours précédents',Math.round(past.reduce((n,r)=>n+r.saleable_eggs,0)/7)+' œufs']);
+   }else if(!director) values.push(['Prévision indisponible','7 jours consécutifs de collecte requis']);
    const row=d.records.find(r=>r.day===day);
    if(row?.mortality||row?.stock_loss)task(1,'Pertes signalées · vérifier la production','production');
    if(!row)task(1,'Vérifier la collecte du jour','production');
@@ -136,7 +141,7 @@ function home(root,modules,permissions,select,write,director){
    for(const lot of d.lots)if(lot.payable_centimes>0)task(4,'Dette fournisseur · '+lot.reference+' · '+money(lot.payable_centimes),'farm-inputs',{lot:lot.id});
   });
   await Promise.all(jobs);
-  if(week&&stockFeed!==null){
+  if(!director&&week&&stockFeed!==null){
    const used=week.reduce((n,r)=>n+r.feed_grams,0);
    if(used>0)values.push(['Autonomie estimée · consommation sur 7 jours, hors péremptions futures',(7*stockFeed/used).toFixed(1)+' jours']);
   }
