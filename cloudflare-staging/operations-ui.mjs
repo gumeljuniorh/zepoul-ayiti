@@ -43,7 +43,8 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  root.replaceChildren(element('h2',title),status,editor,list);
  if(key==='payments'&&filters.legacyPayments){const back=element('button','Retour aux encaissements');back.type='button';back.onclick=()=>renderWorkspace(root,key,permissions,getWriteHeaders,'',{...filters,legacyPayments:false});root.prepend(back);}
 
- const filterQuery=key==='suppliers'&&(filters.q||filters.state!=='all'||filters.offset)?'&'+new URLSearchParams(filters):'';
+ const compact=['sales','expenses','ledger'].includes(key);
+ const filterQuery=compact?'&'+new URLSearchParams({view:'compact',from:filters.from||'',to:filters.to||'',offset:String(filters.offset||0)}):key==='suppliers'&&(filters.q||filters.state!=='all'||filters.offset)?'&'+new URLSearchParams(filters):'';
  const focused=key==='orders'&&filters.focus;
  const res=key==='movements'?null:await fetch(focused?'/api/admin/order-cash?id='+encodeURIComponent(filters.focus):url(key)+filterQuery,{credentials:'same-origin',cache:'no-store'});
  const data=res?await res.json():{success:true,rows:[]};
@@ -191,6 +192,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  if(key==='movements'){action(root,'Déclarer une perte','loss',['reference','eggs']);const history=element('section');root.append(history);const {renderInventoryHistory}=await import('./operational-admin.mjs');await renderInventoryHistory(history,{view:'movements'});return;}
  if(key==='documents')action(root,'Approuver une empreinte PDF','approve',['kind','id','hash']);
  root.append(editor,list);if(supplierControls)root.append(supplierControls);
+ if(compact){renderCompactFinance(list,key,data,filters,next=>renderWorkspace(root,key,permissions,getWriteHeaders,'',next),(parent,row)=>action(parent,'Comptabiliser la vente','recognize',[],row));return;}
  if(key==='orders'&&filters.onDocument&&!focused){
   const r=await fetch(commercialApi,{cache:'no-store'});
   if(r.ok){
@@ -409,4 +411,27 @@ function lifecycle(card,row,data,filters,headers){
   else if(p.document_state==='valid'){card.append(element('p',title+' · Original authentifié · '+p.original));nativeActions(card,kind,p.id,p.display_reference,title);}
   else {card.append(element('p',title+' · '+(p.document_state==='expired'?'Validité expirée':'Original révoqué ou remplacé')));const a=element('a','Consulter l’archive historique');a.href=nativeUrl(kind,p.id)+'&historical=1&reference='+encodeURIComponent(p.original)+'&download=1';card.append(a);if(p.eligible&&filters.onDocument)cmd(card,'Préparer une nouvelle authentification · '+title,()=>filters.onDocument({kind,id:p.id}));}
  }
+}
+
+function renderCompactFinance(root,key,data,filters,reload,recognize){
+ const form=element('form'),from=element('input'),to=element('input'),apply=element('button','Afficher'),previous=element('button','Précédent'),next=element('button','Suivant');
+ from.type=to.type='date';from.value=data.from;to.value=data.to;from.required=to.required=true;apply.type='submit';previous.type=next.type='button';
+ for(const [label,input] of [['Du',from],['Au',to]]){const l=element('label',label);l.append(input);form.append(l)}form.append(apply);root.append(form);
+ const page=filters.offset||0;previous.disabled=page===0;next.disabled=data.nextOffset==null;
+ const update=offset=>reload({...filters,from:from.value,to:to.value,offset});form.onsubmit=e=>{e.preventDefault();update(0)};previous.onclick=()=>update(Math.max(0,page-50));next.onclick=()=>update(page+50);
+ const fmt=n=>Number.isSafeInteger(n)?money.format(n/100):'—';
+ const date=s=>typeof s==='string'?s.slice(0,10).split('-').reverse().join('/'):'—';
+ const table=(headers,records)=>{const t=element('table'),h=t.createTHead().insertRow(),b=t.createTBody();for(const title of headers){const th=element('th',title);th.scope='col';h.append(th)}for(const values of records){const row=b.insertRow();for(const v of values){const td=row.insertCell();if(v instanceof Node)td.append(v);else td.textContent=String(v??'—')}}const wrap=element('div');wrap.className='table-wrap';wrap.append(t);return wrap};
+ if(key==='sales'){
+  root.append(element('p','Les factures émises et les ventes comptabilisées sont distinguées. Le montant facturé n’est pas un encaissement.'));
+  root.append(table(['Date','Facture','Client','Total HTG','État','Action'],data.rows.map(row=>{const controls=element('div');if(!row.approved_at&&row.status==='fulfilled')recognize(controls,row);return [date(row.posted_day||row.day),row.display_reference||row.id,row.customer_name,fmt(row.total_centimes),row.posting_status==='posted'?'Comptabilisée':row.status==='fulfilled'?'À comptabiliser':'Remise en attente',controls]})));
+ }else if(key==='expenses'){
+  root.append(element('p','Dépenses enregistrées, avec le compte utilisé lorsqu’une écriture est disponible.'));
+  root.append(table(['Date','Dépense','Montant HTG','Compte de paiement','Justificatif','État'],data.rows.map(row=>[date(row.day),row.category,fmt(row.amount_centimes),row.cash_name||'Non renseigné',row.source_ref,row.posting_status==='posted'?'Comptabilisée':'À vérifier'])));
+ }else{
+  root.append(element('p','Une ligne principale par écriture. Ouvrez une pièce pour voir les comptes débités et crédités.'));
+  for(const row of data.rows){const panel=element('details');panel.className='erp-report-detail';const title=element('summary',date(row.day)+' · '+row.source_ref+' · '+fmt(row.debit)+' · '+(row.status==='posted'?'Validée':'Brouillon'));panel.append(title,element('p','Total débit : '+fmt(row.debit)+' · Total crédit : '+fmt(row.credit)+(row.debit!==row.credit?' · Écart à corriger':'')),table(['Compte','Code','Débit','Crédit'],row.lines.map(l=>[l.account_name,l.account_code,fmt(l.debit),fmt(l.credit)])));root.append(panel)}
+ }
+ if(!data.rows.length)root.append(element('p','Aucune opération sur cette période.'));
+ root.append(previous,next);
 }

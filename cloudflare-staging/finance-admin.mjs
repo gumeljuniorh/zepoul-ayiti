@@ -64,7 +64,8 @@ export async function renderFinance(root,{getWriteHeaders,isDirector=false}={}){
  }catch{if(token===previewSequence)previewReport.replaceChildren(node('p','Prévisualisation indisponible.'));}finally{if(token===previewSequence)previewButton.disabled=false;}};
  const bank=document.createElement('section'),electronic=document.createElement('section'),cost=document.createElement('section');section.append(cost,bank,electronic);const children=Array.from(section.children);for(const [target,title] of [[cost,'Coûts et historique'],[bank,'Rapprochement bancaire'],[electronic,'MonCash et NatCash']]){const panel=document.createElement('details');panel.className='erp-report-detail';panel.append(node('summary',title));target.before(panel);panel.append(target)}
  for(const heading of children.filter(n=>n.tagName==='H3')){if(!heading.isConnected&&heading.parentNode!==section)continue;const panel=document.createElement('details');panel.className='erp-report-detail';const title=heading.textContent;panel.append(node('summary',title));heading.before(panel);heading.remove();while(panel.nextElementSibling&&!['H3','SECTION','DETAILS'].includes(panel.nextElementSibling.tagName))panel.append(panel.nextElementSibling);if(title==='Préparation de la clôture'&&panel.nextElementSibling===report)panel.append(report)}
- root.replaceChildren(section);mountCostHistory(cost);await Promise.all([mountBankReconciliation(bank,{getWriteHeaders}),mountElectronic(electronic)]);
+ const observations=document.createElement('section');grid.after(observations);
+ root.replaceChildren(section);mountCostHistory(cost);await Promise.all([mountBalanceObservations(observations,{getWriteHeaders}),mountBankReconciliation(bank,{getWriteHeaders}),mountElectronic(electronic)]);
  async function mountElectronic(target){
  const status=node('p','Chargement…'),rows=document.createElement('div'),prev=node('button','Précédent'),next=node('button','Suivant');status.setAttribute('role','status');prev.type=next.type='button';
  target.append(node('h3','Rapprochement MonCash / NatCash'),node('p','Saisir uniquement les mouvements vérifiés sur un relevé réel. Le rapprochement est automatique si le canal, la référence et le montant concordent. Aucune écriture supplémentaire.'),status);
@@ -82,4 +83,23 @@ export async function renderFinance(root,{getWriteHeaders,isDirector=false}={}){
  prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);await load(0);
  }
  }catch{root.replaceChildren(node('p','Données financières indisponibles.'))}
+}
+
+async function mountBalanceObservations(root,{getWriteHeaders}={}){
+ const el=(tag,text='')=>{const e=document.createElement(tag);e.textContent=text;return e},money=n=>Number.isSafeInteger(n)?new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG'}).format(n/100):'Non disponible';
+ const api='/api/admin/finance?section=balance-observation',status=el('p','Chargement…'),rows=el('div'),panel=el('details');panel.className='erp-report-detail';
+ panel.append(el('summary','Soldes réels · caisse et banque'),el('p','Relevé manuel ou comptage réel : les écarts sont conservés pour rapprochement, sans modifier le solde comptable ni créer un revenu.'),status,rows);root.replaceChildren(panel);
+ async function load(){
+  try{const r=await fetch(api,{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok||!d.success)throw Error();rows.replaceChildren();status.textContent='Date de constat : '+d.day+' · Haïti';
+   for(const row of d.rows){const card=el('article'),o=row.observation;card.append(el('h3',row.name),el('p','Solde comptabilisé actuel : '+money(row.balance_centimes)));if(o)card.append(el('p','Dernier solde constaté : '+money(o.observed_centimes)+' · '+o.day),el('p','Écart lors du constat : '+money(o.observed_centimes-o.expected_centimes)),el('p','Justificatif : '+o.evidence_ref));else card.append(el('p','Aucun relevé manuel enregistré.'));
+    if(typeof getWriteHeaders==='function'){const b=el('button','Saisir le solde réel'),form=el('form'),amount=el('input'),proof=el('input'),ack=el('input'),save=el('button','Enregistrer le constat'),msg=el('p');b.type='button';amount.inputMode='decimal';amount.required=proof.required=ack.required=true;proof.maxLength=200;ack.type='checkbox';save.type='submit';form.hidden=true;form.style.display='none';
+     for(const [title,input] of [['Montant réellement constaté (HTG)',amount],['Référence du relevé ou du comptage',proof],['Je confirme ce solde réel à la date indiquée.',ack]]){const label=el('label',title);label.append(input);form.append(label)}form.append(save,msg);b.onclick=()=>{form.hidden=!form.hidden;form.style.display=form.hidden?'none':''};let pending;
+     form.onsubmit=async e=>{e.preventDefault();if(save.disabled||!ack.checked)return;const m=/^(\d{1,10})(?:[.,](\d{1,2}))?$/.exec(amount.value.trim());if(!m){msg.textContent='Montant invalide.';return}const n=Number(m[1])*100+Number((m[2]||'').padEnd(2,'0'));const payload={account:row.code,day:d.day,observed_centimes:n,expected_centimes:row.balance_centimes,evidence_ref:proof.value.trim(),confirmed:true};const key=JSON.stringify(payload);if(pending?.key!==key)pending={key,id:crypto.randomUUID()};save.disabled=true;
+      try{const h=new Headers(await getWriteHeaders());h.set('content-type','application/json');const r=await fetch(api,{method:'POST',credentials:'same-origin',headers:h,body:JSON.stringify({...payload,requestId:pending.id})}),v=await r.json();if(!r.ok||!v.success)throw Error('Constat non confirmé. Le solde comptable a peut-être changé. Actualisez.');await load();}catch(error){msg.textContent=error.message;save.disabled=false}};
+     card.append(b,form);
+    }rows.append(card);
+   }
+  }catch{status.textContent='Soldes indisponibles.';}
+ }
+ await load();
 }
