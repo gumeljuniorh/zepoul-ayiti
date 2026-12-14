@@ -29,7 +29,7 @@ function home(root,modules,permissions,select,write,director,{embedded=false,onC
  status.setAttribute('role','status');
  for(const [key,title,permission,open] of [
   ['quotes','Nouveau devis','commercial.write','Nouveau devis'],
-  ['orders','Vente directe','commercial.write'],
+  ['orders','Commande directe','commercial.write'],
   ['price-calculator','Simulation tarifaire','commercial.read'],
   ['production','Production du jour','stock.write'],
   ['farm-inputs','Achat fournisseur','finance.write','Saisir un achat fournisseur'],

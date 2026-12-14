@@ -35,7 +35,7 @@ export async function renderQuotes(root,{onConverted,initialReference="",initial
 
 // Simulation only: does not call a write endpoint or allocate any reference.
 export async function renderPriceCalculator(root,{onQuote,onDirectOrder}={}){
- const section=el('section'),title=el('h2','Simulation tarifaire'),form=el('form'),qty=el('input'),price=el('p','Tarif en cours de lecture…'),result=el('p'),status=el('p'),simulate=el('button','Simuler le prix'),quote=button('Établir un devis'),order=button('Créer une vente directe');
+ const section=el('section'),title=el('h2','Simulation tarifaire'),form=el('form'),qty=el('input'),price=el('p','Tarif en cours de lecture…'),result=el('p'),status=el('p'),simulate=el('button','Simuler le prix'),quote=button('Établir un devis'),order=button('Établir une commande directe');
  qty.type='number';qty.min='1';qty.max='10000000';qty.step='1';qty.required=true;qty.name='simulation_caisses';
  simulate.type='submit';quote.disabled=order.disabled=true;status.setAttribute('role','status');result.setAttribute('aria-live','polite');
  form.append(label('Quantité de caisses (30 œufs)',qty),price,simulate,result,status);
