@@ -16,3 +16,6 @@ test('one collection form submits crates, loose saleable eggs and rejects; husba
  for(let i=0;i<50&&requests.length<2;i++)await new Promise(r=>setTimeout(r,10));assert.equal(requests[1].action,'husbandry');assert.equal(requests[1].eggs,0);assert.equal(requests[1].rejected,0);
  }finally{globalThis.document=originalDocument;globalThis.fetch=originalFetch;dom.window.close()}
 });
+
+import {bagQuantityMilli} from '../cloudflare-staging/farm-inputs.mjs';
+test('sack counts convert exactly to the chosen stock unit without assuming a common bag size',()=>{assert.equal(bagQuantityMilli('20','50','kg'),1000000);assert.equal(bagQuantityMilli('15','40','kg'),600000);assert.equal(bagQuantityMilli('2','25.5','g'),51000000);assert.throws(()=>bagQuantityMilli('2','50','unit'));assert.throws(()=>bagQuantityMilli('1.5','50','kg'));});

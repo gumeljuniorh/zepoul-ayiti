@@ -6,6 +6,13 @@ const money=n=>Number.isSafeInteger(n)?new Intl.NumberFormat('fr-FR',{minimumFra
 const day=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date());
 const scaled=(value,places)=>{const m=/^(\d+)(?:[.,](\d+))?$/.exec(String(value).trim());if(!m||(m[2]||'').length>places)throw Error('Quantité ou montant invalide.');const n=Number(m[1])*10**places+Number((m[2]||'').padEnd(places,'0'));if(!Number.isSafeInteger(n)||n>1000000000)throw Error('Valeur hors limite.');return n};
 function table(title,headers,rows){const section=el('section');section.append(el('h3',title));if(!rows.length){section.append(el('p','Aucun enregistrement.'));return section}const wrap=el('div');wrap.className='table-wrap';const t=el('table'),head=el('thead'),tr=el('tr'),body=el('tbody');for(const h of headers){const th=el('th',h);th.scope='col';tr.append(th)}head.append(tr);for(const values of rows){const row=el('tr');for(const v of values)row.append(el('td',String(v??'—')));body.append(row)}t.append(head,body);wrap.append(t);section.append(wrap);return section}
+export function bagQuantityMilli(count,weightKg,unit){
+ const n=Number(count),grams=scaled(weightKg,3);
+ if(!/^\d+$/.test(String(count).trim())||!Number.isSafeInteger(n)||n<1||grams<1||grams>1000000||!['kg','g'].includes(unit))throw Error('Nombre de sacs ou poids invalide.');
+ const total=BigInt(n)*BigInt(grams)*(unit==='g'?1000n:1n);
+ if(total>1000000000n)throw Error('Quantité hors limite.');
+ return Number(total);
+}
 export function bagBalance(lot){if(!Number.isSafeInteger(lot.grams_per_bag)||lot.grams_per_bag<=0||!['kg','g'].includes(lot.unit))return 'Conditionnement non renseigné';const grams=lot.unit==='kg'?lot.available_milli:lot.available_milli/1000;const bags=Math.floor(grams/lot.grams_per_bag);return qty(lot.grams_per_bag)+' kg/sac · '+bags+' équiv. sacs + '+new Intl.NumberFormat('fr-FR',{maximumFractionDigits:3}).format((grams-bags*lot.grams_per_bag)/1000)+' kg';}
 export function renderDepotSummary(root,data){const panel=el('details');panel.open=true;panel.append(el('summary','Stocks du dépôt · aliments, médicaments et intrants'));if(!data?.success){panel.append(el('p','Inventaire indisponible.'));root.append(panel);return;}panel.append(table('Quantités disponibles',['Article','Catégorie','Disponible non expiré','Alerte'],(data.items||[]).map(x=>[x.name,cats[x.category],qty(x.on_hand_milli-x.expired_milli)+' '+units[x.unit],x.on_hand_milli-x.expired_milli<=x.threshold_milli?'À réapprovisionner':'OK'])),table('Conditionnement et lots disponibles',['Article / lot','Quantité physique','Poids du sac / équivalent restant','Péremption'],(data.lots||[]).filter(x=>x.available_milli>0).map(x=>[x.item_name+' · '+(x.lot||x.reference),qty(x.available_milli)+' '+units[x.unit],['kg','g'].includes(x.unit)?bagBalance(x):'—',x.expiry||'—'])),el('p','Les équivalents sacs sont calculés à partir du poids restant; ils ne certifient pas le nombre de sacs physiquement fermés.'));root.append(panel);}
 
@@ -20,11 +27,20 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders}){
  const itemOptions=opts(d.items,x=>x.name+' · '+units[x.unit]);
  const lotOptions=opts(d.lots.filter(x=>x.available_milli>0),x=>x.item_name+' · '+(x.lot||x.reference)+' · '+qty(x.available_milli)+' '+units[x.unit]+(x.expiry?' · expire '+x.expiry:''));
  const debts=opts(d.lots.filter(x=>x.payable_centimes>0),x=>x.supplier_name+' · '+x.reference+' · '+x.item_name+' · '+money(x.payable_centimes));
- function form(title,action,fields,convert){
+ function form(title,action,fields,convert,receiveUnit){
   const section=el('section'),f=el('form'),inputs={};section.append(el('h3',title),f);
   for(const [name,label,type,options,optional=false,initial=''] of fields){const l=el('label',label),input=el(type==='select'?'select':'input');input.name=name;input.required=!optional;
    if(type==='select'){const blank=el('option','Sélectionner…');blank.value='';input.append(blank);for(const [value,caption] of Object.entries(options||{})){const o=el('option',caption);o.value=value;input.append(o)}}else{input.type=type;input.maxLength=200;if(type==='text'&&options==='decimal')input.inputMode='decimal'}
    input.value=initial;l.append(input);f.append(l);inputs[name]=input;
+  }
+  if(['purchase','receive'].includes(action)){
+   const quantity=inputs.quantity||inputs.delivered,weight=inputs.bag_kg||inputs.delivery_bag_kg,bagLabel=el('label','Nombre de sacs (facultatif)'),count=el('input'),hint=el('p');
+   count.name='bag_count';count.type='number';count.min='1';count.step='1';bagLabel.append(count);f.insertBefore(bagLabel,quantity.parentNode);f.insertBefore(hint,quantity.parentNode);
+   const unit=()=>action==='receive'?receiveUnit:d.items.find(x=>x.id===inputs.item_id.value)?.unit;
+   const calculate=()=>{const available=['kg','g'].includes(unit());bagLabel.hidden=weight.parentNode.hidden=!available;count.disabled=weight.disabled=!available;if(!available){count.value=weight.value='';}count.setCustomValidity('');quantity.readOnly=available&&count.value!=='';
+    if(!quantity.readOnly){hint.textContent='';return;}
+    try{const total=bagQuantityMilli(count.value,weight.value,unit());quantity.value=String(total/1000);hint.textContent='Quantité calculée : '+qty(total)+' '+units[unit()];quantity.dispatchEvent(new Event('input'));}catch(e){quantity.value='';hint.textContent=e.message;count.setCustomValidity(e.message);}
+   };count.addEventListener('input',calculate);weight.addEventListener('input',calculate);inputs.item_id?.addEventListener('change',calculate);calculate();
   }
   if(action==='purchase'){
    const price=el('input'),l=el('label','Prix unitaire (HTG, facultatif)'),ok=el('input'),receipt=el('label','Marchandises réellement reçues et quantités contrôlées');
@@ -60,6 +76,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders}){
   if(['purchase','payment','advance'].includes(action)){const hint=el('p');hint.setAttribute('role','status');f.append(hint);const account=inputs.settlement_account||inputs.cash_account||inputs.advance_cash,amount=inputs.cost||inputs.amount||inputs.advance_amount;const update=()=>{if(account.value==='201'){hint.textContent='À crédit : aucune sortie immédiate de trésorerie.';return}const balance=funds[account.value];if(!Number.isSafeInteger(balance)){hint.textContent='Solde comptabilisé indisponible.';return}try{const n=scaled(amount.value,2);hint.textContent='Solde comptabilisé : '+money(balance)+(n>balance?' · Attention : montant supérieur au solde. Vérifiez le financement.':' · Après paiement : '+money(balance-n));}catch{hint.textContent='Solde comptabilisé : '+money(balance)}};f.addEventListener('input',update);f.addEventListener('change',update);update()}
   const submit=el('button','Enregistrer'),result=el('p');submit.type='submit';result.setAttribute('role','status');f.append(submit,result);forms.append(section);let pending=null;
   f.addEventListener('submit',async e=>{e.preventDefault();if(submit.disabled)return;try{
+   if(!f.checkValidity()){f.reportValidity();return;}
    const values=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value.trim()]));const payload={action,...convert(values)},fingerprint=JSON.stringify(payload);
    if(!pending||pending.fingerprint!==fingerprint)pending={fingerprint,body:JSON.stringify({...payload,id:crypto.randomUUID()})};submit.disabled=true;result.textContent='Enregistrement…';
    const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const response=await fetch(api,{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:pending.body});
@@ -112,7 +129,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders}){
    }
    if(financeWrite&&p.remaining>0){
     if(p.total>p.charged+p.unapplied)item.append(form('Avance versée','advance',[['advance_day','Date de paiement','date',null,false,day()],['advance_amount','Montant versé (HTG)','text','decimal'],['advance_cash','Compte','select',{'101':'Caisse','102':'Banque HTG'}],['advance_proof','Justificatif','text']],v=>({po:p.id,day:v.advance_day,amount:scaled(v.advance_amount,2),cash:v.advance_cash,proof:v.advance_proof,executed:true})));
-    item.append(form('Réception sur commande','receive',[['delivery_day','Date de réception','date',null,false,day()],['delivered','Quantité reçue ('+units[p.unit]+')','text','decimal',false,String(p.remaining/1000)],['delivery_bag_kg','Poids réel d’un sac (kg, facultatif)','text','decimal',true],['delivery_ref','Justificatif de réception','text'],['delivery_lot','Lot','text',null,true],['delivery_expiry','Péremption','date',null,true]],v=>({po:p.id,day:v.delivery_day,quantity:scaled(v.delivered,3),...(v.delivery_bag_kg?{grams_per_bag:scaled(v.delivery_bag_kg,3)}:{}),reference:v.delivery_ref,lot:v.delivery_lot,expiry:v.delivery_expiry||null,received:true})));
+    item.append(form('Réception sur commande','receive',[['delivery_day','Date de réception','date',null,false,day()],['delivered','Quantité reçue ('+units[p.unit]+')','text','decimal',false,String(p.remaining/1000)],['delivery_bag_kg','Poids réel d’un sac (kg, facultatif)','text','decimal',true],['delivery_ref','Justificatif de réception','text'],['delivery_lot','Lot','text',null,true],['delivery_expiry','Péremption','date',null,true]],v=>({po:p.id,day:v.delivery_day,quantity:scaled(v.delivered,3),...(v.delivery_bag_kg?{grams_per_bag:scaled(v.delivery_bag_kg,3)}:{}),reference:v.delivery_ref,lot:v.delivery_lot,expiry:v.delivery_expiry||null,received:true}),p.unit));
    }
   }
  }
