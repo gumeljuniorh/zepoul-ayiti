@@ -91,3 +91,15 @@
  #erp .daily-values dd{text-align:right}
  @media(max-width:720px){#erp>nav{flex-direction:column;gap:0}#erp nav details summary{min-height:44px}#erp nav details[open]{width:100%}}
 }
+
+/* Compact operational summaries; responsive without external chart libraries. */
+.erp-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;margin:12px 0}
+.erp-kpis article{border:1px solid #d5dae1;border-radius:6px;padding:14px;background:#f8fafc;min-width:0}
+.erp-kpis p{margin:0 0 8px;font-size:.85rem;color:#53667a}.erp-kpis strong{font-size:1.15rem;overflow-wrap:anywhere}
+.erp-report-detail{border:1px solid #d5dae1;padding:12px;margin:10px 0;border-radius:4px}.erp-report-detail summary{font-weight:600;cursor:pointer}
+.erp-stock-chart{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px;align-items:end;padding:10px;border-bottom:1px solid #a6b4c3}
+.erp-stock-chart>div{min-width:0;text-align:center}.erp-stock-bars{height:130px;display:flex;justify-content:center;align-items:flex-end;gap:2px}
+.erp-stock-bars span{display:block;width:38%;border-radius:2px 2px 0 0}.erp-stock-in{background:#247b55}.erp-stock-out{background:#315e8a}
+.erp-stock-chart small{font-size:clamp(7px,1.3vw,11px);white-space:nowrap}
+.table-wrap{overflow-x:auto;max-width:100%}
+@media print{.erp-report-detail:not([open])>*:not(summary){display:block!important}}

@@ -10,6 +10,7 @@ export async function renderFinance(root,{getWriteHeaders,isDirector=false}={}){
  const data=await response.json();if(data.success!==true)throw Error('unavailable');
  const section=document.createElement('section');
  section.append(node('h2','Pilotage financier'),node('p','Résultats enregistrés — non certifiés.'));
+ const grid=node('div','');grid.className='erp-kpis';for(const account of (data.treasury||[])){const card=node('article','');card.append(node('p',account.name),node('strong',money(account.balance_centimes)));grid.append(card)}section.append(grid);
  const list=document.createElement('dl');
  for(const [label,value] of [['Valeur du stock valorisé',money(data.valuedStock?.value_centimes)],['Mouvements non valorisés',data.controls?.unvalued_movements],['Écritures en attente',data.controls?.pending_postings],['Écart comptable',money(data.controls?.journal_difference_centimes)]]){
  list.append(node('dt',label),node('dd',value??'Non disponible'));
@@ -61,7 +62,9 @@ export async function renderFinance(root,{getWriteHeaders,isDirector=false}={}){
  }
  }
  }catch{if(token===previewSequence)previewReport.replaceChildren(node('p','Prévisualisation indisponible.'));}finally{if(token===previewSequence)previewButton.disabled=false;}};
- const bank=document.createElement('section'),electronic=document.createElement('section'),cost=document.createElement('section');section.append(cost,bank,electronic);root.replaceChildren(section);mountCostHistory(cost);await Promise.all([mountBankReconciliation(bank,{getWriteHeaders}),mountElectronic(electronic)]);
+ const bank=document.createElement('section'),electronic=document.createElement('section'),cost=document.createElement('section');section.append(cost,bank,electronic);const children=Array.from(section.children);for(const [target,title] of [[cost,'Coûts et historique'],[bank,'Rapprochement bancaire'],[electronic,'MonCash et NatCash']]){const panel=document.createElement('details');panel.className='erp-report-detail';panel.append(node('summary',title));target.before(panel);panel.append(target)}
+ for(const heading of children.filter(n=>n.tagName==='H3')){if(!heading.isConnected&&heading.parentNode!==section)continue;const panel=document.createElement('details');panel.className='erp-report-detail';const title=heading.textContent;panel.append(node('summary',title));heading.before(panel);heading.remove();while(panel.nextElementSibling&&!['H3','SECTION','DETAILS'].includes(panel.nextElementSibling.tagName))panel.append(panel.nextElementSibling);if(title==='Préparation de la clôture'&&panel.nextElementSibling===report)panel.append(report)}
+ root.replaceChildren(section);mountCostHistory(cost);await Promise.all([mountBankReconciliation(bank,{getWriteHeaders}),mountElectronic(electronic)]);
  async function mountElectronic(target){
  const status=node('p','Chargement…'),rows=document.createElement('div'),prev=node('button','Précédent'),next=node('button','Suivant');status.setAttribute('role','status');prev.type=next.type='button';
  target.append(node('h3','Rapprochement MonCash / NatCash'),node('p','Saisir uniquement les mouvements vérifiés sur un relevé réel. Le rapprochement est automatique si le canal, la référence et le montant concordent. Aucune écriture supplémentaire.'),status);

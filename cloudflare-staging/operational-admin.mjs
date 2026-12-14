@@ -14,6 +14,7 @@ const node=(tag,value)=>{const e=document.createElement(tag);e.textContent=value
 export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice=false,invoiceAuthHeaders,filters={},offset=0}={}){
  if(!Object.hasOwn(specs,key))throw Error('unknown module');
  if(key==='audit')return renderAudit(root);
+ if(key==='inventory')return renderInventoryHistory(root);
  const [title,columns]=specs[key];root.replaceChildren(node('h2',title),node('p','Chargement…'));
  const paged=['orders','invoices'].includes(key);const query=paged&& (offset||Object.keys(filters).length)?'?'+new URLSearchParams({...filters,offset:String(offset)}):'';
  const response=await fetch('/api/admin/'+key+query,{credentials:'same-origin',cache:'no-store'});
@@ -129,4 +130,42 @@ function mountProductionForm(root,getWriteHeaders,reload,lots=[],history=[],issu
    pending=null;await reload();
   }catch{status.textContent='Enregistrement non confirmé. Réessayez avec les mêmes valeurs.';}finally{submit.disabled=false;}
  });
+}
+
+const stockNum=new Intl.NumberFormat('fr-HT');
+const stockQty=n=>Number.isSafeInteger(n)?stockNum.format(n)+' œufs ('+stockNum.format(Math.floor(Math.abs(n)/30))+' caisse(s) + '+Math.abs(n)%30+')':'Non renseigné';
+const dateHT=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date());
+const dateFR=s=>s.split('-').reverse().join('/');
+function stockCards(entries){const grid=node('div','');grid.className='erp-kpis';for(const [label,v] of entries){const card=node('article','');card.append(node('p',label),node('strong',v));grid.append(card)}return grid}
+function stockTable(headers,rows){const wrap=node('div','');wrap.className='table-wrap';const table=node('table',''),tr=table.createTHead().insertRow();for(const h of headers){const th=node('th',h);th.scope='col';tr.append(th)}const body=table.createTBody();for(const row of rows){const r=body.insertRow();for(const value of row)r.insertCell().textContent=value??'—'}wrap.append(table);return wrap}
+function inventoryChart(records){
+ const section=node('section','');section.append(node('h3','Entrées et sorties par jour'));
+ const values=records.slice().reverse().slice(-14),scale=Math.max(1,...values.flatMap(r=>[r.entries,r.exits]));
+ const chart=node('div','');chart.className='erp-stock-chart';chart.setAttribute('role','img');chart.setAttribute('aria-label','Entrées et sorties des 14 derniers jours de la période, valeurs détaillées dans le tableau.');
+ for(const r of values){const col=node('div',''),bars=node('div','');bars.className='erp-stock-bars';for(const [key,c] of [['entries','in'],['exits','out']]){const bar=node('span','');bar.className='erp-stock-'+c;bar.style.height=(r[key]/scale*100)+'%';bar.title=dateFR(r.day)+' : '+stockNum.format(r[key]);bars.append(bar)}col.append(bars,node('small',r.day.slice(8)+'/'+r.day.slice(5,7)));chart.append(col)}
+ section.append(chart,node('p','Vert : entrées · Bleu : sorties · Derniers 14 jours maximum'));return section
+}
+export async function renderInventoryHistory(root,{view='daily'}={}){
+ const daily=view==='daily',status=node('p',''),content=node('section',''),form=node('form',''),from=node('input',''),to=node('input',''),kind=node('select',''),search=node('input',''),apply=node('button','Afficher'),prev=node('button','Précédent'),next=node('button','Suivant');
+ const today=dateHT();from.type=to.type='date';from.value=today.slice(0,7)+'-01';to.value=today;from.required=to.required=true;from.max=to.max=today;apply.type='submit';prev.type=next.type='button';status.setAttribute('role','status');
+ for(const [label,input] of [['Du',from],['Au',to]]){const l=node('label',label);l.append(input);form.append(l)}
+ if(!daily){for(const [value,label] of Object.entries({all:'Tous les mouvements',production:'Production',sale:'Retrait / livraison',loss:'Pertes',return:'Retours',adjustment:'Ajustements'})){const option=node('option',label);option.value=value;kind.append(option)}search.type='search';search.maxLength=128;for(const [label,input] of [['Type',kind],['Référence',search]]){const l=node('label',label);l.append(input);form.append(l)}}
+ form.append(apply);const presets=node('div','');presets.className='daily-actions';for(const [label,days] of [['Aujourd’hui',0],['7 jours',6],['Ce mois',null]]){const b=node('button',label);b.type='button';b.onclick=()=>{to.value=dateHT();const d=new Date(to.value+'T12:00:00Z');if(days!==null)d.setUTCDate(d.getUTCDate()-days);from.value=days===null?to.value.slice(0,7)+'-01':d.toISOString().slice(0,10);load(0)};presets.append(b)}
+ root.replaceChildren(node('h2',daily?'Inventaire quotidien':'Historique des mouvements'),presets,form,status,content);if(!daily)root.append(prev,next);
+ let generation=0,offset=0;
+ async function load(n=0){
+  const run=++generation;prev.disabled=next.disabled=true;status.textContent='Chargement…';content.replaceChildren();
+  try{const params=new URLSearchParams({view,from:from.value,to:to.value,...(!daily?{kind:kind.value,q:search.value.trim(),offset:String(n)}:{})});
+   const res=await fetch('/api/admin/inventory?'+params,{credentials:'same-origin',cache:'no-store'}),d=await res.json();if(run!==generation)return;if(!res.ok||!d.success||!Array.isArray(d.records))throw Error();offset=n;
+   status.textContent='Période du '+dateFR(d.from)+' au '+dateFR(d.to)+' · Dates enregistrées dans le registre.';
+   if(daily){const latest=d.records[0],first=d.records.at(-1),sum=k=>d.records.reduce((n,r)=>n+r[k],0);
+    content.append(stockCards([['Stock à l’ouverture de la période',stockQty(first?.opening)],['Entrées de la période',stockQty(sum('entries'))],['Sorties de la période',stockQty(sum('exits'))],['Stock final de la période',stockQty(latest?.closing)]]));
+    content.append(node('h3','Situation actuelle — hors filtre'),stockCards([['Stock physique',stockQty(d.current.physical_eggs)],['Réservé',stockQty(d.current.reserved_eggs)],['Disponible',stockQty(d.current.available_eggs)]]));
+    if(d.records.length)content.append(inventoryChart(d.records));
+    content.append(node('h3','Clôture quotidienne calculée'),stockTable(['Date','Ouverture','Collectés','Rejets','Entrées','Sorties','Stock final'],d.records.map(r=>[dateFR(r.day),stockNum.format(r.opening),r.collected===null?'Non saisi':stockNum.format(r.collected),r.rejected===null?'—':stockNum.format(r.rejected),stockNum.format(r.entries),stockNum.format(r.exits),stockQty(r.closing)])),node('p','Quantités issues des écritures de stock, et non d’un comptage physique de clôture. Réservations historiques non reconstituées. Aujourd’hui : situation provisoire.'));
+   }else{const labels={production:'Production',sale:'Remise client',loss:'Perte',return:'Retour au stock',adjustment:'Ajustement'};content.append(stockTable(['Date','Opération','Entrée','Sortie','Référence'],d.records.map(r=>[dateFR(r.day),r.kind==='sale'&&r.handover_mode?(r.handover_mode==='pickup'?'Retrait client':'Livraison client'):labels[r.kind]||r.kind,r.eggs_delta>0?stockQty(r.eggs_delta):'—',r.eggs_delta<0?stockQty(-r.eggs_delta):'—',r.order_reference||r.source_ref])),node('p','Les anciennes écritures n’ont pas d’heure fiable : pas de solde intra-journée inventé. Voir Inventaire pour le solde quotidien.'));
+    if(!d.records.length)content.append(node('p','Aucun mouvement enregistré.'));prev.disabled=n===0;next.disabled=d.nextOffset==null;}
+  }catch{if(run===generation)status.textContent='Historique indisponible ou période invalide (366 jours maximum).'}
+ }
+ form.onsubmit=e=>{e.preventDefault();load(0)};prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);await load();
 }

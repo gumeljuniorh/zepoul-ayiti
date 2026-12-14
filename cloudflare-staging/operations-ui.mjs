@@ -45,9 +45,9 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
 
  const filterQuery=key==='suppliers'&&(filters.q||filters.state!=='all'||filters.offset)?'&'+new URLSearchParams(filters):'';
  const focused=key==='orders'&&filters.focus;
- const res=await fetch(focused?'/api/admin/order-cash?id='+encodeURIComponent(filters.focus):url(key)+filterQuery,{credentials:'same-origin',cache:'no-store'});
- const data=await res.json();
- if(!res.ok||!data.success){status.textContent=data.message||'Accès refusé. Vérifiez votre session.';return}
+ const res=key==='movements'?null:await fetch(focused?'/api/admin/order-cash?id='+encodeURIComponent(filters.focus):url(key)+filterQuery,{credentials:'same-origin',cache:'no-store'});
+ const data=res?await res.json():{success:true,rows:[]};
+ if((res&&!res.ok)||!data.success){status.textContent=data.message||'Accès refusé. Vérifiez votre session.';return}
  function action(parent,title,op,fields=[],row={}){
   const cashOp=op==='receipt'||op==='refund';
   if(cashOp?!permissions.has('payment.approve')||!getWriteHeaders:!writable)return;
@@ -188,7 +188,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
   const pages=element('div');for(const [title,n,enabled] of [['Précédent',Math.max(0,filters.offset-100),filters.offset>0],['Suivant',filters.offset+100,data.nextOffset===filters.offset+100]]){const b=element('input');b.type='button';b.value=title;b.disabled=!enabled;b.onclick=()=>renderWorkspace(root,key,permissions,getWriteHeaders,'',{...filters,offset:n});pages.append(b)}supplierControls.append(pages);
  }
  if(key==='expenses')action(root,'Saisir une dépense réglée','spend',['category','reference','account','cash','amount']);
- if(key==='movements')action(root,'Déclarer une perte','loss',['reference','eggs']);
+ if(key==='movements'){action(root,'Déclarer une perte','loss',['reference','eggs']);const history=element('section');root.append(history);const {renderInventoryHistory}=await import('./operational-admin.mjs');await renderInventoryHistory(history,{view:'movements'});return;}
  if(key==='documents')action(root,'Approuver une empreinte PDF','approve',['kind','id','hash']);
  root.append(editor,list);if(supplierControls)root.append(supplierControls);
  if(key==='orders'&&filters.onDocument&&!focused){

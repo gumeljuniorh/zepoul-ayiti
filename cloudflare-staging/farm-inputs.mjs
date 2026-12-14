@@ -10,6 +10,8 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders}){
  const financial=permissions.has('finance.read'),stockWrite=permissions.has('stock.write')&&typeof getWriteHeaders==='function',financeWrite=permissions.has('finance.write')&&typeof getWriteHeaders==='function';
  const status=el('p');status.setAttribute('role','status');root.replaceChildren(el('h2','Stock et approvisionnement'),status);status.textContent='Chargement…';
  const api='/api/admin/farm-inputs';const r=await fetch(api,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Stock indisponible');const d=await r.json();if(!d.success)throw Error('Stock indisponible');status.textContent='';
+ const funds=Object.fromEntries((d.funding||[]).map(r=>[r.code,r.balance_centimes]));
+ if(financial){const panel=el('section');panel.append(el('h3','Soldes comptabilisés'),el('p','Caisse : '+money(funds['101'])+' · Banque HTG : '+money(funds['102'])),el('p','Vérifier le solde réel et le rapprochement avant toute dépense.'));root.append(panel)}
  const forms=el('div');root.append(forms);
  const opts=(rows,fn)=>Object.fromEntries(rows.map(x=>[x.id,fn(x)]));
  const itemOptions=opts(d.items,x=>x.name+' · '+units[x.unit]);
@@ -52,6 +54,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders}){
    const calc=()=>{try{total.textContent='Montant commandé · '+money(Number((BigInt(scaled(inputs.po_quantity.value,3))*BigInt(scaled(inputs.po_price.value,2))+500n)/1000n))}catch{total.textContent='Indiquez quantité et prix unitaire.'}};
    inputs.po_quantity.oninput=inputs.po_price.oninput=calc;
   }
+  if(['purchase','payment','advance'].includes(action)){const hint=el('p');hint.setAttribute('role','status');f.append(hint);const account=inputs.settlement_account||inputs.cash_account||inputs.advance_cash,amount=inputs.cost||inputs.amount||inputs.advance_amount;const update=()=>{if(account.value==='201'){hint.textContent='À crédit : aucune sortie immédiate de trésorerie.';return}const balance=funds[account.value];if(!Number.isSafeInteger(balance)){hint.textContent='Solde comptabilisé indisponible.';return}try{const n=scaled(amount.value,2);hint.textContent='Solde comptabilisé : '+money(balance)+(n>balance?' · Attention : montant supérieur au solde. Vérifiez le financement.':' · Après paiement : '+money(balance-n));}catch{hint.textContent='Solde comptabilisé : '+money(balance)}};f.addEventListener('input',update);f.addEventListener('change',update);update()}
   const submit=el('button','Enregistrer'),result=el('p');submit.type='submit';result.setAttribute('role','status');f.append(submit,result);forms.append(section);let pending=null;
   f.addEventListener('submit',async e=>{e.preventDefault();if(submit.disabled)return;try{
    const values=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value.trim()]));const payload={action,...convert(values)},fingerprint=JSON.stringify(payload);
