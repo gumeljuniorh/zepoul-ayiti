@@ -28,16 +28,37 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders}){
    price.name='unit_cost';price.inputMode='decimal';l.append(price);
    ok.type='checkbox';ok.name='received';ok.required=true;receipt.prepend(ok);
    f.insertBefore(l,inputs.cost.parentNode);f.append(receipt);
+   const fields=[['goods','Montant hors frais (HTG)'],['transport','Transport (HTG)'],['other','Autres frais d’achat (HTG)']].map(([name,title])=>{
+    const field=el('input'),label=el('label',title);
+    field.name=name;field.inputMode='decimal';field.placeholder='0,00';label.append(field);
+    f.insertBefore(label,inputs.cost.parentNode);return field;
+   });
+   const [goods,transport,other]=fields;
+   goods.required=true;inputs.cost.readOnly=true;
+   const summary=el('p','');summary.setAttribute('role','status');
+   f.insertBefore(summary,inputs.cost.parentNode);
+   f.insertBefore(el('p','Incluez uniquement les frais du même fournisseur et du même règlement, sans les compter deux fois. Seul le total est conservé.'),inputs.cost.parentNode);
    const total=()=>{
-    inputs.cost.readOnly=!!price.value.trim();price.setCustomValidity('');
-    if(!inputs.cost.readOnly)return;
+    const auto=!!price.value.trim();
+    if(auto||goods.readOnly)goods.value='';
+    goods.readOnly=auto;inputs.cost.value='';
+    for(const field of [price,...fields])field.setCustomValidity('');
+    let current=price;
     try{
-     const n=(BigInt(scaled(inputs.quantity.value,3))*BigInt(scaled(price.value,2))+500n)/1000n;
-     if(n<=0n||n>1000000000n)throw Error();
-     inputs.cost.value=(Number(n)/100).toFixed(2);
-    }catch{inputs.cost.value='';price.setCustomValidity('Vérifiez la quantité et le prix unitaire.')}
+     const q=BigInt(scaled(inputs.quantity.value,3));
+     if(!q)throw Error();
+     if(auto)goods.value=(Number((q*BigInt(scaled(price.value,2))+500n)/1000n)/100).toFixed(2);
+     let n=0;
+     for(const field of fields){
+      current=field;n+=scaled(field.value.trim()||'0',2);
+      if(!n||n>1000000000)throw Error();
+     }
+     inputs.cost.value=(n/100).toFixed(2);
+     summary.textContent='Coût unitaire avec frais ≈ '+money(Number((BigInt(n)*1000n+q/2n)/q));
+    }catch{summary.textContent='Indiquez la quantité et le prix unitaire ou le montant hors frais. Vérifiez les frais.';current.setCustomValidity(summary.textContent)}
+    inputs.cost.dispatchEvent(new Event('input',{bubbles:true}));
    };
-   price.oninput=inputs.quantity.oninput=total;
+   for(const field of [price,inputs.quantity,...fields])field.oninput=total;
   }
   if(action==='payment'){
    inputs.lot_id.addEventListener('change',()=>{
