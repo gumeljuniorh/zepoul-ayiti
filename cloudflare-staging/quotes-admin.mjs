@@ -69,10 +69,71 @@ export function renderInvoiceLookup(root,{openFolder}={}){
  }catch{if(n===run)status.textContent='Recherche indisponible.'}finally{submit.disabled=false}};
 }
 
+async function bankRequestPanel(root,getWriteHeaders,onChange){
+ const base='/api/admin/cash-register',api=base+'?section=bank-requests';
+ const panel=el('section'),status=el('p'),list=el('div'),refresh=button('Actualiser les demandes');
+ panel.append(el('h3','Demandes de transfert · Caisse vers banque'),status,refresh,list);root.append(panel);
+ status.setAttribute('role','status');
+ let busy=false;
+ const field=(form,title,max)=>{const i=el('input');i.required=true;i.maxLength=max;form.append(label(title,i));return i};
+ async function load(){
+  if(busy)return;
+  busy=true;refresh.disabled=true;list.replaceChildren();
+  try{
+   const res=await fetch(api,{credentials:'same-origin',cache:'no-store'}),data=await res.json();
+   if(!res.ok||!data.success)throw Error();
+   status.textContent=data.sales?'Seul le responsable peut approuver la demande et enregistrer la sortie.':'Vérifiez le montant et la destination avant la sortie. Le crédit bancaire se confirme séparément.';
+   function formFor(row,op,title){
+    const detail=el('details'),form=el('form'),submit=el('button',title),msg=el('p');
+    detail.append(el('summary',title),form);
+    const ask=op==='request',execute=op==='withdraw-bank';
+    const amount=ask?field(form,'Montant demandé (HTG)',10):null;
+    const entry=field(form,ask?'Banque / compte masqué':execute?'Justificatif de sortie de caisse':'Motif du refus',ask?100:128);
+    const check=el('input');check.type='checkbox';check.required=true;
+    form.append(label(execute?'Je confirme avoir sorti ce montant pour ce dépôt.':'Je confirme cette décision.',check),submit,msg);
+    let pending;
+    form.onsubmit=async e=>{
+     e.preventDefault();if(busy||!check.checked)return;
+     const payload={action:op,day:data.day,confirmed:true};
+     if(ask){
+      payload.amount_centimes=cents(amount.value);payload.destination=entry.value.trim();
+      if(!(payload.amount_centimes>0)){msg.textContent='Montant positif requis.';return}
+     }else{
+      payload.bankRequest=row.id;
+      if(execute)Object.assign(payload,{amount_centimes:row.amount_centimes,destination:row.destination,evidence_ref:entry.value.trim()});
+      else payload.reason=entry.value.trim();
+     }
+     if(!entry.value.trim()){msg.textContent='Champ obligatoire.';return}
+     const key=JSON.stringify(payload);
+     if(pending?.key!==key)pending={key,requestId:crypto.randomUUID()};
+     busy=true;submit.disabled=true;
+     try{
+      const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
+      const r=await fetch(execute?base:api,{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...payload,requestId:pending.requestId})});
+      if(!r.ok||!(await r.json()).success)throw Error();
+     }catch{msg.textContent='Opération non confirmée. Actualisez les demandes et vérifiez la caisse avant de réessayer.';submit.disabled=false;busy=false;return}
+     busy=false;await load();if(execute)onChange?.();
+    };
+    return detail;
+   }
+   if(data.sales)list.append(formFor(null,'request','Demander un transfert'));
+   if(!data.rows.length)list.append(el('p','Aucune demande.'));
+   for(const row of data.rows){
+    const card=el('article');
+    card.append(el('p',row.day+' · '+row.requester+' · '+money(row.amount_centimes)+' · '+row.destination),el('strong',({pending:'En attente',executed:'Sortie enregistrée',rejected:'Refusée'})[row.state]+(row.reviewer?' · '+row.reviewer:'')));
+    if(!data.sales&&row.state==='pending')card.append(formFor(row,'withdraw-bank','Approuver et enregistrer la sortie'),formFor(row,'reject','Refuser'));
+    list.append(card);
+   }
+  }catch{status.textContent='Demandes indisponibles. Actualisez pour réessayer.'}
+  finally{busy=false;refresh.disabled=false}
+ }
+ refresh.onclick=load;await load();
+}
 export async function renderCashRegister(root,{getWriteHeaders,onReady,initialAction}={}){
  const title=el('h2','Caisse · Ouverture et dépôts'),status=el('p'),summary=el('div'),editor=el('div'),history=el('div'),filter=el('form'),from=el('input'),to=el('input'),apply=el('button','Afficher la période'),prev=button('Précédent'),next=button('Suivant'),refresh=button('Actualiser');
  from.type=to.type='date';apply.type='submit';status.setAttribute('role','status');
  filter.append(label('Du',from),label('Au',to),apply);root.replaceChildren(title,status,summary,editor,filter,history,prev,next,refresh);
+ if(typeof getWriteHeaders==='function')void bankRequestPanel(root,getWriteHeaders,()=>refresh.click());
  const api='/api/admin/cash-register';let generation=0,data=null,offset=0;
  const input=(name,type='text',value='')=>{const n=el('input');n.name=name;n.type=type;n.value=value;n.required=true;return n};
  function command(action,row=null){
@@ -155,6 +216,7 @@ export async function renderPersonalCashiers(root,{getWriteHeaders,onOrder,onCen
  status.textContent=(saved?'Opération enregistrée. · ':'')+'Journée : '+d.day+' · Caisse générale '+(d.centralOpen?'ouverte':'fermée');
  if(d.finance&&d.consolidation)body.append(el('p','Caisse totale : '+money(d.consolidation.total_centimes)+' · Caisse centrale disponible : '+money(d.consolidation.central_centimes)+' · Espèces confiées : '+money(d.consolidation.personal_centimes)),el('p','Déclarations non comptabilisées : '+money(d.consolidation.pending_centimes)+'. Le comptage général inclut toutes les espèces de l’entreprise, y compris les caisses personnelles.'),tbl(['Collaborateur','Solde confié','État'],d.balances.map(x=>[x.display_name,money(x.balance_centimes),d.open.some(y=>y.staff_id===x.staff_id)?'Ouverte':'Fermée'])));
  const writable=typeof getWriteHeaders==='function';
+ if(writable&&d.canDeclare)void bankRequestPanel(body,getWriteHeaders);
  for(const b of d.balances){const open=d.open.find(x=>x.staff_id===b.staff_id),closed=d.counts.some(x=>x.staff_id===b.staff_id&&x.kind==='close'),pending=d.pending.filter(x=>x.staff_id===b.staff_id),personal=el('details');personal.open=!d.finance;
  personal.append(el('summary',b.display_name+' · '+money(b.balance_centimes)),el('p',open?'Ouverture : '+open.day:'Caisse fermée'),el('p','Déclarations à valider : '+pending.length));body.append(personal);
  if(writable&&d.centralOpen&&(d.isDirector||d.canDeclare&&b.staff_id===d.staffId)&&(!open&&!closed&&b.active&&b.role==='sales'||open?.day===d.day&&!pending.length)){
