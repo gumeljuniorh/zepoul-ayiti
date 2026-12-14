@@ -433,12 +433,39 @@ function renderCompactFinance(root,key,data,filters,reload,recognize){
  const fmt=n=>Number.isSafeInteger(n)?money.format(n/100):'—';
  const date=s=>typeof s==='string'?s.slice(0,10).split('-').reverse().join('/'):'—';
  const table=(headers,records)=>{const t=element('table'),h=t.createTHead().insertRow(),b=t.createTBody();for(const title of headers){const th=element('th',title);th.scope='col';h.append(th)}for(const values of records){const row=b.insertRow();for(const v of values){const td=row.insertCell();if(v instanceof Node)td.append(v);else td.textContent=String(v??'—')}}const wrap=element('div');wrap.className='table-wrap';wrap.append(t);return wrap};
- if(key==='sales'){
-  root.append(element('p','Les factures émises et les ventes comptabilisées sont distinguées. Le montant facturé n’est pas un encaissement.'));
-  root.append(table(['Date','Facture','Client','Total HTG','État','Action'],data.rows.map(row=>{const controls=element('div');if(!row.approved_at&&row.status==='fulfilled')recognize(controls,row);return [date(row.posted_day||row.day),row.display_reference||row.id,row.customer_name,fmt(row.total_centimes),row.posting_status==='posted'?'Comptabilisée':row.status==='fulfilled'?'À comptabiliser':'Remise en attente',controls]})));
- }else if(key==='expenses'){
-  root.append(element('p','Dépenses enregistrées, avec le compte utilisé lorsqu’une écriture est disponible.'));
-  root.append(table(['Date','Dépense','Montant HTG','Compte de paiement','Justificatif','État'],data.rows.map(row=>[date(row.day),row.category,fmt(row.amount_centimes),row.cash_name||'Non renseigné',row.source_ref,row.posting_status==='posted'?'Comptabilisée':'À vérifier'])));
+ if(key==='sales'||key==='expenses'){
+  const sales=key==='sales',first=data.rows[0],count=first?.period_count??data.rows.length;
+  root.classList.add('zp-books');form.className='zp-period';
+
+  to.onchange=()=>{from.max=to.value};from.onchange=()=>{to.min=from.value};
+  const report=element('section'),summary=element('div'),header=element('div');
+  report.className='zp-report';summary.className='zp-totals';header.className='zp-head';
+  const total=first?.period_total??0,posted=first?.period_posted??0;
+  for(const [label,value] of [[sales?'Factures émises':'Dépenses enregistrées',String(count)],[sales?'Total facturé':'Montant total',fmt(total)],['Comptabilisé',fmt(posted)]]){
+   const box=element('div');box.append(element('span',label),element('strong',value));summary.append(box);
+  }
+  if(first||page===0)root.append(summary);
+  root.append(element('p',sales?'Le total facturé inclut les frais de livraison. Les encaissements sont suivis en caisse.':'Ouvrez une dépense pour consulter le compte débité et la référence du justificatif.'));
+  for(const title of ['Date',sales?'Client et facture':'Dépense et justificatif',sales?'Commande':'Règlement','État','Montant (HTG)',''])header.append(element('span',title));
+  if(first)report.append(header);
+  for(const row of data.rows){
+   const panel=element('details'),line=element('summary'),main=element('span'),detail=element('div'),posted=row.posting_status==='posted';
+   const ref=row.display_reference&&!/^(CMD|DEV)-/i.test(row.display_reference.trim())?row.display_reference:'Référence à vérifier';
+   const state=posted?'Comptabilisée':!sales?'À vérifier':row.approved_at?'En attente d’écriture':row.status==='fulfilled'?'À comptabiliser':'Remise en attente';
+   main.append(element('strong',sales?row.customer_name:row.category),element('small',sales?ref:row.source_ref||'Justificatif non renseigné'));
+   const badge=element('span',state);badge.className=posted?'zp-ok':'zp-check';
+   line.append(element('time',date(row.posted_day||row.day)),main,element('span',sales?row.order_reference||'—':row.cash_name||'Non renseigné'),badge,element('strong',fmt(sales?row.total_centimes:row.amount_centimes)));
+   const dl=element('dl');
+   const entries=sales?[['Facture',ref],['Date de facture',date(row.day)],['Comptabilisation',posted?date(row.posted_day):'En attente'],['Commande',row.order_reference],['Devis',row.quote_reference],['Œufs',row.eggs],['Marchandises',fmt(row.merchandise_centimes)],['Livraison',fmt(row.delivery_fee_centimes)]]:[['Libellé',row.category],['Compte débité',row.charge_name],['Paiement',[row.cash_account,row.cash_name].filter(Boolean).join(' · ')],['Justificatif',row.source_ref]];
+   for(const [label,value] of entries)dl.append(element('dt',label),element('dd',value??'—'));
+   detail.append(dl);
+   if(sales&&!posted&&!row.approved_at&&row.status==='fulfilled')recognize(detail,row);
+   panel.append(line,detail);report.append(panel);
+  }
+  root.append(report);
+  if(page||data.nextOffset!=null){const nav=element('div');nav.className='zp-pages';nav.append(previous,element('span',first?(page+1)+'–'+(page+data.rows.length)+' sur '+count:'Page vide'),next);root.append(nav)}
+  if(!first)root.append(element('p',page?'Revenez à la page précédente.':'Aucune opération sur cette période.'));
+  return;
  }else{
   root.append(element('p','Une ligne principale par écriture. Ouvrez une pièce pour voir les comptes débités et crédités.'));
   for(const row of data.rows){const panel=element('details');panel.className='erp-report-detail';const prefix=String(row.source_ref).split(':')[0],names={'invoice':'Vente comptabilisée','order-cash':'Encaissement / remboursement','payment':'Paiement client','expense':'Dépense réglée','input-buy':'Achat de fournitures','input-pay':'Paiement fournisseur','input-use':'Consommation de stock','vendor-advance':'Avance fournisseur','vendor-apply':'Imputation d’avance','after-sale':'Après-vente','cash-bank-out':'Retrait vers banque','cash-bank-in':'Dépôt bancaire confirmé','fin':'Financement','dep':'Amortissement','stock':'Mouvement de stock','reversal':'Contrepassation'};const title=element('summary',date(row.day)+' · '+(names[prefix]||'Écriture comptable')+' · '+fmt(row.debit)+' · '+(row.status==='posted'?'Validée':'Brouillon'));panel.append(title,element('p','Référence : '+row.source_ref),element('p','Total débit : '+fmt(row.debit)+' · Total crédit : '+fmt(row.credit)+(row.debit!==row.credit?' · Écart à corriger':'')),table(['Compte','Code','Débit','Crédit'],row.lines.map(l=>[l.account_name,l.account_code,fmt(l.debit),fmt(l.credit)])));root.append(panel)}
