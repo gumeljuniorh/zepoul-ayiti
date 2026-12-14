@@ -445,7 +445,7 @@ function renderCompactFinance(root,key,data,filters,reload,recognize){
    const box=element('div');box.append(element('span',label),element('strong',value));summary.append(box);
   }
   if(first||page===0)root.append(summary);
-  root.append(element('p',sales?'Le total facturé inclut les frais de livraison. Les encaissements sont suivis en caisse.':'Ouvrez une dépense pour consulter le compte débité et la référence du justificatif.'));
+  root.append(element('p',sales?'Le total facturé inclut les frais de livraison. Les encaissements sont suivis en caisse.':'Le justificatif figure sous le libellé. Ouvrez une dépense pour voir les comptes utilisés.'));
   for(const title of ['Date',sales?'Client et facture':'Dépense et justificatif',sales?'Commande':'Règlement','État','Montant (HTG)',''])header.append(element('span',title));
   if(first)report.append(header);
   for(const row of data.rows){
@@ -456,7 +456,7 @@ function renderCompactFinance(root,key,data,filters,reload,recognize){
    const badge=element('span',state);badge.className=posted?'zp-ok':'zp-check';
    line.append(element('time',date(row.posted_day||row.day)),main,element('span',sales?row.order_reference||'—':row.cash_name||'Non renseigné'),badge,element('strong',fmt(sales?row.total_centimes:row.amount_centimes)));
    const dl=element('dl');
-   const entries=sales?[['Facture',ref],['Date de facture',date(row.day)],['Comptabilisation',posted?date(row.posted_day):'En attente'],['Commande',row.order_reference],['Devis',row.quote_reference],['Œufs',row.eggs],['Marchandises',fmt(row.merchandise_centimes)],['Livraison',fmt(row.delivery_fee_centimes)]]:[['Libellé',row.category],['Compte débité',row.charge_name],['Paiement',[row.cash_account,row.cash_name].filter(Boolean).join(' · ')],['Justificatif',row.source_ref]];
+   const entries=sales?[['Facture',ref],['Date de facture',date(row.day)],['Comptabilisation',posted?date(row.posted_day):'En attente'],['Commande',row.order_reference],['Devis',row.quote_reference],['Œufs',row.eggs],['Marchandises',fmt(row.merchandise_centimes)],['Livraison',fmt(row.delivery_fee_centimes)]]:[['Compte débité',row.charge_name||'Non renseigné'],['Code du compte de paiement',row.cash_account||'Non renseigné']];
    for(const [label,value] of entries)dl.append(element('dt',label),element('dd',value??'—'));
    detail.append(dl);
    if(sales&&!posted&&!row.approved_at&&row.status==='fulfilled')recognize(detail,row);
