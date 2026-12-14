@@ -69,7 +69,7 @@ export function renderInvoiceLookup(root,{openFolder}={}){
  }catch{if(n===run)status.textContent='Recherche indisponible.'}finally{submit.disabled=false}};
 }
 
-export async function renderCashRegister(root,{getWriteHeaders}={}){
+export async function renderCashRegister(root,{getWriteHeaders,onReady,initialAction}={}){
  const title=el('h2','Caisse · Ouverture et dépôts'),status=el('p'),summary=el('div'),editor=el('div'),history=el('div'),filter=el('form'),from=el('input'),to=el('input'),apply=el('button','Afficher la période'),prev=button('Précédent'),next=button('Suivant'),refresh=button('Actualiser');
  from.type=to.type='date';apply.type='submit';status.setAttribute('role','status');
  filter.append(label('Du',from),label('Au',to),apply);root.replaceChildren(title,status,summary,editor,filter,history,prev,next,refresh);
@@ -94,7 +94,7 @@ export async function renderCashRegister(root,{getWriteHeaders}={}){
    if(action==='confirm-bank'){payload.transfer_id=row.id;payload.evidence_ref=proof.value.trim();}
    if(action==='reopen'||action==='close'&&data.reopened)payload.previous_event_id=action==='reopen'?data.close.id:data.open.id;
    const fingerprint=JSON.stringify(payload);if(pending?.fingerprint!==fingerprint)pending={fingerprint,requestId:crypto.randomUUID()};save.disabled=true;cancel.disabled=true;
-   try{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const r=await fetch(api,{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...payload,requestId:pending.requestId})}),d=await r.json();if(!r.ok||!d.success)throw Error(d.message||(r.status===409?'Opération en conflit : solde modifié, caisse non ouverte, doublon ou preuve non admissible. Actualisez avant de poursuivre.':'Opération non confirmée.'));editor.replaceChildren();await load(offset);}
+   try{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const r=await fetch(api,{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...payload,requestId:pending.requestId})}),d=await r.json();if(!r.ok||!d.success)throw Error(d.message||(r.status===409?'Opération en conflit : solde modifié, caisse non ouverte, doublon ou preuve non admissible. Actualisez avant de poursuivre.':'Opération non confirmée.'));editor.replaceChildren();await load(offset);if(['open','reopen'].includes(action)&&data?.open&&!data.close&&onReady)await onReady();}
    catch(error){msg.textContent=error.message||'Confirmation indisponible. Réessayez avec les mêmes valeurs.'}finally{save.disabled=cancel.disabled=false}
   };
  }
@@ -113,7 +113,7 @@ export async function renderCashRegister(root,{getWriteHeaders}={}){
    prev.disabled=n===0;next.disabled=d.nextOffset==null;
   }catch{if(run===generation){status.textContent='Situation de caisse indisponible. Aucune opération confirmée.';summary.replaceChildren();history.replaceChildren();}}
  }
- filter.onsubmit=e=>{e.preventDefault();editor.replaceChildren();load(0)};prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);refresh.onclick=()=>{editor.replaceChildren();load(offset)};await load();
+ filter.onsubmit=e=>{e.preventDefault();editor.replaceChildren();load(0)};prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);refresh.onclick=()=>{editor.replaceChildren();load(offset)};await load();if(initialAction==='reopen'&&data?.canReopen&&data.close)command('reopen');else if(initialAction==='open'&&data&&!data.open&&!data.unclosedDay)command('open');else if(initialAction&&data?.open&&!data.close&&onReady)await onReady();
 }
 
 export async function renderWebRequests(root){

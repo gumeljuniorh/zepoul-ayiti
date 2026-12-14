@@ -59,7 +59,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    form.className='operation';error.setAttribute('role','alert');
    form.append(element('h3',title),element('p',row.display_reference||row.id||''));
    const requestId=crypto.randomUUID();
-   let pos=null;
+   let pos=null,registerPanel=null;
    if(op==='receipt'){
     const mode=element('select'),tender=element('input'),ref=element('input'),received=element('input'),returned=element('input'),proof=element('input'),summary=element('p');
     for(const [v,t] of [['cash','Espèces'],['bank','Virement bancaire'],['moncash','MonCash'],['natcash','NatCash']]){const o=element('option',t);o.value=v;mode.append(o)}
@@ -158,7 +158,14 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      const headers=await getWriteHeaders();
      const response=await fetch(cashOp?'/api/admin/order-cash':op==='confirm'?'/api/admin/orders/confirm':url(op),{method:'POST',credentials:'same-origin',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)});
      const result=await response.json();
-     if(!response.ok||!result.success){error.textContent=result.message||(cashOp?'Opération refusée. Vérifiez la référence, le règlement et les droits.':response.status===403?'Autorisation refusée.':'Opération refusée. Vérifiez le stock et la facture.');return}
+     if(!response.ok||!result.success){error.textContent=result.message||(cashOp?'Opération refusée. Vérifiez la référence, le règlement et les droits.':response.status===403?'Autorisation refusée.':'Opération refusée. Vérifiez le stock et la facture.');
+      if(op==='receipt'&&body.cash_account==='101'&&['cash_register_closed','cash_register_not_open'].includes(result.error)&&permissions.has('finance.write')){
+       if(!registerPanel?.isConnected){
+        registerPanel=element('section');registerPanel.append(element('h3','Reprendre les encaissements'));editor.append(registerPanel);
+        const panel=registerPanel,back=element('button','Retour au paiement'),content=element('div');back.type='button';back.onclick=()=>{panel.remove();save.disabled=false;};panel.append(back,content);
+        try{const {renderCashRegister}=await import('./quotes-admin.mjs');await renderCashRegister(content,{getWriteHeaders,initialAction:result.error==='cash_register_closed'?'reopen':'open',onReady:()=>{panel.remove();registerPanel=null;error.textContent='Caisse ouverte. Vérifiez la réception réelle des fonds puis confirmez le paiement.';if(pos){pos.received.checked=false;pos.returned.checked=false;pos.received.focus();}save.disabled=false;}});if(panel.isConnected)panel.scrollIntoView?.({block:'nearest'});}catch{panel.append(element('p','Situation de caisse indisponible. Consultez Ventes → Caisse.'));}
+       }
+      }return}
      if(key==='orders'&&filters.openFolder&&op!=='delete-draft'){
       await filters.openFolder(row.id,'Enregistré · '+(result.id||row.id));
       if(op==='issue'&&permissions.has('invoice.read')&&result.invoice_authentication!=='pending')await previewInvoice(result.id,row.invoice_reference);
