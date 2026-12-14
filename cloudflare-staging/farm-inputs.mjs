@@ -118,6 +118,31 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   return section;
  }
  const flockSection=el('details');flockSection.open=true;flockSection.append(el('summary','Cheptel · achats de poules pondeuses'),el('p',d.flock?'Effectif vivant actuel : '+d.flock.after_count+' poules.':'Effectif initial non confirmé. Confirmez le comptage physique dans Production, avant la réception de nouvelles poules.'),el('p','Les achats reçus augmentent directement le cheptel et sont comptabilisés au compte 150. Ne les saisissez pas une deuxième fois dans Production.'));
+ if(d.testFeed?.length&&financeWrite&&d.flockWrite){
+  const review=el('section');
+  review.append(el('h3','Préouverture · anciennes données de test'),el('p','Ce classement documente une simulation. Il ne déduit aucun aliment, ne modifie aucun coût et ne valide pas la consommation pour la migration.'));
+  for(const row of d.testFeed){
+   const card=el('article');
+   card.append(el('p',row.day+' · Quantité déclarée dans le test : '+qty(row.feed_grams)+' kg · Aucune sortie associée.'));
+   if(row.reviewed_at)card.append(el('strong','Simulation documentée le '+row.reviewed_at+' UTC'));
+   else{
+    const form=el('form'),label=el('label','Je confirme que cette ligne est un test avant ouverture, sans consommation réelle.'),check=el('input'),submit=el('button','Classer comme test'),msg=el('p');
+    check.type='checkbox';check.required=true;label.prepend(check);submit.type='submit';msg.setAttribute('role','status');form.append(label,submit,msg);card.append(form);
+    const data={id:crypto.randomUUID(),action:'test-feed',production_id:row.id,day:row.day,feed_grams:row.feed_grams,reason:'preopening-test',confirmed:true};
+    form.onsubmit=async e=>{
+     e.preventDefault();if(!check.checked||submit.disabled)return;submit.disabled=true;
+     try{
+      const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
+      const res=await fetch(api,{method:'POST',credentials:'same-origin',headers,body:JSON.stringify(data)});
+      if(!res.ok||!(await res.json()).success)throw Error();
+      form.replaceChildren(el('strong','Simulation documentée. Aucun mouvement de stock ajouté.'));
+     }catch{msg.textContent='Classement non confirmé. Actualisez le cheptel.';submit.disabled=false}
+    };
+   }
+   review.append(card);
+  }
+  flockSection.append(review);
+ }
  flock.append(flockSection);if(d.flockCoverage){const detail=el('details');detail.append(el('summary','Effectif par lot'),table('Lots suivis',['Lot','Type','Reçues','Mortalités','Sorties','Vivantes'],[...(d.flockLots||[]).map(l=>[l.lot,l.breed,l.received,l.deaths,l.exits,l.living]),['Non identifié','Effectif antérieur / autres entrées','—','—','—',d.flockCoverage.unattributed]]),el('p','Les anciens effectifs restent non attribués tant qu’un inventaire par lot n’a pas été confirmé.'));flockSection.append(detail);}
  if(d.flockWrite&&financeWrite&&d.flock){flockSection.append(form('Réception d’un achat de poules','flock-purchase',[['hen_supplier','Fournisseur','select',opts(d.suppliers,x=>x.name)],['hen_reference','Référence facture / reçu fournisseur','text'],['hen_lot','Identification du lot','text'],['hen_breed','Race / type de poule','text'],['hen_count','Nombre de poules reçues','text','decimal'],['hen_unit_price','Prix par poule (HTG)','text','decimal'],['transport_cost','Transport facturé avec l’achat (HTG)','text','decimal',true,'0'],['other_cost','Autres frais directs facturés (HTG)','text','decimal',true,'0'],['hen_settlement','Mode de règlement','select',{'101':'Caisse','102':'Banque HTG','201':'À crédit'}]],v=>{const quantity=scaled(v.hen_count,0),cost=BigInt(quantity)*BigInt(scaled(v.hen_unit_price,2));if(!quantity||cost<1n||cost>1000000000n)throw Error('Vérifiez quantité et prix.');return {day:day(),supplier_id:v.hen_supplier,reference:v.hen_reference,lot:v.hen_lot,breed:v.hen_breed,quantity,...acquisitionCost(Number(cost),optionalMoney(v.transport_cost),optionalMoney(v.other_cost)),settlement_account:v.hen_settlement,received:true}}));}
  const orderPanel=el('details');orderPanel.append(el('summary','Commandes et avances de poules'));flockSection.append(orderPanel);const fpo=d.flockOrders||[],openOrders=fpo.filter(x=>x.remaining>0);
