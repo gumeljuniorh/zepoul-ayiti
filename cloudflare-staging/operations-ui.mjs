@@ -1,7 +1,7 @@
 import {commercialCaisses} from './handover-admin.mjs';
 import {renderEncashments} from './encashments-ui.mjs';
 const supplierFields=[['legal_name','Raison sociale',160],['phone','Téléphone',40],['whatsapp','WhatsApp',40],['email','Courriel',254],['country','Pays',80],['address','Adresse',250],['nif','NIF',60],['cip','CIP',60],['category','Catégorie',100],['payment_terms','Conditions de paiement',120],['currency','Devise',3],['notes','Observations',400]];
-const capabilities={'commercial.write':'Clients, fournisseurs et commandes','finance.write':'Ventes et dépenses','payment.approve':'Encaissements','stock.write':'Production et pertes','handover.write':'Remises','documents.write':'Approbation de documents'};
+const capabilities={'commercial.write':'Clients, fournisseurs et commandes','finance.write':'Ventes et dépenses','payment.approve':'Validation des encaissements','payment.record':'Déclarations de caisse individuelle','stock.write':'Production et pertes','handover.write':'Remises','documents.write':'Approbation de documents'};
 const roles={sales:'Ventes',accountant:'Comptabilité',production:'Production',administrator:'Administration'};
 export const workspaces={
  policy:['Droits par fonction','staff.manage','staff.manage'],
