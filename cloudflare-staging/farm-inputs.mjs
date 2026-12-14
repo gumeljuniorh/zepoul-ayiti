@@ -136,6 +136,23 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  valuation.append(el('p','Une vente de poules exige son propre traitement commercial ; ne pas la déclarer comme sortie sans produit. Les périodes déjà verrouillées nécessitent une correction comptable distincte.'),table('Historique des valorisations',['Date','Lot','Quantité','Valeur','Justificatif'],(d.flockValueReviews||[]).map(x=>[x.day,x.lot||'Non identifié',x.quantity,money(x.amount_centimes),x.evidence_ref])));}
  const housing=el('details');housing.append(el('summary','Poulaillers · capacité et occupation'));flockSection.append(housing);
  const houses=d.houses||[],locations=d.locations||[];
+ if(globalThis.location?.hostname==='erp-staging.zepoulayiti.com'&&d.flockWrite&&stockWrite&&!houses.length){
+  housing.open=true;
+  const count=locations.reduce((n,r)=>n+r.living,0);
+  const setup=el('button','Créer le poulailler test et affecter '+count+' poules'),note=el('p','Poulailler 01 · Test — 3 000 places. Aucun achat ni consommation supplémentaire.');
+  setup.type='button';note.setAttribute('role','status');housing.append(note,setup);
+  if(count>3000||count!==(d.flock?.after_count??0)){setup.disabled=true;note.textContent='Vérifiez l’effectif et la capacité avant affectation.'}
+  const payload={action:'house',id:crypto.randomUUID(),name:'Poulailler 01 · Test',capacity:3000,day:day(),initial_flock:count,confirmed:true};
+  setup.onclick=async()=>{
+   setup.disabled=true;
+   try{
+    const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
+    const result=await fetch(api,{method:'POST',credentials:'same-origin',headers,body:JSON.stringify(payload)});
+    if(!result.ok||!(await result.json()).success)throw Error();
+    await renderFarmInputs(root,{permissions,getWriteHeaders,tab:active,notice:'Poulailler créé · '+count+' poules affectées.'});
+   }catch{note.textContent='Affectation non confirmée. Actualisez le cheptel pour vérifier son état.';setup.disabled=false}
+  };
+ }
  housing.append(table('Occupation des poulaillers',['Poulailler','Capacité','Poules vivantes','Places libres'],[...houses.map(x=>[x.name,x.capacity,x.living,x.capacity-x.living]),['Non affecté','—',locations.filter(x=>!x.house_id).reduce((n,x)=>n+x.living,0),'—']]));
  if(d.flockWrite&&stockWrite)housing.append(form('Ajouter un poulailler','house',[['house_name','Nom du poulailler','text'],['house_capacity','Capacité réelle (poules)','text','decimal']],v=>({name:v.house_name,capacity:scaled(v.house_capacity,0)})));
  if(stockWrite&&houses.length&&locations.length){housing.append(form('Déplacer des poules','house-move',[['house_source','Origine · lot','select',Object.fromEntries(locations.map((x,i)=>[String(i),x.house_name+' · '+x.lot+' · '+x.living+' poules']))],['house_dest','Destination','select',Object.fromEntries([['unassigned','Non affecté'],...houses.map(x=>[x.id,x.name+' · '+(x.capacity-x.living)+' places libres'])])],['house_qty','Nombre de poules déplacées','text','decimal'],['house_reason','Motif du déplacement','text']],v=>{const x=locations[Number(v.house_source)];if(!x)throw Error('Origine indisponible.');const dest=v.house_dest==='unassigned'?null:v.house_dest;if(dest===x.house_id)throw Error('Choisissez une autre destination.');return {day:day(),purchase_id:x.purchase_id??null,from_house:x.house_id??null,to_house:dest,quantity:scaled(v.house_qty,0),reason:v.house_reason,confirmed:true}}));}
