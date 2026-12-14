@@ -103,3 +103,5 @@
 .erp-stock-chart small{font-size:clamp(7px,1.3vw,11px);white-space:nowrap}
 .table-wrap{overflow-x:auto;max-width:100%}
 @media print{.erp-report-detail:not([open])>*:not(summary){display:block!important}}
+
+.erp-order-summary h3{margin:0 0 6px;font-size:1.08rem}.erp-order-summary p{margin:5px 0}.erp-order-state{font-weight:650;color:#153e61}.records article>.erp-report-detail{background:white}.records article button{margin:4px 6px 4px 0}

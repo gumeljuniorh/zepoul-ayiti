@@ -221,7 +221,8 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  }
  if(!data.rows.length)list.append(element('p','Aucun enregistrement.'));
  for(const row of data.rows){
-  const card=element('article'),details=element('dl');if(row.id)card.dataset.recordId=row.id;card.append(details);list.append(card);
+  const card=element('article'),details=element('dl');if(row.id)card.dataset.recordId=row.id;
+  if(key==='orders'){const summary=element('div');summary.className='erp-order-summary';const ref=row.display_reference||row.quote_reference||row.id;summary.append(element('h3',row.customer_name||'Client indisponible'),element('p',ref+' · '+(row.invoice_reference||'Facture à émettre')));const state=element('p',row.status==='cancelled'?'Annulée':row.status==='fulfilled'?'Retrait / livraison effectué':row.status==='confirmed'&&row.balance_due===0?'Vente réglée · remise à effectuer':row.invoice_id?'Facture émise · règlement à vérifier':'À facturer');state.className='erp-order-state';summary.append(state);card.append(summary);const panel=element('details');panel.className='erp-report-detail';panel.append(element('summary','Détails du dossier'),details);card.append(panel);if(row.status==='confirmed')card.append(element('p','Confirmée'));}else card.append(details);list.append(card);
   for(const [field,v] of Object.entries(row)){
    if(labels[field])details.append(element('dt',field==='unit_price_centimes'&&row.pricing_unit==='caisse'?'Prix par caisse':labels[field]),element('dd',field==='customer_id'?(row.customer_name||'Client indisponible'):field==='id'&&key==='orders'?(row.display_reference||v):field==='invoice_id'?(row.invoice_reference||v||'—'):field==='pricing_unit'?(v==='caisse'?'Caisse':'Œuf (historique)'):value(field,v)));
   }
@@ -239,14 +240,14 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     const open=element('button','Ouvrir le dossier');open.onclick=()=>filters.openFolder(row.id);card.prepend(open);
    }
    if(focused){
-    card.prepend(element('h3',(row.customer_name||'Client indisponible')+' · '+(row.display_reference||row.quote_reference||row.id)));
+    // The compact dossier heading above remains the single primary heading.
     card.append(element('p','Quantité remise · '+row.delivered_eggs+' / '+row.eggs+' œufs'));
     for(const r of data.receipts||[]){
      card.append(element('p',r.day+' · '+(r.kind==='receipt'?'Reçu':'Remboursé')+' · '+(r.display_reference||'')+' · '+(r.amount_centimes/100).toFixed(2)+' HTG · '+r.evidence_ref));
      if(r.kind==='receipt'&&!filters.onDocument&&permissions.has('payment.approve'))nativeActions(card,'receipt',r.id,r.display_reference,'Reçu');
     }
     for(const h of data.releases||[])card.append(element('p',(h.display_reference||'')+' · '+h.recorded_at+' · Remise de '+h.eggs+' œufs'));
-    if(row.next_action==='settled')card.append(element('p','Vente comptabilisée · solde nul'));
+    if(row.next_action==='settled')card.append(element('p','Vente comptabilisée · solde nul'),element('p','Dossier terminé · remise enregistrée.'));
     if(row.next_action==='recognize')card.append(element('p','Validation comptable en attente'));
     if(row.next_action==='cancelled')card.append(element('p','Commande annulée · aucun remboursement en attente'));
     for(const doc of data.documents||[]){
@@ -284,7 +285,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     action(card,'Confirmer le remboursement effectué','refund',['reference','amount','cash','reason'],{...row,balance:row.advance_centimes-row.retained});
    }
    if(['pickup','delivery'].includes(row.next_action)){
-    card.append(element('p','Commande intégralement réglée'));
+    card.append(element('p','Commande intégralement réglée'),element('p',row.next_action==='pickup'?'Vente réglée — le client présente la facture au retrait. La signature sur la facture confirme la remise physique.':'Vente réglée — livraison à confirmer.'));
     if(permissions.has('handover.write')&&filters.openFolder&&getWriteHeaders){
      const go=element('button',row.next_action==='pickup'?'Préparer le retrait':'Préparer la livraison'),panel=element('section');go.type='button';
      go.onclick=async()=>{go.disabled=true;try{const {mountHandover}=await import('./handover-admin.mjs');mountHandover(panel,{getWriteHeaders,order:row,onDone:()=>filters.openFolder(row.id,'Remise enregistrée')});}catch{panel.textContent='Formulaire de remise indisponible. Réessayez.';go.disabled=false}};card.append(go,panel);
