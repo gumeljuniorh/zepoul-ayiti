@@ -33,7 +33,7 @@ export function attachReport(root,id,model){
  button.onclick=async()=>{
   button.disabled=true;message.textContent='Préparation…';
   try{
-   const report=model();
+   const report=await model();
    const {openPdfPreview}=await import('../verification/pdf-preview.mjs');
    const bytes=await reportPdf(report);
    if(root.isConnected)await openPdfPreview(root,async()=>bytes,'Zepoul-'+id+'.pdf',{title:report.title,allowPrint:true});
