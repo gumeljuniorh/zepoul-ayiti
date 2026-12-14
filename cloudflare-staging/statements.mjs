@@ -38,7 +38,7 @@ export function attachReport(root,id,model){
    const bytes=await reportPdf(report);
    if(root.isConnected)await openPdfPreview(root,async()=>bytes,'Zepoul-'+id+'.pdf',{title:report.title,allowPrint:true});
    message.textContent='';
-  }catch{message.textContent='PDF indisponible. Vérifiez les données, les montants et la longueur du rapport.'}
+  }catch(error){message.textContent='PDF indisponible. '+(error instanceof Error&&error.message.length<200?error.message:'Vérifiez les données et la période.')}
   finally{button.disabled=false}
  };
  root.append(button,message);
@@ -76,7 +76,7 @@ export function statementModel(id,data){
 }
 
 // All exports use the same local PDF, without serializing the ERP DOM.
-export async function reportPdf({title,period,sections}){
+export async function reportPdf({title,period,sections,wide=false}){
  await import('../verification/vendor/pdf-lib-1.17.1.min.js');
  const {logoB64}=await import('../verification/graham-logo.mjs');
  const {PDFDocument,StandardFonts,rgb}=globalThis.PDFLib;
@@ -87,31 +87,31 @@ export async function reportPdf({title,period,sections}){
  pdf.setTitle(title+' — État provisoire non certifié');pdf.setAuthor('GL ZEPOUL PEYI');
  const ink=rgb(.13,.15,.19),rule=rgb(.81,.84,.87);
  const missing=sections.some(s=>s.rows.some(row=>row.includes('Non disponible')));
- let page,y;
+ let page,y;const pageWidth=wide?842:612,rightEdge=pageWidth-58,contentWidth=pageWidth-116;
  function text(str,x,top,size=10,font=normal,color=ink,right=false){
   page.drawText(str,{x:right?x-font.widthOfTextAtSize(str,size):x,y:top,size,font,color});
  }
- function line(top,x=58,end=554,color=rule,thickness=.45){
+ function line(top,x=58,end=rightEdge,color=rule,thickness=.45){
   page.drawLine({start:{x,y:top},end:{x:end,y:top},color,thickness});
  }
  function next(){
   const first=!pdf.getPageCount();
-  if(pdf.getPageCount()>=26)throw Error('Limite de l’aperçu');
-  page=pdf.addPage([612,792]);
+  if(pdf.getPageCount()>=(wide?100:26))throw Error('Limite de l’aperçu');
+  page=pdf.addPage([pageWidth,792]);
   if(first){
    page.drawImage(logo,{x:60,y:692,width:48,height:48});
    text('GL ZEPOUL PEYI',120,727,13,bold,navy);text('ZEPOUL AYITI',120,712,9,bold,navy);
    text('Production et commercialisation d’œufs',120,698,8.5,normal,gray);
-   ['Port-de-Paix, Nord-Ouest, Haïti','commercial@zepoulayiti.com','www.zepoulayiti.com'].forEach((v,i)=>text(v,554,727-i*14,8.5,normal,gray,true));
-   line(681,58,554,navy,.7);line(681,58,108,gold,1.65);
-   text(title,58,651,17,bold,navy);text('Édité le '+date,554,652,9,normal,gray,true);
-   text(period,58,633);text('Montants en HTG',554,633,9,normal,gray,true);y=609;
+   ['Port-de-Paix, Nord-Ouest, Haïti','commercial@zepoulayiti.com','www.zepoulayiti.com'].forEach((v,i)=>text(v,rightEdge,727-i*14,8.5,normal,gray,true));
+   line(681,58,rightEdge,navy,.7);line(681,58,108,gold,1.65);
+   text(title,58,651,17,bold,navy);text('Édité le '+date,rightEdge,652,9,normal,gray,true);
+   text(period,58,633);text('Montants en HTG',rightEdge,633,9,normal,gray,true);y=609;
   }else{
-   text('GL ZEPOUL PEYI',58,731,10,bold,navy);text(title+'  ·  '+period,554,731,9,normal,gray,true);
-   line(721,58,554,navy);text('Montants en HTG',554,705,8.5,normal,gray,true);y=695;
+   text('GL ZEPOUL PEYI',58,731,10,bold,navy);text(title+'  ·  '+period,rightEdge,731,9,normal,gray,true);
+   line(721,58,rightEdge,navy);text('Montants en HTG',rightEdge,705,8.5,normal,gray,true);y=695;
   }
   text('État provisoire non certifié  ·  Environnement de validation',58,71,8.5,normal,gray);
-  if(missing)text('n.d. = donnée indisponible',554,71,8.5,normal,gray,true);
+  if(missing)text('n.d. = donnée indisponible',rightEdge,71,8.5,normal,gray,true);
   line(58);line(58,58,101,gold,1.6);text('GL ZEPOUL PEYI   |   Port-de-Paix, Haïti',58,40,8.5,bold,navy);
  }
  next();
@@ -141,7 +141,7 @@ export async function reportPdf({title,period,sections}){
   text('Coût moyen pondéré des mouvements validés. Les mouvements non valorisés sont exclus de la valeur comptabilisée.',58,y-13,8.5,normal,gray);y-=32;
  }
  for(const section of sections.slice(title==='Rapport de direction'?5:0)){
-  const {headers,right,rows,total}=section,widths=section.widths.map(v=>v*496/508);
+  const {headers,right,rows,total}=section,widths=section.widths.map(v=>v*contentWidth/508);
   const prepare=(cells,kind)=>{
    const font=kind==='row'?normal:bold;
    const lines=cells.map((v,i)=>{
@@ -149,7 +149,8 @@ export async function reportPdf({title,period,sections}){
     for(const word of show(v).split(' ')){
      const test=(arr.at(-1)+' '+word).trim();
      if(font.widthOfTextAtSize(test,9.5)<=widths[i]-10)arr[arr.length-1]=test;
-     else if(i>=right||font.widthOfTextAtSize(word,9.5)>widths[i]-10)throw Error('Colonne trop étroite');
+     else if(i>=right)throw Error('Colonne trop étroite');
+     else if(font.widthOfTextAtSize(word,9.5)>widths[i]-10){let part='';for(const char of word){if(part&&font.widthOfTextAtSize(part+char,9.5)>widths[i]-10){arr.push(part);part=char;}else part+=char;}if(part)arr.push(part);}
      else arr.push(word);
     }
     return arr;
@@ -157,14 +158,14 @@ export async function reportPdf({title,period,sections}){
    return {font,kind,lines,height:Math.max(...lines.map(a=>a.length))*12+8};
   };
   function draw({font,kind,lines,height}){
-   if(kind==='total')line(y,58,554,navy,.75);
+   if(kind==='total')line(y,58,rightEdge,navy,.75);
    let x=58;
    lines.forEach((cell,i)=>{
     const align=i>=right;
     cell.forEach((s,j)=>text(s,align?x+widths[i]-5:x+5,y-14-j*12,9.5,font,kind==='row'?ink:navy,align));
     x+=widths[i];
    });
-   y-=height;line(y,58,554,kind==='head'?navy:rule);
+   y-=height;line(y,58,rightEdge,kind==='head'?navy:rule);
   }
   const head=prepare(headers,'head'),body=rows.map(row=>prepare(row,'row'));
   if(total)body.push(prepare(total,'total'));
@@ -191,6 +192,6 @@ export async function reportPdf({title,period,sections}){
   }
   y-=17;
  }
- pdf.getPages().forEach((p,i)=>{page=p;text('Page '+(i+1)+' / '+pdf.getPageCount(),554,40,8.5,normal,gray,true)});
+ pdf.getPages().forEach((p,i)=>{page=p;text('Page '+(i+1)+' / '+pdf.getPageCount(),rightEdge,40,8.5,normal,gray,true)});
  return pdf.save();
 }
