@@ -6,7 +6,7 @@ const labels={draft:'Brouillon',approved:'Approuvé',accepted:'Accepté',rejecte
 const button=text=>{const b=el('button',text);b.type='button';return b};
 const label=(text,input)=>{const l=el('label',text);l.append(input);return l};
 const cents=s=>{const m=/^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(s.trim());return m?Number(m[1])*100+Number((m[2]||'').padEnd(2,'0')):NaN};
-export async function renderQuotes(root,{onConverted,initialReference="",initialCaisses=null,onDirectOrder,getWriteHeaders,canWrite=false,isDirector=false}={}){
+export async function renderQuotes(root,{onConverted,initialReference="",initialCaisses=null,getWriteHeaders,canWrite=false,isDirector=false}={}){
  const status=el('p'),records=el('div'),editor=el('div'),search=el('input'),find=button('Rechercher les devis'),prev=button('Précédent'),next=button('Suivant');search.type='search';search.maxLength=200;status.setAttribute('role','status');
  root.replaceChildren(el('h2','Devis'),el('p','STAGING — devis de test, sans valeur commerciale. Validité des devis émis : 48 heures. L’émission commerciale authentifie automatiquement le PDF.'),status,editor,label('Client ou référence du devis',search),find,records,prev,next);
  search.value=initialReference;let offset=0,query=initialReference,seq=0,defaultPrice=null;
@@ -53,4 +53,18 @@ export async function renderPriceCalculator(root,{onQuote,onDirectOrder}={}){
  latest=d;quote.disabled=!onQuote;order.disabled=!onDirectOrder;
  }catch{if(run===serial){price.textContent='Tarif indisponible';status.textContent='Calcul impossible. Vérifiez les paramètres.'}}finally{simulate.disabled=false}};
  quote.onclick=()=>{if(latest&&onQuote)onQuote(latest.caisses)};order.onclick=()=>{if(latest&&onDirectOrder)onDirectOrder(latest.caisses)};
+}
+
+// Reuse the existing order dossier and settlement implementation; no duplicate POS.
+export function renderInvoiceLookup(root,{openFolder}={}){
+ const form=el('form'),ref=el('input'),submit=el('button','Rechercher la facture'),result=el('div'),status=el('p');
+ ref.type='search';ref.name='invoice_lookup';ref.required=true;ref.maxLength=128;submit.type='submit';status.setAttribute('role','status');
+ form.append(label('Numéro exact de la facture',ref),submit,status);root.replaceChildren(el('h2','Caisse · Recherche de facture'),el('p','Rechercher le dossier existant sans ressaisir les produits ni le client.'),form,result);
+ let run=0;ref.oninput=()=>{++run;result.replaceChildren();status.textContent='';};
+ form.onsubmit=async e=>{e.preventDefault();const n=++run,key=ref.value.trim();result.replaceChildren();submit.disabled=true;status.textContent='Recherche…';try{
+ const r=await fetch('/api/admin/order-cash?invoice='+encodeURIComponent(key),{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(n!==run)return;
+ if(!r.ok||!d.success){status.textContent=r.status===404?'Aucune facture correspondante.':r.status===409?'Facture non admissible ou authentification en attente. Consultez le service commercial.':'Recherche indisponible.';return}
+ const row=d.order;status.textContent='Facture trouvée.';result.append(el('h3',row.invoice_reference),el('p',row.customer_name+' · Total : '+money(row.total_centimes)+' · Encaissé : '+money(row.advance_centimes)+' · Reste dû : '+money(row.balance_due)));
+ const b=button('Ouvrir le dossier de règlement');b.disabled=!openFolder;b.onclick=()=>openFolder(row.id);result.append(b);
+ }catch{if(n===run)status.textContent='Recherche indisponible.'}finally{submit.disabled=false}};
 }
