@@ -4,7 +4,7 @@ const money=v=>Number.isSafeInteger(v)?new Intl.NumberFormat('fr-HT',{style:'cur
 const channels={'101':'Espèces','102':'Banque','103':'MonCash','104':'NatCash'};
 export async function renderEncashments(root,{permissions,openFolder,openLegacy}={}){
  const tabs=el('nav'),form=el('form'),status=el('p'),summary=el('dl'),out=el('section'),pages=el('div');
- tabs.setAttribute('aria-label','Vues des encaissements');status.setAttribute('role','status');
+ out.className='records';tabs.setAttribute('aria-label','Vues des encaissements');status.setAttribute('role','status');
  root.replaceChildren(el('h2','Trésorerie · Encaissements'),tabs,form,status,summary,out,pages);
  let mode='all',offset=0,sequence=0;const buttons=new Map();
  for(const [key,label] of [['all','Tous les encaissements'],['due','À encaisser'],['partial','Partiellement réglés'],['settled','Réglés']]){const b=el('button',label);b.type='button';buttons.set(key,b);tabs.append(b);b.onclick=()=>{mode=key;channel.disabled=key!=='all';if(channel.disabled)channel.value='';load(0)}}
