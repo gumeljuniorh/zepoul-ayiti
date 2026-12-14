@@ -278,7 +278,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    if(row.customer_name)card.append(element('p',row.customer_name+' · Total '+fmt(row.total_centimes)+' · Avance '+fmt(row.advance_centimes)+' · Reste dû '+fmt(row.balance_due)));
    if(row.next_action==='collect'&&row.hold_state!=='expired'){
     card.append(element('p','Remise bloquée jusqu’au règlement intégral, livraison comprise.'));
-    action(card,'Enregistrer le règlement','receipt',['reference','amount','cash'],{...row,balance:row.balance_due});
+    action(card,'Encaisser le paiement','receipt',['reference','amount','cash'],{...row,balance:row.balance_due});
    }
    if(row.next_action==='refund'&&row.advance_centimes>row.retained){
     card.append(element('p','À rembourser · '+fmt(row.advance_centimes-row.retained)));
