@@ -1,6 +1,6 @@
 import {mountCostHistory} from './cost-history.mjs';
 import {mountBankReconciliation} from './bank-reconciliation.mjs';
-export async function renderFinance(root,{getWriteHeaders,isDirector=false}={}){
+export async function renderFinance(root,{getWriteHeaders,isDirector=false,focus='all'}={}){
  const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e};
  const money=v=>Number.isSafeInteger(v)?new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG'}).format(v/100):'Non disponible';
  root.replaceChildren(node('p','Chargement…'));
@@ -65,7 +65,13 @@ export async function renderFinance(root,{getWriteHeaders,isDirector=false}={}){
  const bank=document.createElement('section'),electronic=document.createElement('section'),cost=document.createElement('section');section.append(cost,bank,electronic);const children=Array.from(section.children);for(const [target,title] of [[cost,'Coûts et historique'],[bank,'Rapprochement bancaire'],[electronic,'MonCash et NatCash']]){const panel=document.createElement('details');panel.className='erp-report-detail';panel.append(node('summary',title));target.before(panel);panel.append(target)}
  for(const heading of children.filter(n=>n.tagName==='H3')){if(!heading.isConnected&&heading.parentNode!==section)continue;const panel=document.createElement('details');panel.className='erp-report-detail';const title=heading.textContent;panel.append(node('summary',title));heading.before(panel);heading.remove();while(panel.nextElementSibling&&!['H3','SECTION','DETAILS'].includes(panel.nextElementSibling.tagName))panel.append(panel.nextElementSibling);if(title==='Préparation de la clôture'&&panel.nextElementSibling===report)panel.append(report)}
  const observations=document.createElement('section');grid.after(observations);
- root.replaceChildren(section);mountCostHistory(cost);await Promise.all([mountBalanceObservations(observations,{getWriteHeaders}),mountBankReconciliation(bank,{getWriteHeaders}),mountElectronic(electronic)]);
+ const findPanel=title=>[...section.querySelectorAll(':scope > details')].find(x=>x.firstElementChild?.textContent===title);
+ if(focus==='cost')section.replaceChildren(cost.parentNode);
+ if(focus==='treasury')section.replaceChildren(observations,bank.parentNode,electronic.parentNode);
+ if(focus==='closing')section.replaceChildren(...[findPanel('Préparation de la clôture'),findPanel('Affectations trimestrielles'),preview].filter(Boolean));
+ root.replaceChildren(section);
+ if(focus==='all'||focus==='cost')mountCostHistory(cost);
+ if(focus==='all'||focus==='treasury')await Promise.all([mountBalanceObservations(observations,{getWriteHeaders}),mountBankReconciliation(bank,{getWriteHeaders}),mountElectronic(electronic)]);
  async function mountElectronic(target){
  const status=node('p','Chargement…'),rows=document.createElement('div'),prev=node('button','Précédent'),next=node('button','Suivant');status.setAttribute('role','status');prev.type=next.type='button';
  target.append(node('h3','Rapprochement MonCash / NatCash'),node('p','Saisir uniquement les mouvements vérifiés sur un relevé réel. Le rapprochement est automatique si le canal, la référence et le montant concordent. Aucune écriture supplémentaire.'),status);
