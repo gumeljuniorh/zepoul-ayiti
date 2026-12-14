@@ -22,7 +22,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders}){
  const api='/api/admin/farm-inputs';const r=await fetch(api,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Stock indisponible');const d=await r.json();if(!d.success)throw Error('Stock indisponible');status.textContent='';
  const funds=Object.fromEntries((d.funding||[]).map(r=>[r.code,r.balance_centimes]));
  if(financial){const panel=el('section');panel.append(el('h3','Soldes comptabilisés'),el('p','Caisse : '+money(funds['101'])+' · Banque HTG : '+money(funds['102'])),el('p','Vérifier le solde réel et le rapprochement avant toute dépense.'));root.append(panel)}
- renderDepotSummary(root,d);const forms=el('div');root.append(forms);
+ const forms=el('div');root.append(forms);
  const opts=(rows,fn)=>Object.fromEntries(rows.map(x=>[x.id,fn(x)]));
  const itemOptions=opts(d.items,x=>x.name+' · '+units[x.unit]);
  const lotOptions=opts(d.lots.filter(x=>x.available_milli>0),x=>x.item_name+' · '+(x.lot||x.reference)+' · '+qty(x.available_milli)+' '+units[x.unit]+(x.expiry?' · expire '+x.expiry:''));
@@ -134,7 +134,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders}){
   }
  }
  root.append(table('Inventaire des intrants',['Article','Catégorie','Unité','Stock physique','Expiré','Disponible non expiré','Alerte',...(financial?['Valeur HTG']:[])],d.items.map(x=>[x.name,cats[x.category],units[x.unit],qty(x.on_hand_milli),qty(x.expired_milli),qty(x.on_hand_milli-x.expired_milli),x.on_hand_milli-x.expired_milli<=x.threshold_milli?'Stock faible':'OK',...(financial?[money(x.value_centimes)]:[])])));
- root.append(table('Achats et lots',['Article','Fournisseur','Date','Référence','Lot','Expiration','Quantité achetée','Solde physique',...(financial?['Montant achat','Valeur restante','Dette']:[])],d.lots.map(x=>[x.item_name,x.supplier_name,x.day,x.reference,x.lot||'—',x.expiry||'—',qty(x.quantity_milli)+' '+units[x.unit],qty(x.available_milli),...(financial?[money(x.cost_centimes),money(x.value_centimes),money(x.payable_centimes)]:[])])));
+ root.append(table('Achats et lots',['Article','Fournisseur','Date','Référence','Lot','Expiration','Quantité achetée','Solde physique','Poids par sac / équivalent',...(financial?['Montant achat','Valeur restante','Dette']:[])],d.lots.map(x=>[x.item_name,x.supplier_name,x.day,x.reference,x.lot||'—',x.expiry||'—',qty(x.quantity_milli)+' '+units[x.unit],qty(x.available_milli),['kg','g'].includes(x.unit)?bagBalance(x):'—',...(financial?[money(x.cost_centimes),money(x.value_centimes),money(x.payable_centimes)]:[])])));
  root.append(table('Historique des sorties',['Article','Date','Quantité','Mouvement','Justification',...(financial?['Coût']:[])],d.issues.map(x=>[x.item_name,x.day,qty(x.quantity_milli)+' '+units[x.unit],x.kind==='loss'?'Perte':'Consommation',x.reason,...(financial?[money(x.cost_centimes)]:[])])));
  if(financial)root.append(table('Paiements fournisseurs',['Fournisseur','Article','Date','Montant','Référence'],d.payments.map(x=>[x.supplier_name,x.item_name,x.day,money(x.amount_centimes),x.reference])));
 }
