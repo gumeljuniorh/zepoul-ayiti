@@ -68,3 +68,48 @@ export function renderInvoiceLookup(root,{openFolder}={}){
  const b=button('Ouvrir le dossier de règlement');b.disabled=!openFolder;b.onclick=()=>openFolder(row.id);result.append(b);
  }catch{if(n===run)status.textContent='Recherche indisponible.'}finally{submit.disabled=false}};
 }
+
+export async function renderCashRegister(root,{getWriteHeaders}={}){
+ const title=el('h2','Caisse · Ouverture et dépôts'),status=el('p'),summary=el('div'),editor=el('div'),history=el('div'),filter=el('form'),from=el('input'),to=el('input'),apply=el('button','Afficher la période'),prev=button('Précédent'),next=button('Suivant'),refresh=button('Actualiser');
+ from.type=to.type='date';apply.type='submit';status.setAttribute('role','status');
+ filter.append(label('Du',from),label('Au',to),apply);root.replaceChildren(title,status,summary,editor,filter,history,prev,next,refresh);
+ const api='/api/admin/cash-register';let generation=0,data=null,offset=0;
+ const input=(name,type='text',value='')=>{const n=el('input');n.name=name;n.type=type;n.value=value;n.required=true;return n};
+ function command(action,row=null){
+  if(!data||typeof getWriteHeaders!=='function')return;
+  const form=el('form'),msg=el('p'),confirm=input('confirmed','checkbox'),save=el('button','Confirmer'),cancel=button('Fermer');
+  const names={open:'Ouverture de caisse',close:'Clôture de caisse','withdraw-bank':'Retrait vers banque','confirm-bank':'Confirmer le crédit bancaire'};
+  form.append(el('h3',names[action]),el('p','Date de gestion : '+data.day));
+  const counted=input('counted','text'),reason=input('reason'),amount=input('amount','text'),destination=input('destination'),proof=input('evidence_ref');
+  counted.inputMode=amount.inputMode='decimal';reason.required=false;reason.maxLength=200;destination.maxLength=100;proof.maxLength=128;
+  if(action==='open'||action==='close'){form.append(el('p','Solde comptable : '+money(data.book_centimes)),label('Montant réellement compté (HTG)',counted),label('Motif si écart constaté',reason));}
+  if(action==='withdraw-bank')form.append(label('Montant effectivement retiré (HTG)',amount),label('Banque / compte masqué',destination),label('Justificatif de sortie de caisse',proof));
+  if(action==='confirm-bank')form.append(el('p',row.destination+' · '+money(row.amount_centimes)),label('Référence du crédit bancaire confirmé',proof));
+  form.append(label('Je confirme avoir constaté cet événement réel.',confirm),save,cancel,msg);save.type='submit';editor.replaceChildren(form);cancel.onclick=()=>editor.replaceChildren();
+  let pending=null;form.onsubmit=async e=>{e.preventDefault();if(save.disabled||!confirm.checked)return;
+   const payload={action,day:data.day,confirmed:true};
+   if(action==='open'||action==='close'){payload.expected_centimes=data.book_centimes;payload.counted_centimes=cents(counted.value);payload.reason=reason.value.trim();if(!Number.isSafeInteger(payload.counted_centimes)||payload.counted_centimes<0||payload.counted_centimes!==payload.expected_centimes&&!payload.reason){msg.textContent='Vérifiez le montant et justifiez tout écart.';return}}
+   if(action==='withdraw-bank'){payload.amount_centimes=cents(amount.value);payload.destination=destination.value.trim();payload.evidence_ref=proof.value.trim();if(!Number.isSafeInteger(payload.amount_centimes)||payload.amount_centimes<=0){msg.textContent='Montant positif requis.';return}}
+   if(action==='confirm-bank'){payload.transfer_id=row.id;payload.evidence_ref=proof.value.trim();}
+   const fingerprint=JSON.stringify(payload);if(pending?.fingerprint!==fingerprint)pending={fingerprint,requestId:crypto.randomUUID()};save.disabled=true;cancel.disabled=true;
+   try{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const r=await fetch(api,{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...payload,requestId:pending.requestId})}),d=await r.json();if(!r.ok||!d.success)throw Error(r.status===409?'Opération en conflit : solde modifié, caisse non ouverte, doublon ou preuve non admissible. Actualisez avant de poursuivre.':'Opération non confirmée.');editor.replaceChildren();await load(offset);}
+   catch(error){msg.textContent=error.message||'Confirmation indisponible. Réessayez avec les mêmes valeurs.'}finally{save.disabled=cancel.disabled=false}
+  };
+ }
+ async function load(n=0){
+  const run=++generation;status.textContent='Chargement…';prev.disabled=next.disabled=true;data=null;
+  const p=new URLSearchParams({offset:String(n)});if(from.value)p.set('from',from.value);if(to.value)p.set('to',to.value);
+  try{const r=await fetch(api+'?'+p,{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(run!==generation)return;if(!r.ok||!d.success)throw Error();
+   data=d;offset=n;from.value||=d.day.slice(0,7)+'-01';to.value||=d.day;status.textContent='Journée : '+d.day+' · Haïti';
+   summary.replaceChildren(el('p','Solde comptable caisse : '+money(d.book_centimes)),el('p',d.open?'Ouverture : '+money(d.open.counted_centimes)+(d.close?' · Clôturée : '+money(d.close.counted_centimes):' · Espèces attendues : '+money(d.expected_physical_centimes)):'Caisse non ouverte'));
+   if(d.previousClose)summary.append(el('p','Dernière clôture : '+d.previousClose.day+' · Compté '+money(d.previousClose.counted_centimes)));
+   if(d.unclosedDay)summary.append(el('p','Clôture précédente manquante ('+d.unclosedDay+'). Intervention comptable requise.'));
+   const controls=el('div');if(typeof getWriteHeaders==='function'){if(!d.open&&!d.unclosedDay){const b=button('Ouvrir la caisse');b.onclick=()=>command('open');controls.append(b)}if(d.open&&!d.close){for(const [name,op] of [['Clôturer la caisse','close'],['Retrait de caisse — dépôt bancaire','withdraw-bank']]){const b=button(name);b.onclick=()=>command(op);controls.append(b)}}}summary.append(controls);
+   history.replaceChildren(el('h3','Dépôts et fonds en transit'),el('p','Retraits : '+money(d.summary.withdrawn)+' · Dépôts confirmés : '+money(d.summary.deposited)+' · Transit en fin de période : '+money(d.summary.in_transit)));
+   for(const row of d.rows){const card=el('article');card.append(el('p',row.day+' · '+row.destination+' · '+money(row.amount_centimes)+' · '+(row.state==='confirmed'?'Crédit confirmé '+row.confirmation_day:'En transit')),el('p','Justificatif : '+row.evidence_ref));if(row.state==='in_transit'&&typeof getWriteHeaders==='function'){const b=button('Confirmer le dépôt bancaire');b.onclick=()=>command('confirm-bank',row);card.append(b)}history.append(card)}
+   if(!d.rows.length)history.append(el('p','Aucun dépôt pour cette période.'));
+   prev.disabled=n===0;next.disabled=d.nextOffset==null;
+  }catch{if(run===generation){status.textContent='Situation de caisse indisponible. Aucune opération confirmée.';summary.replaceChildren();history.replaceChildren();}}
+ }
+ filter.onsubmit=e=>{e.preventDefault();editor.replaceChildren();load(0)};prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);refresh.onclick=()=>{editor.replaceChildren();load(offset)};await load();
+}
