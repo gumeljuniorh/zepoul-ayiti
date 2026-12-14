@@ -86,6 +86,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      if(field==='amount'&&row.balance)input.max=row.balance;
     }else if(field==='hash'){input.type='file';input.accept='application/pdf'}
     else{input.maxLength=128;input.value=row[field]??''}
+    if(op==='spend'&&field==='amount'){label.textContent='Montant payé (HTG)';input.type='text';input.inputMode='decimal';input.min='0.01';input.step='0.01';input.maxLength=15;}
     if(cashOp&&field==='amount'){
      label.textContent='Montant effectivement '+(op==='refund'?'remboursé':'reçu')+' (HTG)';
      input.step='0.01';input.min='0.01';input.max=(row.balance/100).toFixed(2);input.value=input.max;
@@ -139,6 +140,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
        body.hash=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
       }else body[name]=input.type==='number'?input.valueAsNumber:input.value.trim();
      }
+     if(op==='spend'){const m=/^(\d{1,8})(?:[.,](\d{1,2}))?$/.exec(inputs.amount.value.trim());if(!m){error.textContent='Indiquez un montant en gourdes, avec deux décimales maximum.';return}body.amount=Number(m[1])*100+Number((m[2]||'').padEnd(2,'0'));if(!Number.isSafeInteger(body.amount)||body.amount<=0||body.amount>1e10){error.textContent='Montant invalide.';return}}
      if(key==='suppliers'&&op==='save'){const profile=Object.fromEntries(Object.entries(profileInputs).map(([k,input])=>[k,input.value.trim()]));if(row.id||Object.values(profile).some(Boolean))body.profile=profile;}
      if(op==='edit'&&row.pricing_unit==='caisse'){const m=/^(\d+)(?:\.(\d{1,2}))?$/.exec(inputs.price.value);if(!m||!Number.isSafeInteger(body.eggs)||body.eggs<=0){error.textContent='Quantité ou prix invalide.';return}body.eggs*=30;body.price=Number(m[1])*100+Number((m[2]||'').padEnd(2,'0'));body.pricing_unit='caisse'}
      if(pos){
@@ -430,7 +432,7 @@ function renderCompactFinance(root,key,data,filters,reload,recognize){
   root.append(table(['Date','Dépense','Montant HTG','Compte de paiement','Justificatif','État'],data.rows.map(row=>[date(row.day),row.category,fmt(row.amount_centimes),row.cash_name||'Non renseigné',row.source_ref,row.posting_status==='posted'?'Comptabilisée':'À vérifier'])));
  }else{
   root.append(element('p','Une ligne principale par écriture. Ouvrez une pièce pour voir les comptes débités et crédités.'));
-  for(const row of data.rows){const panel=element('details');panel.className='erp-report-detail';const title=element('summary',date(row.day)+' · '+row.source_ref+' · '+fmt(row.debit)+' · '+(row.status==='posted'?'Validée':'Brouillon'));panel.append(title,element('p','Total débit : '+fmt(row.debit)+' · Total crédit : '+fmt(row.credit)+(row.debit!==row.credit?' · Écart à corriger':'')),table(['Compte','Code','Débit','Crédit'],row.lines.map(l=>[l.account_name,l.account_code,fmt(l.debit),fmt(l.credit)])));root.append(panel)}
+  for(const row of data.rows){const panel=element('details');panel.className='erp-report-detail';const prefix=String(row.source_ref).split(':')[0],names={'invoice':'Vente comptabilisée','order-cash':'Encaissement / remboursement','payment':'Paiement client','expense':'Dépense réglée','input-buy':'Achat de fournitures','input-pay':'Paiement fournisseur','input-use':'Consommation de stock','vendor-advance':'Avance fournisseur','vendor-apply':'Imputation d’avance','after-sale':'Après-vente','cash-bank-out':'Retrait vers banque','cash-bank-in':'Dépôt bancaire confirmé','fin':'Financement','dep':'Amortissement','stock':'Mouvement de stock','reversal':'Contrepassation'};const title=element('summary',date(row.day)+' · '+(names[prefix]||'Écriture comptable')+' · '+fmt(row.debit)+' · '+(row.status==='posted'?'Validée':'Brouillon'));panel.append(title,element('p','Référence : '+row.source_ref),element('p','Total débit : '+fmt(row.debit)+' · Total crédit : '+fmt(row.credit)+(row.debit!==row.credit?' · Écart à corriger':'')),table(['Compte','Code','Débit','Crédit'],row.lines.map(l=>[l.account_name,l.account_code,fmt(l.debit),fmt(l.credit)])));root.append(panel)}
  }
  if(!data.rows.length)root.append(element('p','Aucune opération sur cette période.'));
  root.append(previous,next);
