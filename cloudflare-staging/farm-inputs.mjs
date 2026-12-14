@@ -16,10 +16,10 @@ export function bagQuantityMilli(count,weightKg,unit){
 export function bagBalance(lot){if(!Number.isSafeInteger(lot.grams_per_bag)||lot.grams_per_bag<=0||!['kg','g'].includes(lot.unit))return 'Conditionnement non renseigné';const grams=lot.unit==='kg'?lot.available_milli:lot.available_milli/1000;const bags=Math.floor(grams/lot.grams_per_bag);return qty(lot.grams_per_bag)+' kg/sac · '+bags+' équiv. sacs + '+new Intl.NumberFormat('fr-FR',{maximumFractionDigits:3}).format((grams-bags*lot.grams_per_bag)/1000)+' kg';}
 export function renderDepotSummary(root,data){const panel=el('details');panel.open=true;panel.append(el('summary','Stocks du dépôt · aliments, médicaments et intrants'));if(!data?.success){panel.append(el('p','Inventaire indisponible.'));root.append(panel);return;}panel.append(table('Quantités disponibles',['Article','Catégorie','Disponible non expiré','Alerte'],(data.items||[]).map(x=>[x.name,cats[x.category],qty(x.on_hand_milli-x.expired_milli)+' '+units[x.unit],x.on_hand_milli-x.expired_milli<=x.threshold_milli?'À réapprovisionner':'OK'])),table('Conditionnement et lots disponibles',['Article / lot','Quantité physique','Poids du sac / équivalent restant','Péremption'],(data.lots||[]).filter(x=>x.available_milli>0).map(x=>[x.item_name+' · '+(x.lot||x.reference),qty(x.available_milli)+' '+units[x.unit],['kg','g'].includes(x.unit)?bagBalance(x):'—',x.expiry||'—'])),el('p','Les équivalents sacs sont calculés à partir du poids restant; ils ne certifient pas le nombre de sacs physiquement fermés.'));root.append(panel);}
 
-export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='depot'}){
+export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='depot',notice='',next=null}){
  const financial=permissions.has('finance.read'),stockWrite=permissions.has('stock.write')&&typeof getWriteHeaders==='function',financeWrite=permissions.has('finance.write')&&typeof getWriteHeaders==='function';
  const status=el('p');status.setAttribute('role','status');root.replaceChildren(el('h2','Stock et approvisionnement'),status);status.textContent='Chargement…';
- const api='/api/admin/farm-inputs';const r=await fetch(api,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Stock indisponible');const d=await r.json();if(!d.success)throw Error('Stock indisponible');status.textContent='';
+ const api='/api/admin/farm-inputs';const r=await fetch(api,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Stock indisponible');const d=await r.json();if(!d.success)throw Error('Stock indisponible');status.textContent=notice;
  const funds=Object.fromEntries((d.funding||[]).map(r=>[r.code,r.balance_centimes]));
  if(financial){const panel=el('section');panel.append(el('h3','Soldes comptabilisés'),el('p','Caisse : '+money(funds['101'])+' · Banque HTG : '+money(funds['102'])),el('p','Vérifier le solde réel et le rapprochement avant toute dépense.'));root.append(panel)}
  const workspace=el('div'),tabs=el('div');tabs.className='erp-accounting-tabs';tabs.setAttribute('role','tablist');root.append(tabs,workspace);
@@ -67,6 +67,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    };
    price.oninput=inputs.quantity.oninput=total;
   }
+  if(action==='flock-payment'){inputs.hen_purchase.addEventListener('change',()=>{const lot=(d.flockPurchases||[]).find(x=>x.id===inputs.hen_purchase.value);inputs.hen_payment.value=lot?(lot.payable_centimes/100).toFixed(2):'';});}
   if(action==='payment'){
    inputs.lot_id.addEventListener('change',()=>{
     const lot=d.lots.find(x=>x.id===inputs.lot_id.value);
@@ -85,14 +86,18 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    inputs.po_quantity.oninput=inputs.po_price.oninput=calc;
   }
   if(['purchase','payment','advance'].includes(action)){const hint=el('p');hint.setAttribute('role','status');f.append(hint);const account=inputs.settlement_account||inputs.cash_account||inputs.advance_cash,amount=inputs.cost||inputs.amount||inputs.advance_amount;const update=()=>{if(account.value==='201'){hint.textContent='À crédit : aucune sortie immédiate de trésorerie.';return}const balance=funds[account.value];if(!Number.isSafeInteger(balance)){hint.textContent='Solde comptabilisé indisponible.';return}try{const n=scaled(amount.value,2);hint.textContent='Solde comptabilisé : '+money(balance)+(n>balance?' · Attention : montant supérieur au solde. Vérifiez le financement.':' · Après paiement : '+money(balance-n));}catch{hint.textContent='Solde comptabilisé : '+money(balance)}};f.addEventListener('input',update);f.addEventListener('change',update);update()}
-  const submit=el('button','Enregistrer'),result=el('p');submit.type='submit';result.setAttribute('role','status');f.append(submit,result);if(['item','purchase','packaging','issue','payment'].includes(action))forms.append(section);let pending=null;
+  const submit=el('button','Enregistrer'),result=el('p');submit.type='submit';result.setAttribute('role','status');f.dataset.action=action;f.append(submit,result);if(['item','purchase','packaging','issue','payment'].includes(action))forms.append(section);let pending=null;
   f.addEventListener('submit',async e=>{e.preventDefault();if(submit.disabled)return;try{
    if(!f.checkValidity()){f.reportValidity();return;}
    const values=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value.trim()]));const payload={action,...convert(values)},fingerprint=JSON.stringify(payload);
-   if(!pending||pending.fingerprint!==fingerprint)pending={fingerprint,body:JSON.stringify({...payload,id:crypto.randomUUID()})};submit.disabled=true;result.textContent='Enregistrement…';
+   if(pending&&pending.fingerprint!==fingerprint){result.textContent='La réponse précédente est incertaine. Rétablissez les mêmes valeurs et réessayez avant toute nouvelle opération.';return;}
+   if(!pending)pending={fingerprint,body:JSON.stringify({...payload,id:crypto.randomUUID()})};submit.disabled=true;result.textContent='Enregistrement…';
    const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const response=await fetch(api,{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:pending.body});
-   const saved=await response.json();if(!response.ok||!saved.success)throw Error(saved.message||(response.status===403?'Accès refusé.':'Opération refusée : vérifiez les données, les doublons, le stock ou la période.'));
-   pending=null;await renderFarmInputs(root,{permissions,getWriteHeaders,tab:active});
+   const saved=await response.json();if(!response.ok||!saved.success){if([400,403,404,409,415,422].includes(response.status))pending=null;throw Error(saved.message||(response.status===403?'Accès refusé.':'Opération refusée : vérifiez les données, les doublons, le stock ou la période.'));}
+   const id=saved.id||JSON.parse(pending.body).id;pending=null;result.textContent='Opération enregistrée.';
+   const follow=action==='purchase'&&payload.settlement_account==='201'?{action:'payment',lot:id}:action==='flock-purchase'&&payload.settlement_account==='201'?{action:'flock-payment',lot:id}:['po','advance','receive'].includes(action)?{action:'order',id:action==='po'?id:payload.po}:null;
+   const message=action==='purchase'||action==='flock-purchase'?'Réception enregistrée. Stock et comptabilité mis à jour.':action==='payment'||action==='flock-payment'?'Règlement enregistré. Dette et trésorerie mises à jour.':'Opération enregistrée.';
+   try{await renderFarmInputs(root,{permissions,getWriteHeaders,tab:active,notice:message,next:follow});}catch{root.replaceChildren(el('h2','Stock et approvisionnement'),el('p',message+' Actualisation indisponible. Ne ressaisissez pas cette opération.'));const retry=el('button','Actualiser les données');retry.type='button';retry.onclick=()=>renderFarmInputs(root,{permissions,getWriteHeaders,tab:active,notice:message,next:follow}).catch(()=>{retry.textContent='Réessayer l’actualisation'});root.append(retry);}
   }catch(error){result.textContent=error.message||'Enregistrement indisponible.'}finally{submit.disabled=false}});
   return section;
  }
@@ -131,7 +136,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    }
   }catch{proposals.append(el('p','Propositions indisponibles. Vérifier les stocks et commandes.'))}
   for(const p of orders){
-   const item=el('details');panel.append(item);
+   const item=el('details');item.dataset.orderId=p.id;panel.append(item);
    item.append(el('summary',p.supplier+' · '+(p.display_reference||p.reference)+' · '+({closed:'Clôturé',receive:'À recevoir',payment:'À régler',overdue:'En retard'})[p.stage]),
     el('p',p.item+' · '+qty(p.received)+' / '+qty(p.quantity)+' '+units[p.unit]+' reçus · Montant commandé '+money(p.total)),
     el('p','Avances '+money(p.advanced)+' · Imputées '+money(p.applied)+' · À payer '+money(p.payable)+' · Échéance '+p.due));
@@ -154,4 +159,10 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  history.append(table('Achats et lots',['Article','Fournisseur','Date','Référence','Lot','Expiration','Quantité achetée','Solde physique','Poids par sac / équivalent',...(financial?['Montant achat','Valeur restante','Dette']:[])],d.lots.map(x=>[x.item_name,x.supplier_name,x.day,x.reference,x.lot||'—',x.expiry||'—',qty(x.quantity_milli)+' '+units[x.unit],qty(x.available_milli),['kg','g'].includes(x.unit)?bagBalance(x):'—',...(financial?[money(x.cost_centimes),money(x.value_centimes),money(x.payable_centimes)]:[])])));
  history.append(table('Historique des sorties',['Article','Date','Quantité','Mouvement','Justification',...(financial?['Coût']:[])],d.issues.map(x=>[x.item_name,x.day,qty(x.quantity_milli)+' '+units[x.unit],x.kind==='loss'?'Perte':'Consommation',x.reason,...(financial?[money(x.cost_centimes)]:[])])));
  if(financial)history.append(table('Paiements fournisseurs',['Fournisseur','Article','Date','Montant','Référence'],d.payments.map(x=>[x.supplier_name,x.item_name,x.day,money(x.amount_centimes),x.reference])));
+ // Only suggest the next step. Do not create a payment or receipt until the user confirms.
+ if(next?.action==='order'){activate('orders');const order=[...procurement.querySelectorAll('[data-order-id]')].find(x=>x.dataset.orderId===next.id);if(order)reveal(order);}
+ if(next?.action==='payment'||next?.action==='flock-payment'){
+  const isHen=next.action==='flock-payment',target=[...root.querySelectorAll('form[data-action]')].find(x=>x.dataset.action===next.action),field=target?.elements[isHen?'hen_purchase':'lot_id'];
+  if(field&&[...field.options].some(x=>x.value===next.lot)){activate(isHen?'flock':'depot');const nextButton=el('button','Régler le solde fournisseur');nextButton.type='button';nextButton.onclick=()=>{reveal(target);field.value=next.lot;field.dispatchEvent(new Event('change'));target.elements[isHen?'hen_payment':'amount'].focus();};status.after(nextButton);}
+ }
 }
