@@ -70,7 +70,7 @@ export async function renderFinance(root,{getWriteHeaders,isDirector=false,focus
  if(focus==='treasury')section.replaceChildren(observations,bank.parentNode,electronic.parentNode);
  if(focus==='closing')section.replaceChildren(...[findPanel('Préparation de la clôture'),findPanel('Affectations trimestrielles'),preview].filter(Boolean));
  root.replaceChildren(section);
- if(focus==='all'||focus==='cost')mountCostHistory(cost);
+ if(focus==='all'||focus==='cost')mountCostHistory(cost,{getWriteHeaders,isDirector});
  if(focus==='all'||focus==='treasury')await Promise.all([mountBalanceObservations(observations,{getWriteHeaders}),mountBankReconciliation(bank,{getWriteHeaders}),mountElectronic(electronic)]);
  async function mountElectronic(target){
  const status=node('p','Chargement…'),rows=document.createElement('div'),prev=node('button','Précédent'),next=node('button','Suivant');status.setAttribute('role','status');prev.type=next.type='button';
