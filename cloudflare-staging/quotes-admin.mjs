@@ -114,7 +114,7 @@ export async function renderCashRegister(root,{getWriteHeaders}={}){
  filter.onsubmit=e=>{e.preventDefault();editor.replaceChildren();load(0)};prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);refresh.onclick=()=>{editor.replaceChildren();load(offset)};await load();
 }
 
-export async function renderWebRequests(root){
+export async function renderWebRequests(root,{getWriteHeaders}={}){
  const status=el('p'),summary=el('div'),list=el('div'),filter=el('select'),prev=button('Précédent'),next=button('Suivant'),refresh=button('Actualiser');
  status.setAttribute('role','status');
  const states={all:'Toutes les demandes',unanswered:'Sans réponse client confirmée',answered:'Réponse client confirmée',closed:'Clôturées'};
@@ -129,7 +129,25 @@ export async function renderWebRequests(root){
    offset=n;status.textContent='Source du site public non connectée. Les chiffres ci-dessous concernent exclusivement le registre de test.';
    summary.append(el('p','Demandes de test : '+d.summary.total+' · Sans réponse confirmée : '+d.summary.unanswered+' · Réponses confirmées : '+d.summary.answered+' · Clôturées : '+d.summary.closed));
    for(const row of d.rows){
-    const card=el('article');card.append(el('h3',row.source_reference),el('p',dateLabel(row.received_at)+' · '+row.customer_name+' · '+row.caisses+' cartons'),el('p',row.phone||'Téléphone non renseigné'),el('p',row.email||'Email non renseigné'),el('p',row.locality||'Localité non renseignée'),el('p',row.closed_at?'Clôturée':row.response_at?'Réponse client confirmée le '+dateLabel(row.response_at):'Sans réponse client confirmée'));list.append(card);
+    const card=el('article');card.append(el('h3',row.source_reference),el('p',dateLabel(row.received_at)+' · '+row.customer_name+' · '+row.caisses+' cartons'),el('p',row.phone||'Téléphone non renseigné'),el('p',row.email||'Email non renseigné'),el('p',row.locality||'Localité non renseignée'),el('p',row.closed_at?'Clôturée':row.response_at?'Réponse client confirmée le '+dateLabel(row.response_at):'Sans réponse client confirmée'));
+    if(Number.isSafeInteger(row.age_hours)&&!row.closed_at&&!row.response_at)card.append(el('p','Sans réponse attestée depuis '+row.age_hours+' h'+(row.age_hours>=24?' · À traiter en priorité':'')));
+    if(row.response_channel)card.append(el('p','Dernier canal : '+({email:'Courriel',whatsapp:'WhatsApp',phone:'Téléphone',in_person:'En personne'}[row.response_channel]||'Non renseigné')));
+    if(getWriteHeaders&&!row.closed_at&&Number.isSafeInteger(row.revision)){
+     const actions=el('div');card.append(actions);
+     for(const [action,title] of [['respond','Attester une réponse réelle'],['close','Clôturer la demande']]){
+      const open=button(title);actions.append(open);open.onclick=()=>{
+       actions.replaceChildren();const form=el('form'),channel=el('select'),evidence=el('input'),check=el('input'),submit=el('button','Confirmer'),cancel=button('Annuler'),note=el('p');note.setAttribute('role','alert');submit.type='submit';check.type='checkbox';check.required=true;evidence.required=true;evidence.maxLength=200;
+       if(action==='respond'){for(const [v,t] of [['email','Courriel'],['whatsapp','WhatsApp'],['phone','Téléphone'],['in_person','En personne']]){const option=el('option',t);option.value=v;channel.append(option)}form.append(label('Canal réellement utilisé',channel));}
+       form.append(label(action==='respond'?'Référence de la preuve de réponse':'Motif / preuve de clôture',evidence),label(action==='respond'?'Je confirme qu’une réponse réelle a été transmise au client.':'Je confirme la décision réelle de clôture.',check),el('p','Cette opération enregistre une attestation interne. Aucun message ne sera envoyé.'),submit,cancel,note);actions.append(form);cancel.onclick=()=>load(offset);
+       let pending;form.onsubmit=async ev=>{ev.preventDefault();if(!check.checked||!evidence.value.trim())return;
+        const body={source_id:row.source_id,revision:row.revision,action,confirmed:true,evidence:evidence.value.trim(),...(action==='respond'?{channel:channel.value}:{})};const key=JSON.stringify(body);if(!pending||pending.key!==key)pending={key,id:crypto.randomUUID()};submit.disabled=true;
+        try{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const r=await fetch('/api/admin/web-requests',{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:JSON.stringify({...body,requestId:pending.id})});const result=await r.json();if(!r.ok||!result.success||result.sent!==false)throw Error();await load(offset);}
+        catch{note.textContent='Enregistrement non confirmé. Vérifiez l’historique ou réessayez avec les mêmes données.';submit.disabled=false;}
+       };
+      };
+     }
+    }
+    list.append(card);
    }
    if(!d.rows.length)list.append(el('p','Aucune demande dans le registre de test pour ce filtre.'));
    prev.disabled=n===0;next.disabled=d.nextOffset==null;
