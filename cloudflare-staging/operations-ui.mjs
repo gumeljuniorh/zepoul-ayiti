@@ -6,7 +6,7 @@ export const workspaces={
  policy:['Droits par fonction','staff.manage','staff.manage'],
  'individual-policy':['Droits individuels','staff.manage','staff.manage'],
  suppliers:['Fournisseurs','commercial.read','commercial.write'],
- orders:['Suivi et facturation','commercial.read','commercial.write'],
+ orders:['Gestion des commandes et facturation','commercial.read','commercial.write'],
  movements:['Mouvements de stock','stock.read','stock.write'],
  sales:['Ventes','finance.read','finance.write'],
  expenses:['Dépenses réglées','finance.read','finance.write'],
@@ -182,7 +182,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  }
  let supplierControls=null;
  if(key==='suppliers'){
-  action(root,'Ajouter un fournisseur','save',['name','contact']);
+  action(root,'Créer une fiche fournisseur','save',['name','contact']);
   const form=element('form'),label=element('label','Rechercher un fournisseur'),search=element('input'),stateLabel=element('label','Statut'),state=element('select'),submit=element('input');
   search.type='search';search.name='supplier_search';search.maxLength=200;search.value=filters.q;label.append(search);
   for(const [v,t] of [['all','Tous'],['active','Actifs'],['archived','Archivés']]){const o=element('option',t);o.value=v;state.append(o)}state.value=filters.state;state.name='supplier_state';stateLabel.append(state);
@@ -222,7 +222,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  if(!data.rows.length)list.append(element('p','Aucun enregistrement.'));
  for(const row of data.rows){
   const card=element('article'),details=element('dl');if(row.id)card.dataset.recordId=row.id;
-  if(key==='orders'){const summary=element('div');summary.className='erp-order-summary';const ref=row.display_reference||row.quote_reference||row.id;summary.append(element('h3',row.customer_name||'Client indisponible'),element('p',ref+' · '+(row.invoice_reference||'Facture à émettre')));const state=element('p',row.status==='cancelled'?'Annulée':row.status==='fulfilled'?'Retrait / livraison effectué':row.status==='confirmed'&&row.balance_due===0?'Vente réglée · remise à effectuer':row.invoice_id?'Facture émise · règlement à vérifier':'À facturer');state.className='erp-order-state';summary.append(state);card.append(summary);const panel=element('details');panel.className='erp-report-detail';panel.append(element('summary','Détails du dossier'),details);card.append(panel);if(row.status==='confirmed')card.append(element('p','Confirmée'));}else card.append(details);list.append(card);
+  if(key==='orders'){const summary=element('div');summary.className='erp-order-summary';const ref=row.display_reference||row.quote_reference||row.id;summary.append(element('h3',row.customer_name||'Client indisponible'),element('p',ref+' · '+(row.invoice_reference||'Facture à émettre')));const state=element('p',row.status==='cancelled'?'Annulée':row.status==='fulfilled'?'Retrait / livraison effectué':row.status==='confirmed'&&row.balance_due===0?'Vente réglée · remise à effectuer':row.invoice_id?'Facture émise · paiement à vérifier':'À facturer');state.className='erp-order-state';summary.append(state);card.append(summary);const panel=element('details');panel.className='erp-report-detail';panel.append(element('summary','Détails du dossier'),details);card.append(panel);if(row.status==='confirmed')card.append(element('p','Confirmée'));}else card.append(details);list.append(card);
   for(const [field,v] of Object.entries(row)){
    if(labels[field])details.append(element('dt',field==='unit_price_centimes'&&row.pricing_unit==='caisse'?'Prix par caisse':labels[field]),element('dd',field==='customer_id'?(row.customer_name||'Client indisponible'):field==='id'&&key==='orders'?(row.display_reference||v):field==='invoice_id'?(row.invoice_reference||v||'—'):field==='pricing_unit'?(v==='caisse'?'Caisse':'Œuf (historique)'):value(field,v)));
   }
@@ -282,12 +282,12 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    }
    if(row.next_action==='refund'&&row.advance_centimes>row.retained){
     card.append(element('p','À rembourser · '+fmt(row.advance_centimes-row.retained)));
-    action(card,'Confirmer le remboursement effectué','refund',['reference','amount','cash','reason'],{...row,balance:row.advance_centimes-row.retained});
+    action(card,'Valider le remboursement','refund',['reference','amount','cash','reason'],{...row,balance:row.advance_centimes-row.retained});
    }
    if(['pickup','delivery'].includes(row.next_action)){
-    card.append(element('p','Commande intégralement réglée'),element('p',row.next_action==='pickup'?'Vente réglée — le client présente la facture au retrait. La signature sur la facture confirme la remise physique.':'Vente réglée — livraison à confirmer.'));
+    card.append(element('p','Commande intégralement payée'),element('p',row.next_action==='pickup'?'Vente réglée — le client présente la facture au retrait. La signature sur la facture confirme la remise physique.':'Vente réglée — livraison à confirmer.'));
     if(permissions.has('handover.write')&&filters.openFolder&&getWriteHeaders){
-     const go=element('button',row.next_action==='pickup'?'Préparer le retrait':'Préparer la livraison'),panel=element('section');go.type='button';
+     const go=element('button',row.next_action==='pickup'?'Préparer la remise au client':'Préparer la livraison'),panel=element('section');go.type='button';
      go.onclick=async()=>{go.disabled=true;try{const {mountHandover}=await import('./handover-admin.mjs');mountHandover(panel,{getWriteHeaders,order:row,onDone:()=>filters.openFolder(row.id,'Remise enregistrée')});}catch{panel.textContent='Formulaire de remise indisponible. Réessayez.';go.disabled=false}};card.append(go,panel);
     }
    }
@@ -397,12 +397,12 @@ function lifecycle(card,row,data,filters,headers){
  if(row.status==='cancelled'&&row.advance_centimes>0&&!row.retained&&row.delivery_fee_centimes>0&&!data.receipts.some(r=>r.kind==='refund')){
   add('Justifier des frais déjà engagés','retain',{},[['amount','Frais imputables (HTG)','text'],proof],'Je certifie que ces frais réels sont justifiés, légalement imputables et prévus dans les conditions acceptées.');
  }
- for(const h of data.releases||[])if(h.remaining>0)add('Enregistrer un retour · '+h.recorded_at+' · '+h.remaining+' œufs maximum','receive',{handover:h.id,revision:h.revision},[['eggs','Quantité réellement retournée','number'],proof],'Les œufs sont reçus et isolés du stock vendable.');
+ for(const h of data.releases||[])if(h.remaining>0)add('Réceptionner un retour · '+h.recorded_at+' · '+h.remaining+' œufs maximum','receive',{handover:h.id,revision:h.revision},[['eggs','Quantité réellement retournée','number'],proof],'Les œufs sont reçus et isolés du stock vendable.');
  for(const t of data.returns||[]){
   card.append(element('h3','Retour · '+t.evidence_ref+' · '+t.eggs+' œufs'),element('p',t.reason));
   if(!t.outcome)add('En quarantaine · contrôle qualité','quality',{intake:t.intake},[['outcome','Décision',{loss:'Perte',destroy:'Destruction',downgrade:'Déclassement',restock:'Réintégration autorisée'}],proof],'Je confirme le contrôle qualité et la décision enregistrée.');
   else card.append(element('p',({loss:'Perte',destroy:'Destruction',downgrade:'Déclassement',restock:'Réintégration autorisée'})[t.outcome]));
-  if(!t.credit_id&&row.next_action==='settled')add('Préparer l’avoir · marchandises '+htg(t.goods_due),'credit',{intake:t.intake,goods:t.goods_due,fee_max:t.fee_max,method:t.method,delivery:t.delivery_fee_centimes,quantity:t.prior+t.eggs,ordered:t.ordered,fees:t.fees},[['cause','Responsabilité',{client:'Décision du client',company:'Erreur ou non-conformité de GL ZEPOUL PEYI'}],['incurred','Livraison engagée et imputable au client sur la commande (HTG)','text','0.00'],['fee','Livraison à rembourser (HTG) · maximum '+htg(t.fee_max),'text'],proof],'J’approuve cet avoir et confirme que les frais et exceptions sont justifiés selon les conditions acceptées et les droits du client.');
+  if(!t.credit_id&&row.next_action==='settled')add('Établir un avoir · marchandises '+htg(t.goods_due),'credit',{intake:t.intake,goods:t.goods_due,fee_max:t.fee_max,method:t.method,delivery:t.delivery_fee_centimes,quantity:t.prior+t.eggs,ordered:t.ordered,fees:t.fees},[['cause','Responsabilité',{client:'Décision du client',company:'Erreur ou non-conformité de GL ZEPOUL PEYI'}],['incurred','Livraison engagée et imputable au client sur la commande (HTG)','text','0.00'],['fee','Livraison à rembourser (HTG) · maximum '+htg(t.fee_max),'text'],proof],'J’approuve cet avoir et confirme que les frais et exceptions sont justifiés selon les conditions acceptées et les droits du client.');
   else if(!t.credit_id)card.append(element('p','Avoir en attente de la comptabilisation de la vente. Vérification Direction requise.'));
   else if(t.due>0)add('Remboursement restant · '+htg(t.due),'payout',{credit:t.credit_id},[['amount','Montant réellement remboursé (HTG)','text',(t.due/100).toFixed(2)],['cash','Compte',{101:'Caisse',102:'Banque HTG',103:'MonCash',104:'NatCash'}],proof],'Je confirme que le remboursement a effectivement été exécuté.');
   else card.append(element('p','Avoir remboursé.'));

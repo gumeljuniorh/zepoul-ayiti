@@ -7,7 +7,7 @@ export async function mountStaff(root,{getWriteHeaders,staffId}={}){
  if(!res.ok)throw Error('access');
  const data=await res.json();if(data.success!==true||!Array.isArray(data.staff))throw Error('access');
  const section=el('section');section.append(el('h2','Utilisateurs et permissions'));
- const invite=el('form'),name=el('input'),email=el('input'),functionSelect=el('select'),submit=el('button','Créer une invitation'),message=el('p');
+ const invite=el('form'),name=el('input'),email=el('input'),functionSelect=el('select'),submit=el('button','Inviter un collaborateur'),message=el('p');
  name.required=true;name.maxLength=120;name.setAttribute('aria-label','Nom complet');name.placeholder='Nom complet';
  email.type='email';email.required=true;email.maxLength=254;email.setAttribute('aria-label','Adresse e-mail');email.placeholder='Adresse e-mail';
  functionSelect.setAttribute('aria-label','Fonction');
@@ -25,7 +25,7 @@ export async function mountStaff(root,{getWriteHeaders,staffId}={}){
  });section.append(invite);
  if(!data.staff.length)section.append(el('p','Aucun utilisateur.'));
  for(const staff of data.staff){
- const form=el('form'),label=el('p',staff.display_name+' — '+staff.email),role=el('select'),active=el('input'),status=el('p'),save=el('button','Enregistrer');
+ const form=el('form'),label=el('p',staff.display_name+' — '+staff.email),role=el('select'),active=el('input'),status=el('p'),save=el('button','Mettre à jour les accès');
  role.setAttribute('aria-label','Fonction de '+staff.display_name);
  for(const [key,name] of Object.entries(roles)){const option=el('option',name);option.value=key;role.append(option);}
  role.value=staff.role;active.type='checkbox';active.checked=staff.active===1;

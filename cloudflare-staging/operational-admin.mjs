@@ -50,7 +50,7 @@ async function renderAudit(root){
 }
 
 function mountOrderForm(root,getWriteHeaders,reload,priceCentimes){
- const form=document.createElement('form'),status=node('p',''),submit=node('button','Créer le brouillon');status.setAttribute('role','status');submit.type='submit';
+ const form=document.createElement('form'),status=node('p',''),submit=node('button','Créer la commande');status.setAttribute('role','status');submit.type='submit';
  const search=node('input',''),searchLabel=node('label','Rechercher un client par nom ou téléphone'),find=node('button','Rechercher'),selection=document.createElement('select'),selectionLabel=node('label','Client / Raison sociale'),feedback=node('p','');
  search.type='search';search.name='order_customer_search';search.placeholder='Nom ou téléphone';search.maxLength=200;find.type='button';selection.name='customer_id';selection.required=true;feedback.setAttribute('role','status');
  searchLabel.append(search);selectionLabel.append(selection);form.append(searchLabel,find,selectionLabel,feedback);
@@ -70,7 +70,7 @@ function mountOrderForm(root,getWriteHeaders,reload,priceCentimes){
 }
 
 function mountProductionForm(root,getWriteHeaders,reload,lots=[],history=[],issues=[]){
- const form=document.createElement('form'),status=node('p',''),submit=node('button','Enregistrer la production');status.setAttribute('role','status');submit.type='submit';
+ const form=document.createElement('form'),status=node('p',''),submit=node('button','Déclarer la production');status.setAttribute('role','status');submit.type='submit';
  const fields={};for(const [key,label,type] of [['day','Date de collecte','date'],['active_hens','Poules actives','number'],['eggs','Œufs collectés','number'],['rejected','Œufs rejetés','number'],['feed_grams','Aliments consommés (g)','number']]){
   const l=node('label',label),i=document.createElement('input');i.type=type;i.required=true;if(type==='number'){i.step='1';i.min='0';i.max='1000000000';}else{i.max=new Date().toISOString().slice(0,10);i.value=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date());}fields[key]=i;l.append(i);form.append(l);
  }
@@ -86,7 +86,7 @@ function mountProductionForm(root,getWriteHeaders,reload,lots=[],history=[],issu
  function applyMode(){const byBox=mode.value==='caisses';if(byBox!== (previousMode==='caisses')){const oldMode=mode.value;mode.value=previousMode;const n=quantity();mode.value=oldMode;if(!valid(n)){mode.value=previousMode;preview.textContent='Corrigez la quantité avant de changer d’unité.';return}if(byBox){boxes.value=String(Math.floor(n/30));loose.value=String(n%30)}else fields.eggs.value=String(n);previousMode=oldMode}eggLabel.hidden=byBox;fields.eggs.disabled=byBox;fields.eggs.required=!byBox;boxLabel.hidden=looseLabel.hidden=!byBox;boxes.disabled=loose.disabled=!byBox;boxes.required=byBox;loose.required=false;refresh()}
  mode.addEventListener('change',applyMode);for(const i of [fields.eggs,boxes,loose])i.addEventListener('input',refresh);
  fields.eggs.value='0';applyMode();
- const feedPanel=node('section',''),feedMode=node('select',''),feedReason=node('input',''),feedRows=node('div',''),existingRows=node('div',''),addLot=node('button','Ajouter un lot');
+ const feedPanel=node('section',''),feedMode=node('select',''),feedReason=node('input',''),feedRows=node('div',''),existingRows=node('div',''),addLot=node('button','Créer un lot de production');
  feedMode.name='feed_mode';for(const [v,label] of [['lots','Prélever les lots réellement consommés'],['existing','Rapprocher des consommations déjà enregistrées'],['exception','Aliment hors stock suivi ou preuve indisponible']]){const o=node('option',label);o.value=v;feedMode.append(o)}
  feedMode.value=lots.length?'lots':'exception';
  const feedModeLabel=node('label','Origine des aliments'),reasonLabel=node('label','Motif et justificatif de l’exception alimentation');feedModeLabel.append(feedMode);feedReason.name='feed_exception';feedReason.maxLength=200;reasonLabel.append(feedReason);

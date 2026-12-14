@@ -9,7 +9,7 @@ export async function renderSettings(root,{getWriteHeaders}={}){
  const r=await fetch(api,{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok||!d.success||!d.defaults)throw Error();
  const settings=d.defaults;status.textContent='Version '+settings.revision;
  const section=el('section');section.append(el('h3','Règles actuelles'),el('p','Devise opérationnelle : HTG. Une caisse = 30 œufs. Validité des devis : 15 jours. Ces règles ne sont pas modifiables dans cette version.'));
- const form=el('form'),months=el('select'),price=el('input'),reason=el('input'),save=el('button','Enregistrer les paramètres'),message=el('p');message.setAttribute('role','alert');
+ const form=el('form'),months=el('select'),price=el('input'),reason=el('input'),save=el('button','Appliquer les paramètres'),message=el('p');message.setAttribute('role','alert');
  for(const v of [1,3,6,9,18]){const o=el('option',v+' mois');o.value=String(v);months.append(o)}months.value=String(settings.verifyMonths);months.name='verifyMonths';
  price.type='text';price.inputMode='decimal';price.maxLength=10;price.name='quotePrice';price.value=settings.quotePriceCentimes===null?'':(settings.quotePriceCentimes/100).toFixed(2);
  reason.required=true;reason.maxLength=128;reason.name='reason';save.type='submit';
@@ -41,7 +41,7 @@ export async function renderPricing(root,{getWriteHeaders}={}){
  const message=el('p','Chargement…');message.setAttribute('role','status');root.append(message);
  try{
   const {defaults}=await pricingCall();
-  const form=el('form'),price=el('input'),reason=el('input'),save=el('button','Enregistrer le tarif');
+  const form=el('form'),price=el('input'),reason=el('input'),save=el('button','Valider le tarif de vente');
   price.name='delegatedPrice';price.inputMode='decimal';price.required=true;price.maxLength=10;price.value=defaults.quotePriceCentimes===null?'':(defaults.quotePriceCentimes/100).toFixed(2);
   reason.required=true;reason.maxLength=128;save.type='submit';save.disabled=typeof getWriteHeaders!=='function';
   form.append(label('Tarif officiel par caisse (HTG)',price),label('Motif de modification',reason),save);root.append(form);message.textContent='Version '+defaults.revision;

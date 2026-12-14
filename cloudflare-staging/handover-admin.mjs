@@ -11,7 +11,7 @@ export function mountHandover(root,{getWriteHeaders,order,onDone}={}){
  wrapper.append(input);form.append(wrapper);
  }
  const signed=document.createElement("input"),signedLabel=document.createElement("label");signed.type="checkbox";signed.name="signed_invoice_confirmed";signed.required=true;signedLabel.append(signed,document.createTextNode(" Je confirme la remise réelle et la signature sur la facture ou le justificatif de livraison."));form.append(signedLabel);
- const button=document.createElement("button");button.textContent="Confirmer la remise";button.type="submit";form.append(button,status);
+ const button=document.createElement("button");button.textContent="Valider la remise au client";button.type="submit";form.append(button,status);
  let pending=null;
  let selection=null,search='',offset=0,seq=0;
  const node=(t,s)=>{const n=document.createElement(t);if(s!==undefined)n.textContent=s;return n};

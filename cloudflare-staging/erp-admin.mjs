@@ -11,8 +11,8 @@ import {renderStatement} from './statements.mjs';
 import {renderCommercial} from './commercial-admin.mjs';
 import {renderOperational,operationalKeys} from './operational-admin.mjs';
 const roles={director:'Direction générale',accountant:'Comptabilité',sales:'Ventes',production:'Production',administrator:'Administration',auditor:'Audit'};
-const groups=[['Pilotage',[['dashboard','Tableau de bord','finance.read'],['finance','Finances','finance.read']]],['Commerce et opérations',[['customers','Clients','commercial.read'],['quotes','Devis','commercial.read'],['web-requests','Demandes du site','commercial.read'],['price-calculator','Calculer un prix','commercial.read'],['cash-lookup','Caisse · Rechercher une facture','payment.approve'],['cash-register','Caisse · Ouverture et dépôts','finance.read'],['history','Historique commercial','commercial.read'],['handover','Retrait / Livraison','handover.write'],['orders','Commandes','commercial.read'],['invoices','Factures','commercial.read'],['production','Production','stock.read'],['inventory','Inventaire','stock.read']]],['Comptabilité',[['balance','Bilan comptable','finance.read'],['income','Compte de résultat','finance.read'],['trial','Balance générale','finance.read']]],['Administration',[['staff','Personnel','director'],['settings','Paramètres','director'],['pricing','Tarif commercial','pricing.manage'],['document-approvals','Approbations documentaires','documents.read'],['issue-documents','Émission de documents','documents.write'],['verify','Zepoul Verify','documents.read'],['audit','Journal d’audit','audit.read']]]];
-groups.push(['Approvisionnement',[['farm-inputs','Stock et achats','farm.read']]]);
+const groups=[['Pilotage',[['dashboard','Tableau de bord','finance.read'],['finance','Finances','finance.read']]],['Commerce et opérations',[['customers','Clients','commercial.read'],['quotes','Devis','commercial.read'],['web-requests','Demandes du site','commercial.read'],['price-calculator','Simulation tarifaire','commercial.read'],['cash-lookup','Caisse · Encaissement par facture','payment.approve'],['cash-register','Caisse · Ouverture et dépôts','finance.read'],['history','Historique commercial','commercial.read'],['handover','Retrait / Livraison','handover.write'],['orders','Commandes','commercial.read'],['invoices','Factures','commercial.read'],['production','Production','stock.read'],['inventory','Inventaire','stock.read']]],['Comptabilité',[['balance','Bilan comptable','finance.read'],['income','Compte de résultat','finance.read'],['trial','Balance générale','finance.read']]],['Administration',[['staff','Personnel','director'],['settings','Paramètres','director'],['pricing','Tarif commercial','pricing.manage'],['document-approvals','Approbations documentaires','documents.read'],['issue-documents','Émission de documents','documents.write'],['verify','Zepoul Verify','documents.read'],['audit','Journal d’audit','audit.read']]]];
+groups.push(['Approvisionnement',[['farm-inputs','Stocks et approvisionnements','farm.read']]]);
 groups.push(['Gestion',Object.entries(workspaces).map(([key,[title,permission]])=>['manage-'+key,title,permission])]);
 const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date());
@@ -29,13 +29,13 @@ function home(root,modules,permissions,select,write,director,{embedded=false,onC
  status.setAttribute('role','status');
  for(const [key,title,permission,open] of [
   ['quotes','Nouveau devis','commercial.write','Nouveau devis'],
-  ['orders','Commande directe','commercial.write'],
-  ['price-calculator','Calculer un prix','commercial.read'],
+  ['orders','Vente directe','commercial.write'],
+  ['price-calculator','Simulation tarifaire','commercial.read'],
   ['production','Production du jour','stock.write'],
-  ['farm-inputs','Achat fournisseur','finance.write','Enregistrer un achat fournisseur'],
+  ['farm-inputs','Achat fournisseur','finance.write','Saisir un achat fournisseur'],
   ['manage-expenses','Dépense réglée','finance.write','Saisir une dépense réglée'],
   ['cash-register','Caisse · Ouverture et dépôts','finance.write'],
-  ['cash-lookup','Caisse · Rechercher une facture','payment.approve'],
+  ['cash-lookup','Caisse · Encaissement par facture','payment.approve'],
   ['manage-payments','Encaissements','payment.approve']
  ])if(write&&permissions.has(permission)&&modules.has(key))quick.append(action(title,()=>select(key,{open})));
  root.classList.add('erp-action-center');const head=node('h3','Actions requises');if(!embedded)root.append(node('h2','Accueil'));root.append(quick,head,queue);const detail=node('details');detail.className='erp-report-detail';detail.append(node('summary','Situation du jour et raccourcis'),metrics);root.append(detail,status,action('Actualiser',refresh));
@@ -68,7 +68,7 @@ function home(root,modules,permissions,select,write,director,{embedded=false,onC
      const t=o.review_return?'Retour à traiter':o.overdue?'Commande payée sans remise complète':o.hold_state==='expired'?'Réservation expirée':'Expiration proche';
      task(o.hold_state==='warning'||o.review_return?0:1,t+' · '+o.customer_name+' · '+(o.display_reference||o.id),'manage-orders',{id:o.id});continue;
     }
-    const next=({refund:'Remboursement en attente',collect:'Règlement en attente',pickup:'Retrait à préparer',delivery:'Livraison à préparer'})[o.next_action]|| (o.status==='confirmed'?'Contrôler le règlement':o.invoice_id?'Vérifier la réservation':'Facturation à préparer');
+    const next=({refund:'Remboursement en attente',collect:'Paiement à encaisser',pickup:'Retrait à préparer',delivery:'Livraison à préparer'})[o.next_action]|| (o.status==='confirmed'?'Contrôler le paiement':o.invoice_id?'Vérifier la réservation':'À facturer');
     task(2,next+' · '+o.eggs+' œufs · '+(o.display_reference||o.id),'manage-orders',{id:o.id});
    }
    if(d.rows.length===500)warnings.push('Commandes limitées aux 500 premiers dossiers');
