@@ -16,3 +16,11 @@ test('order customer picker searches authorized records and submits selected ref
  const numbers=form.querySelectorAll('input[type=number]');numbers[0].value='1';assert.equal(numbers[1].readOnly,true);assert.equal(Number(numbers[1].value),605);numbers[2].value='0';submit();await wait(()=>posts.length===1);assert.equal(posts[0].customer_id,'customer-1');assert.equal(posts[0].eggs,30);assert.equal(posts[0].unit_price_centimes,60500);assert.equal(posts[0].pricing_unit,'caisse');await new Promise(r=>setTimeout(r,10));
  }finally{globalThis.document=doc;globalThis.fetch=fetcher;dom.window.close()}
 });
+
+import {commercialCaisses,handoverEggs} from '../cloudflare-staging/handover-admin.mjs';
+test('commercial handover uses crates and converts exactly to internal eggs',()=>{
+ assert.equal(commercialCaisses(90),'3 caisses');assert.equal(commercialCaisses(30),'1 caisse');
+ assert.equal(handoverEggs('2',90),60);assert.equal(handoverEggs('4',90),null);
+ assert.equal(handoverEggs('0.5',90),null);assert.equal(handoverEggs(String(31/30),31),31);
+ assert.equal(handoverEggs('1.01',31),null);assert.equal(handoverEggs('',90),null);
+});

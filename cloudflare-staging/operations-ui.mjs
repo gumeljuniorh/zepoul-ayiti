@@ -1,3 +1,4 @@
+import {commercialCaisses} from './handover-admin.mjs';
 import {renderEncashments} from './encashments-ui.mjs';
 const supplierFields=[['legal_name','Raison sociale',160],['phone','Téléphone',40],['whatsapp','WhatsApp',40],['email','Courriel',254],['country','Pays',80],['address','Adresse',250],['nif','NIF',60],['cip','CIP',60],['category','Catégorie',100],['payment_terms','Conditions de paiement',120],['currency','Devise',3],['notes','Observations',400]];
 const capabilities={'commercial.write':'Clients, fournisseurs et commandes','finance.write':'Ventes et dépenses','payment.approve':'Encaissements','stock.write':'Production et pertes','handover.write':'Remises','documents.write':'Approbation de documents'};
@@ -224,7 +225,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
   const card=element('article'),details=element('dl');if(row.id)card.dataset.recordId=row.id;
   if(key==='orders'){const summary=element('div');summary.className='erp-order-summary';const ref=row.display_reference||row.quote_reference||row.id;summary.append(element('h3',row.customer_name||'Client indisponible'),element('p',ref+' · '+(row.invoice_reference||'Facture à émettre')));const state=element('p',row.status==='cancelled'?'Annulée':row.status==='fulfilled'?'Retrait / livraison effectué':row.status==='confirmed'&&row.balance_due===0?'Vente réglée · remise à effectuer':row.invoice_id?'Facture émise · paiement à vérifier':'À facturer');state.className='erp-order-state';summary.append(state);card.append(summary);const panel=element('details');panel.className='erp-report-detail';panel.append(element('summary','Détails du dossier'),details);card.append(panel);if(row.status==='confirmed')card.append(element('p','Confirmée'));}else card.append(details);list.append(card);
   for(const [field,v] of Object.entries(row)){
-   if(labels[field])details.append(element('dt',field==='unit_price_centimes'&&row.pricing_unit==='caisse'?'Prix par caisse':labels[field]),element('dd',field==='customer_id'?(row.customer_name||'Client indisponible'):field==='id'&&key==='orders'?(row.display_reference||v):field==='invoice_id'?(row.invoice_reference||v||'—'):field==='pricing_unit'?(v==='caisse'?'Caisse':'Œuf (historique)'):value(field,v)));
+   if(labels[field])details.append(element('dt',key==='orders'&&field==='eggs'?'Quantité commandée':field==='unit_price_centimes'&&row.pricing_unit==='caisse'?'Prix par caisse':labels[field]),element('dd',field==='customer_id'?(row.customer_name||'Client indisponible'):field==='id'&&key==='orders'?(row.display_reference||v):field==='invoice_id'?(row.invoice_reference||v||'—'):field==='pricing_unit'?(v==='caisse'?'Caisse':'Œuf (historique)'):key==='orders'&&field==='eggs'?commercialCaisses(v):value(field,v)));
   }
   if(key==='policy')action(card,'Configurer','configure',[],row);
   if(key==='individual-policy')action(card,'Configurer les droits','configure-individual',['reason'],row);
@@ -241,12 +242,12 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    }
    if(focused){
     // The compact dossier heading above remains the single primary heading.
-    card.append(element('p','Quantité remise · '+row.delivered_eggs+' / '+row.eggs+' œufs'));
+    card.append(element('p','Quantité remise · '+commercialCaisses(row.delivered_eggs)+' / '+commercialCaisses(row.eggs)));
     for(const r of data.receipts||[]){
      card.append(element('p',r.day+' · '+(r.kind==='receipt'?'Reçu':'Remboursé')+' · '+(r.display_reference||'')+' · '+(r.amount_centimes/100).toFixed(2)+' HTG · '+r.evidence_ref));
      if(r.kind==='receipt'&&!filters.onDocument&&permissions.has('payment.approve'))nativeActions(card,'receipt',r.id,r.display_reference,'Reçu');
     }
-    for(const h of data.releases||[])card.append(element('p',(h.display_reference||'')+' · '+h.recorded_at+' · Remise de '+h.eggs+' œufs'));
+    for(const h of data.releases||[])card.append(element('p',(h.display_reference||'')+' · '+h.recorded_at+' · Remise de '+commercialCaisses(h.eggs)));
     if(row.next_action==='settled')card.append(element('p','Vente comptabilisée · solde nul'),element('p','Dossier terminé · remise enregistrée.'));
     if(row.next_action==='recognize')card.append(element('p','Validation comptable en attente'));
     if(row.next_action==='cancelled')card.append(element('p','Commande annulée · aucun remboursement en attente'));

@@ -1,13 +1,26 @@
+// Commercial quantities use 30-egg crates; the API retains exact integer eggs.
+export function commercialCaisses(eggs){
+ if(!Number.isSafeInteger(eggs)||eggs<0)return '—';
+ const whole=Math.floor(eggs/30),rest=eggs%30;
+ return (rest?whole+' + '+rest+'/30':String(whole))+' caisse'+(eggs===30?'':'s');
+}
+export function handoverEggs(value,remaining){
+ if(typeof value!=='string'||!value.trim()||!Number.isSafeInteger(remaining)||remaining<=0)return null;
+ const count=Number(value),exact=count*30,eggs=Math.round(exact);
+ if(!Number.isFinite(count)||!Number.isSafeInteger(eggs)||eggs<=0||eggs>remaining||Math.abs(exact-eggs)>1e-7)return null;
+ if(remaining%30===0&&!Number.isSafeInteger(count))return null;
+ return eggs;
+}
 export function mountHandover(root,{getWriteHeaders,order,onDone}={}){
  const form=document.createElement("form"),status=document.createElement("p");status.setAttribute("role","status");
  const inputs={};
- const fields={order_id:"Référence de commande",eggs:"Quantité remise (œufs)",recipient:"Réceptionnaire",proof_ref:"Référence de la facture signée / preuve de remise"};
+ const fields={order_id:"Référence de commande",caisses:"Quantité remise (caisses)",recipient:"Réceptionnaire",proof_ref:"Référence de la facture signée / preuve de remise"};
  for(const [name,label] of Object.entries(fields)){
  const wrapper=document.createElement("label"),input=document.createElement("input");wrapper.textContent=label;input.name=name;input.required=true;
- if(name==="eggs"){input.type="number";input.min="1";input.step="1";}else input.maxLength=name==="recipient"?200:name==="proof_ref"?256:128;
- if(name==='order_id'){input.type='hidden';wrapper.hidden=!order;if(order){input.value=order.id;wrapper.textContent='Commande : '+(order.display_reference||'Commande sélectionnée');input.readOnly=true}}
+ if(name==="caisses"){input.type="number";input.min="1";input.step="1";}else input.maxLength=name==="recipient"?200:name==="proof_ref"?256:128;
+ if(name==='order_id'){input.type='hidden';wrapper.hidden=!order;if(order){input.value=order.id;wrapper.textContent='Commande : '+(order.display_reference||'Commande sélectionnée');wrapper.style.display='block';input.readOnly=true}}
  inputs[name]=input;
- if(order&&name==='eggs'){input.max=String(order.eggs-order.delivered_eggs);input.value=input.max}
+ if(order&&name==='caisses'){const remaining=order.eggs-order.delivered_eggs;input.max=String(remaining/30);input.value=input.max;input.step=remaining%30?'any':'1';input.min=remaining%30?String(1/30):'1'}
  wrapper.append(input);form.append(wrapper);
  }
  const signed=document.createElement("input"),signedLabel=document.createElement("label");signed.type="checkbox";signed.name="signed_invoice_confirmed";signed.required=true;signedLabel.append(signed,document.createTextNode(" Je confirme la remise réelle et la signature sur la facture ou le justificatif de livraison."));form.append(signedLabel);
@@ -17,14 +30,14 @@ export function mountHandover(root,{getWriteHeaders,order,onDone}={}){
  const node=(t,s)=>{const n=document.createElement(t);if(s!==undefined)n.textContent=s;return n};
  const picker=node('section'),searchForm=node('form'),label=node('label','Client, numéro de facture ou commande'),query=node('input'),find=node('button','Rechercher'),results=node('div'),prev=node('button','Précédent'),next=node('button','Suivant');query.type='search';query.maxLength=128;label.append(query);find.type='submit';prev.type=next.type='button';searchForm.append(label,find);picker.append(node('h2','Commandes intégralement réglées'),searchForm,results,prev,next);
  if(order){inputs.recipient.value=order.customer_name||'';inputs.proof_ref.value=order.invoice_reference||'';}
- const choose=row=>{selection=row;signed.checked=false;inputs.recipient.value=row.customer_name||'';inputs.proof_ref.value=row.invoice_reference||'';inputs.order_id.value=row.id;inputs.eggs.max=String(row.remaining_eggs);inputs.eggs.value=inputs.eggs.max;status.textContent=row.display_reference+' · '+row.customer_name+' · '+row.remaining_eggs+' œufs à remettre';button.disabled=false;};
- async function load(n){if(pending)return;const token=++seq;selection=null;inputs.order_id.value='';inputs.eggs.value='';inputs.eggs.removeAttribute('max');button.disabled=true;prev.disabled=next.disabled=true;results.replaceChildren(node('p','Chargement…'));try{const r=await fetch('/api/admin/handover?'+new URLSearchParams({q:search,offset:String(n)}),{credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok||!d.success||!Array.isArray(d.rows))throw Error();if(token!==seq)return;offset=n;results.replaceChildren();for(const row of d.rows){const b=node('button',(row.invoice_reference||row.display_reference)+' · '+row.customer_name+' · '+row.remaining_eggs+' œufs · '+(row.handover_mode==='delivery'?'Livraison':'Retrait'));b.type='button';b.onclick=()=>{if(!pending)choose(row)};results.append(b)}if(!d.rows.length)results.append(node('p','Aucune commande éligible à la remise.'));prev.disabled=n===0;next.disabled=d.nextOffset!==n+50;}catch{if(token===seq)results.replaceChildren(node('p','Liste indisponible. Réessayez.'));}}
+ const choose=row=>{selection=row;signed.checked=false;inputs.recipient.value=row.customer_name||'';inputs.proof_ref.value=row.invoice_reference||'';inputs.order_id.value=row.id;inputs.caisses.max=String(row.remaining_eggs/30);inputs.caisses.value=inputs.caisses.max;inputs.caisses.step=row.remaining_eggs%30?'any':'1';inputs.caisses.min=row.remaining_eggs%30?String(1/30):'1';status.textContent=row.display_reference+' · '+row.customer_name+' · '+commercialCaisses(row.remaining_eggs)+' à remettre';button.disabled=false;};
+ async function load(n){if(pending)return;const token=++seq;selection=null;inputs.order_id.value='';inputs.caisses.value='';inputs.caisses.removeAttribute('max');button.disabled=true;prev.disabled=next.disabled=true;results.replaceChildren(node('p','Chargement…'));try{const r=await fetch('/api/admin/handover?'+new URLSearchParams({q:search,offset:String(n)}),{credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok||!d.success||!Array.isArray(d.rows))throw Error();if(token!==seq)return;offset=n;results.replaceChildren();for(const row of d.rows){const b=node('button',(row.invoice_reference||row.display_reference)+' · '+row.customer_name+' · '+commercialCaisses(row.remaining_eggs)+' · '+(row.handover_mode==='delivery'?'Livraison':'Retrait'));b.type='button';b.onclick=()=>{if(!pending)choose(row)};results.append(b)}if(!d.rows.length)results.append(node('p','Aucune commande éligible à la remise.'));prev.disabled=n===0;next.disabled=d.nextOffset!==n+50;}catch{if(token===seq)results.replaceChildren(node('p','Liste indisponible. Réessayez.'));}}
  searchForm.onsubmit=e=>{e.preventDefault();search=query.value.trim();load(0)};prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);
  form.addEventListener("submit",async e=>{
  e.preventDefault();if(button.disabled)return;
  if(typeof getWriteHeaders!=="function"){status.textContent="Session sécurisée non configurée.";return;}
- const payload=Object.fromEntries(new FormData(form));payload.eggs=Number(payload.eggs);
- if(!signed.checked||!payload.order_id||!Number.isSafeInteger(payload.eggs)||payload.eggs<=0||payload.eggs>Number(inputs.eggs.max))return;
+ const payload=Object.fromEntries(new FormData(form));const remaining=order?order.eggs-order.delivered_eggs:selection?.remaining_eggs;payload.eggs=handoverEggs(payload.caisses,remaining);delete payload.caisses;
+ if(!signed.checked||!payload.order_id||!Number.isSafeInteger(payload.eggs)||payload.eggs<=0 ){status.textContent="Vérifiez la quantité en caisses à remettre.";return;}
  const key=JSON.stringify(payload);
  if(pending&&pending.key!==key){status.textContent="Une remise précédente reste à vérifier. Réessayez avec les mêmes données.";return;}
  pending??={key,id:crypto.randomUUID()};button.disabled=true;
