@@ -52,3 +52,5 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
 
 
 @media print{.erp-mobile-nav,.erp-notifications,.erp-profile,.erp-site,.erp-flow{display:none!important}.erp-report-detail:not([open])>*:not(summary){display:block!important}}
+
+@media screen{#erp .erp-action-center .daily-actions{margin-bottom:10px}#erp .erp-action-center .daily-actions button:first-child{background:var(--gold);border-color:var(--gold)}#erp .erp-action-center .daily-actions:empty{display:none}.erp-mobile-nav[hidden],.erp-notifications[hidden]{display:none!important}#erp .erp-main-panel{min-width:0}#erp .erp-main-panel table{max-width:100%}#erp .erp-flow li[data-state=current]{border-color:var(--gold)}#erp .erp-flow li[data-state=done]{border-color:#c3e2cb}}

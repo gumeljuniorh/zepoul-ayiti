@@ -235,6 +235,11 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
   }
   if(key==='suppliers'&&row.archived)action(card,'Restaurer','restore',[],row);
   if(key==='orders'){
+   if(focused){const flow=element('ol');flow.className='erp-flow';flow.setAttribute('aria-label','Avancement du dossier commercial');
+    const stages=[['Commande',true],['Facture',!!row.invoice_id],['Réservation',['confirmed','fulfilled'].includes(row.status)],['Règlement',Number.isSafeInteger(row.balance_due)&&row.balance_due===0&&row.status!=='cancelled'],['Remise',Number.isSafeInteger(row.delivered_eggs)&&row.delivered_eggs===row.eggs],['Comptabilisation',row.next_action==='settled']];
+    let nextMarked=false;for(const [title,complete] of stages){const item=element('li',title);item.dataset.state=complete?'done':!nextMarked&&row.status!=='cancelled'?'current':'pending';if(item.dataset.state==='current'){item.setAttribute('aria-current','step');nextMarked=true}flow.append(item)}
+    card.prepend(flow);if(row.status==='cancelled')card.prepend(element('p','Dossier annulé · vérifier le remboursement éventuel.'));
+   }
    lifecycle(card,row,data,filters,getWriteHeaders);
    if(!focused&&filters.openFolder){
     const open=element('button','Ouvrir le dossier');open.onclick=()=>filters.openFolder(row.id);card.prepend(open);
@@ -266,7 +271,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      }
     }
    }
-   if(row.invoice_id&&row.invoice_authentication==='pending')card.append(element('p','Facture émise · authentification automatique en attente. Actualisez le dossier.'));
+   if(row.invoice_id&&['pending','expired','revoked','cancelled'].includes(row.invoice_authentication))card.append(element('p',row.invoice_authentication==='pending'?'Facture émise · authentification en attente. Vérifiez les signatures et cachets dans Paramètres, puis actualisez le dossier.':'Original de facture non valide. Contrôle Direction requis avant règlement ou remise.'));
    if(row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')&&(!row.invoice_authentication||row.invoice_authentication==='valid')&&!(focused&&(data.documents||[]).some(d=>d.kind==='invoice'&&d.rid===row.invoice_id&&d.original)))invoiceActions(card,row.invoice_id,row.invoice_reference);
    if(row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')&&filters.invoiceAuthHeaders&&!row.invoice_authentication&&!(focused&&(data.documents||[]).some(d=>d.kind==='invoice'&&d.rid===row.invoice_id&&d.original))){const auth=element('button','Authentifier la facture'),panel=element('div');auth.type='button';auth.onclick=async()=>{auth.disabled=true;try{const {renderInvoiceAuthentication}=await import('./verify-admin.mjs');await renderInvoiceAuthentication(panel,{id:row.invoice_id,reference:row.invoice_reference,getWriteHeaders:filters.invoiceAuthHeaders})}catch(e){panel.textContent=e.message;auth.disabled=false}};card.append(auth,panel);}
    if(row.status==='draft'&&!row.invoice_id){
@@ -276,7 +281,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    }else if(row.status==='draft')action(card,'Confirmer la commande','confirm',[],row);
    const fmt=n=>(n/100).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' HTG';
    if(row.customer_name)card.append(element('p',row.customer_name+' · Total '+fmt(row.total_centimes)+' · Avance '+fmt(row.advance_centimes)+' · Reste dû '+fmt(row.balance_due)));
-   if(row.next_action==='collect'&&row.hold_state!=='expired'){
+   if(row.next_action==='collect'&&row.hold_state!=='expired'&&(!row.invoice_authentication||row.invoice_authentication==='valid')){
     card.append(element('p','Remise bloquée jusqu’au règlement intégral, livraison comprise.'));
     action(card,'Enregistrer le règlement','receipt',['reference','amount','cash'],{...row,balance:row.balance_due});
    }
@@ -284,7 +289,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     card.append(element('p','À rembourser · '+fmt(row.advance_centimes-row.retained)));
     action(card,'Confirmer le remboursement effectué','refund',['reference','amount','cash','reason'],{...row,balance:row.advance_centimes-row.retained});
    }
-   if(['pickup','delivery'].includes(row.next_action)){
+   if(['pickup','delivery'].includes(row.next_action)&&(!row.invoice_authentication||row.invoice_authentication==='valid')){
     card.append(element('p','Commande intégralement réglée'),element('p',row.next_action==='pickup'?'Vente réglée — le client présente la facture au retrait. La signature sur la facture confirme la remise physique.':'Vente réglée — livraison à confirmer.'));
     if(permissions.has('handover.write')&&filters.openFolder&&getWriteHeaders){
      const go=element('button',row.next_action==='pickup'?'Préparer le retrait':'Préparer la livraison'),panel=element('section');go.type='button';go.dataset.nextStep=row.next_action;

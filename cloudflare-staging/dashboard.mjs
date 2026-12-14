@@ -10,7 +10,7 @@ function isoDate(d){return new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Po
 function cards(items,data){const grid=el('div');grid.className='erp-kpis';for(const [key,label] of items){const card=el('article');card.append(el('p',label),el('strong',format(key,data?.[key])));grid.append(card)}return grid;}
 function details(title,...children){const panel=el('details');panel.className='erp-report-detail';panel.append(el('summary',title),...children);return panel;}
 export async function renderDashboard(container,endpoint='/api/admin/dashboard',{select,modules,canReadProduction=false}={}){
- const url=new URL(endpoint,location.origin);if(url.origin!==location.origin)throw Error('invalid origin');
+ const origin=container.ownerDocument.defaultView.location.origin;const url=new URL(endpoint,origin);if(url.origin!==origin)throw Error('invalid origin');
  const heading=el('h2','Tableau de bord'),form=el('form'),from=el('input'),to=el('input'),group=el('select'),submit=el('button','Afficher'),status=el('p','Chargement…'),content=el('section');
  from.type=to.type='date';from.required=to.required=true;const now=new Date();to.value=isoDate(now);from.value=to.value.slice(0,7)+'-01';
  for(const [key,label] of [['day','Jour'],['week','Semaine (lundi)'],['month','Mois'],['quarter','Trimestre'],['year','Année']]){const option=el('option',label);option.value=key;group.append(option);}group.value='day';submit.type='submit';
