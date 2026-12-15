@@ -171,7 +171,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
       if(op==='issue'&&permissions.has('invoice.read')&&result.invoice_authentication!=='pending')await previewInvoice(result.id,row.invoice_reference);
       if(op==='refund'&&filters.onDocument)await showPaper(result.id);
       if(op==='receipt'&&result.invoice_payment_state){
-       if(permissions.has('invoice.read')&&result.invoice_id&&result.invoice_payment_state==='valid')await previewInvoice(result.invoice_id,row.invoice_reference);
+       if(permissions.has('invoice.read')&&result.invoice_id&&result.invoice_payment_state==='valid'){try{await previewInvoice(result.invoice_id,row.invoice_reference)}catch{root.append(element('p','Paiement enregistré. Ouvrez la facture actualisée depuis le dossier.'));}}
        else root.append(element('p','Paiement enregistré. La facture actualisée est en attente d’authentification ou de consultation autorisée.'));
       }else if(op==='receipt'&&permissions.has('payment.approve')){
        try{
