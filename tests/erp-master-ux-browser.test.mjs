@@ -7,7 +7,7 @@ const {chromium}=require('playwright-core');
 const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date());
 const screens={
  inventory:{module:'operational-admin',call:"renderOperational(root,'inventory')",fn:'renderOperational',heading:'Inventaire quotidien',required:['Disponible à la vente','Stock physique enregistré']},
- depot:{module:'farm-inputs',call:"renderFarmInputs(root,{permissions:new Set(['stock.read'])})",fn:'renderFarmInputs',heading:'Stocks et approvisionnements',required:['Dépôt','Cheptel','Approvisionnement']},
+ depot:{module:'farm-inputs',call:"renderFarmInputs(root,{permissions:new Set(['stock.read'])})",fn:'renderFarmInputs',heading:'Stocks et approvisionnements',required:['Dépôt','Cheptel']},
  quotes:{module:'quotes-admin',call:"renderQuotes(root,{canWrite:true})",fn:'renderQuotes',heading:'Devis',required:['Nouveau devis','Rechercher les devis','Aucun devis.']},
  customers:{module:'commercial-admin',call:"renderCommercial(root,'customers')",fn:'renderCommercial',heading:'Clients',required:['Rechercher','Effacer la recherche']},
  invoices:{module:'operational-admin',call:"renderOperational(root,'invoices')",fn:'renderOperational',heading:'Factures',required:['Filtrer','Effacer les filtres']},
@@ -63,6 +63,7 @@ test('responsive presentation and critical controls in isolated Chromium fixture
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),key+' horizontal overflow at '+width);
    if(key==='production'){await page.getByText('Consommation alimentaire et suivi quotidien',{exact:true}).click();assert.ok(await page.locator('[name=feed_grams]').isVisible());}
    if(key==='staff'){await page.getByText('Modifier les accès',{exact:true}).click();assert.ok(await page.getByRole('button',{name:'Mettre à jour les accès'}).last().isVisible());}
+   if(key==='depot')assert.equal(await page.getByRole('tab',{name:'Approvisionnement'}).count(),0,'stock-only role must not access procurement');
    if(key==='shell'){
     const nav=page.locator('.zp-stock-nav');assert.equal(await nav.count(),1);
     await page.getByText('Enregistrer une collecte',{exact:true}).first().click();
