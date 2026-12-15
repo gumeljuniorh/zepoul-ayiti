@@ -85,6 +85,14 @@ test('responsive presentation and critical controls in isolated Chromium fixture
     await page.locator('form').filter({has:page.locator('[name=collection_caisses]')}).getByRole('button',{name:'Enregistrer la collecte'}).click();
     await page.waitForFunction(()=>document.querySelector('[name=collection_caisses]')?.value==='0');
     assert.equal(await nav.count(),1);assert.ok(await nav.getByRole('button',{name:'Achats de poules'}).isVisible());
+    await page.locator(width<=760?'[data-mobile-report=home]':'[data-report=home]').click();
+    await page.getByRole('heading',{name:'Accueil',exact:true}).waitFor();
+    assert.equal(await page.locator('.dashboard-report').count(),0,'home is not a second dashboard');
+    assert.ok(await page.getByRole('heading',{name:'À traiter',exact:true}).isVisible());
+    assert.ok((await page.locator('.zp-task-home>.daily-actions button').count())<=4);
+    assert.ok(await page.getByRole('button',{name:'Consulter le tableau de bord'}).isVisible());
+    assert.ok(await page.locator('.erp-sidebar summary').filter({hasText:/^Caisse$/}).count());
+
    }
    assert.deepEqual(errors,[],key+' runtime errors');assert.deepEqual(writes,key==='shell'?['/api/admin/production']:[],key+' unexpected write');
   }finally{await page.close();}
