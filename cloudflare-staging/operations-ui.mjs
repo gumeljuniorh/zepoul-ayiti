@@ -255,14 +255,15 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    if(!focused&&filters.openFolder){
     const open=element('button','Ouvrir le dossier');open.className='erp-primary';open.type='button';open.onclick=()=>filters.openFolder(row.id);card.append(open);
    }
+   const timeline=focused?element('details'):null;if(timeline){timeline.className='erp-report-detail';timeline.append(element('summary','Historique des paiements et remises'));}
    if(focused){
     // The compact dossier heading above remains the single primary heading.
     card.append(element('p','Quantité remise · '+commercialCaisses(row.delivered_eggs)+' / '+commercialCaisses(row.eggs)));
     for(const r of data.receipts||[]){
-     card.append(element('p',r.day+' · '+(r.kind==='receipt'?'Reçu':'Remboursé')+' · '+(r.display_reference||'')+' · '+(r.amount_centimes/100).toFixed(2)+' HTG · '+r.evidence_ref));
-     if(r.kind==='receipt'&&!filters.onDocument&&permissions.has('payment.approve'))nativeActions(card,'receipt',r.id,r.display_reference,'Reçu');
+     timeline.append(element('p',r.day+' · '+(r.kind==='receipt'?'Reçu':'Remboursé')+' · '+(r.display_reference||'')+' · '+(r.amount_centimes/100).toFixed(2)+' HTG · '+r.evidence_ref));
+     if(r.kind==='receipt'&&!filters.onDocument&&permissions.has('payment.approve'))nativeActions(timeline,'receipt',r.id,r.display_reference,'Reçu');
     }
-    for(const h of data.releases||[])card.append(element('p',(h.display_reference||'')+' · '+h.recorded_at+' · Remise de '+commercialCaisses(h.eggs)));
+    for(const h of data.releases||[])timeline.append(element('p',(h.display_reference||'')+' · '+h.recorded_at+' · Remise de '+commercialCaisses(h.eggs)));
     if(row.next_action==='settled')card.append(element('p','Vente comptabilisée · solde nul'),element('p','Dossier terminé · remise enregistrée.'));
     if(row.next_action==='recognize')card.append(element('p','Validation comptable en attente'));
     if(row.next_action==='cancelled')card.append(element('p','Commande annulée · aucun remboursement en attente'));
@@ -308,6 +309,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     }
    }
    if(['draft','confirmed'].includes(row.status)&&!row.delivered_eggs)action(card,'Annuler la commande','cancel',['reason'],row);
+   if(timeline&&timeline.children.length>1)card.append(timeline);
   }
   if(key==='sales'&&!row.approved_at&&row.status==='fulfilled')action(card,'Comptabiliser la vente','recognize',[],row);
   if(key==='payments')action(card,'Encaisser','collect',['reference','amount','cash'],row);
