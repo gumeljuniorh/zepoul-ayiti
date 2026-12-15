@@ -170,7 +170,10 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
       await filters.openFolder(row.id,'Enregistré · '+(result.id||row.id));
       if(op==='issue'&&permissions.has('invoice.read')&&result.invoice_authentication!=='pending')await previewInvoice(result.id,row.invoice_reference);
       if(op==='refund'&&filters.onDocument)await showPaper(result.id);
-      if(op==='receipt'&&permissions.has('payment.approve')){
+      if(op==='receipt'&&result.invoice_payment_state){
+       if(permissions.has('invoice.read')&&result.invoice_id&&result.invoice_payment_state==='valid')await previewInvoice(result.invoice_id,row.invoice_reference);
+       else root.append(element('p','Paiement enregistré. La facture actualisée est en attente d’authentification ou de consultation autorisée.'));
+      }else if(op==='receipt'&&permissions.has('payment.approve')){
        try{
         const {openPdfPreview}=await import('../verification/pdf-preview.mjs');
         await openPdfPreview(document.body,async()=>{
