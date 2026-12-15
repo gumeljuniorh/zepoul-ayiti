@@ -168,7 +168,9 @@ async function mountOpeningBalances(root,{getWriteHeaders,isDirector=false,selec
  const api='/api/admin/finance?section=opening',status=el('p'),body=el('div');
  status.setAttribute('role','status');root.replaceChildren(el('h3','Bilan d’ouverture'),el('p','Reprise des immobilisations historiques financées par apports en capitaux propres. Aucun encaissement ni décaissement fictif. Les montants historiques, justificatifs et durées doivent être vérifiés avant validation.'),status,body);
  let pending=null,busy=false;
- const input=(type,value='',max=128)=>{const n=el('input');n.type=type;n.value=value??'';n.maxLength=max;return n};
+ const displayDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)?value.slice(8,10)+'/'+value.slice(5,7)+'/'+value.slice(0,4):value||'';
+ const readDate=n=>{const value=n.value.trim();if(!value)return '';const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);const iso=m?m[3]+'-'+m[2]+'-'+m[1]:'';if(!iso||!Number.isFinite(Date.parse(iso))||new Date(iso).toISOString().slice(0,10)!==iso||n.max&&iso>n.max)throw Error('Date invalide : utilisez JJ/MM/AAAA, sans dépasser la date du jour.');return iso;};
+ const input=(type,value='',max=128)=>{const n=el('input');if(type==='date'){n.type='text';n.value=displayDate(value);n.placeholder='JJ/MM/AAAA';n.pattern='[0-9]{2}/[0-9]{2}/[0-9]{4}';n.maxLength=10;n.dataset.openingDate='true';n.autocomplete='off';n.title='Jour / mois / année (JJ/MM/AAAA)';}else{n.type=type;n.value=value??'';n.maxLength=max;}return n};
  const set=(options,value)=>{const n=selectBox(options);if(value!=null)n.value=value;return n};
  const clean=v=>v.trim().replace(',','.');
  const post=async payload=>{
@@ -187,9 +189,9 @@ async function mountOpeningBalances(root,{getWriteHeaders,isDirector=false,selec
     body.append(cards([['Immobilisations brutes',draft.gross],['Apports identifiés',draft.funding],['Amortissements antérieurs',draft.prior],['Écart brut',draft.gross-draft.funding]]));
     if(draft.issues.length){const list=el('ul');draft.issues.forEach(x=>list.append(el('li',x)));body.append(el('h4','Contrôles à résoudre'),list);}
    }
-   if(!editable){if(draft){body.append(el('h4','Immobilisations'),table(['Désignation','Montant d’origine','HTG','Mise en service','Justificatif'],draft.assets.map(x=>[x.label,x.original+' '+x.currency,money(x.htg_centimes),x.service_day,x.evidence_ref])),el('h4','Apports'),table(['Investisseur','Montant d’origine','HTG','Date','Justificatif'],draft.contributions.map(x=>[x.name,x.original+' '+x.currency,money(x.htg_centimes),x.day,x.evidence_ref])));}if(d.posted)body.append(el('p','Date de reprise : '+d.posted.day+' · Référence : opening:'+d.posted.id));return;}
+   if(!editable){if(draft){body.append(el('h4','Immobilisations'),table(['Désignation','Montant d’origine','HTG','Mise en service','Justificatif'],draft.assets.map(x=>[x.label,x.original+' '+x.currency,money(x.htg_centimes),displayDate(x.service_day),x.evidence_ref])),el('h4','Apports'),table(['Investisseur','Montant d’origine','HTG','Date','Justificatif'],draft.contributions.map(x=>[x.name,x.original+' '+x.currency,money(x.htg_centimes),displayDate(x.day),x.evidence_ref])));}if(d.posted)body.append(el('p','Date de reprise : '+displayDate(d.posted.day)+' · Référence : opening:'+d.posted.id));return;}
    const f=el('form'),day=input('date',draft?.day||''),groups={},msg=el('p');day.max=d.day;msg.setAttribute('role','status');
-   f.append(label('Date réelle de reprise comptable',day),el('p','Le coût est exprimé en HTG. Pour une devise USD, renseignez soit le taux historique justifié, soit le montant HTG effectivement payé, et sa source. N’utilisez pas un taux estimatif non vérifié pour valider.'));
+   f.append(label('Date réelle de reprise comptable (JJ/MM/AAAA)',day),el('p','Le coût est exprimé en HTG. Pour une devise USD, renseignez soit le taux historique justifié, soit le montant HTG effectivement payé, et sa source. N’utilisez pas un taux estimatif non vérifié pour valider.'));
    const save=el('button','Enregistrer le brouillon');save.type='submit';const ack=input('checkbox'),approve=btn('Valider et comptabiliser',async()=>{
     if(busy||dirty||!ack.checked||!draft?.ready)return;
     busy=true;approve.disabled=save.disabled=true;
@@ -203,12 +205,12 @@ async function mountOpeningBalances(root,{getWriteHeaders,isDirector=false,selec
     if(kind==='assets'){
      field('label','Désignation',input('text',data.label,120));
      field('account_code','Nature',set([['151','Bâtiment / coût de construction attribuable'],['152','Équipements']],data.account_code||'151'));
-     const service=field('service_day','Date de mise en service réelle',input('date',data.service_day));service.max=d.day;
+     const service=field('service_day','Date de mise en service réelle (JJ/MM/AAAA)',input('date',data.service_day));service.max=d.day;
      const months=field('useful_months','Durée d’amortissement approuvée (mois)',input('number',data.useful_months_input??''));months.min='1';months.max='600';months.step='1';
      field('residual','Valeur résiduelle approuvée (HTG)',input('text',data.residual,18)).inputMode='decimal';
     }else{
      field('name','Investisseur / fondateur',input('text',data.name,120));
-     const originalDay=field('day','Date réelle de l’apport',input('date',data.day));originalDay.max=d.day;
+     const originalDay=field('day','Date réelle de l’apport (JJ/MM/AAAA)',input('date',data.day));originalDay.max=d.day;
      field('classification','Qualification comptable',set([['unconfirmed','À confirmer'],['capital','Capitaux propres confirmés (pas un prêt)']],data.classification||'unconfirmed'));
     }
     const currency=field('currency','Devise originale',set([['HTG','HTG'],['USD','USD']],data.currency||'USD'));
@@ -220,7 +222,7 @@ async function mountOpeningBalances(root,{getWriteHeaders,isDirector=false,selec
     const conversion=()=>{const usd=currency.value==='USD';for(const n of [rate,actual,source]){n.parentElement.hidden=!usd;n.disabled=!usd;}if(!usd){rate.value='';actual.value='';source.value='';}};currency.onchange=conversion;conversion();
     if(data.htg_centimes!=null)wrapper.append(el('p','Dernier montant calculé : '+money(data.htg_centimes)));
     wrapper.append(btn('Retirer cette ligne',()=>{groups[kind]=groups[kind].filter(x=>x.id!==id);wrapper.remove();changed();}));
-    groups[kind].push({id,read:()=>({id,...Object.fromEntries(Object.entries(controls).map(([k,n])=>[k,['original','rate','actual_htg','residual'].includes(k)?clean(n.value):n.value.trim()]))})});
+    groups[kind].push({id,read:()=>({id,...Object.fromEntries(Object.entries(controls).map(([k,n])=>[k,n.dataset.openingDate?readDate(n):['original','rate','actual_htg','residual'].includes(k)?clean(n.value):n.value.trim()]))})});
     return wrapper;
    }
    const addActions=el('div');addActions.className='erp-accounting-filter';addActions.setAttribute('role','group');addActions.setAttribute('aria-label','Ajouter une ligne au bilan d’ouverture');f.append(addActions);
@@ -236,7 +238,7 @@ async function mountOpeningBalances(root,{getWriteHeaders,isDirector=false,selec
    }
    f.append(save,msg);f.addEventListener('input',changed);f.addEventListener('change',changed);
    f.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;save.disabled=approve.disabled=true;
-    try{await post({action:'save',revision:d.revision,day:day.value,assets:groups.assets.map(x=>x.read()),contributions:groups.contributions.map(x=>x.read())});await load('Brouillon enregistré et contrôles actualisés.');}
+    try{await post({action:'save',revision:d.revision,day:readDate(day),assets:groups.assets.map(x=>x.read()),contributions:groups.contributions.map(x=>x.read())});await load('Brouillon enregistré et contrôles actualisés.');}
     catch(e){msg.textContent=e.message;save.disabled=false;approve.disabled=dirty||!ack.checked||!draft?.ready;}finally{busy=false}
    };
    body.append(f);
