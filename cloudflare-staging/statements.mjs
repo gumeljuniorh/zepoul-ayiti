@@ -162,11 +162,11 @@ export async function reportPdf({title,period,sections,wide=false}){
   };
   function draw({font,kind,lines,height}){
    if(kind==='total')line(y,58,rightEdge,navy,.75);
-   if(kind==='head')page.drawRectangle({x:58,y:y-height,width:contentWidth,height,color:navy});
+   if(kind==='head')page.drawRectangle({x:58,y:y-height,width:contentWidth,height,color:rgb(.94,.94,.94)});
    let x=58;
    lines.forEach((cell,i)=>{
     const align=i>=right;
-    cell.forEach((s,j)=>text(s,align?x+widths[i]-5:x+5,y-14-j*12,9.5,font,kind==='head'?rgb(1,1,1):kind==='row'?ink:navy,align));
+    cell.forEach((s,j)=>text(s,align?x+widths[i]-5:x+5,y-14-j*12,9.5,font,ink,align));
     x+=widths[i];
    });
    y-=height;line(y,58,rightEdge,kind==='head'?navy:rule);
