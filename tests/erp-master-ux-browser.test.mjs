@@ -75,7 +75,19 @@ test('responsive presentation and critical controls in isolated Chromium fixture
     await page.getByText('Coordonnées et livraison (facultatif)',{exact:true}).click();
     assert.ok(await page.locator('[name=phone]').isVisible());
    }
-   if(key==='production'){await page.getByText('Consommation alimentaire et suivi quotidien',{exact:true}).click();assert.ok(await page.locator('[name=feed_grams]').isVisible());}
+   if(key==='production'){
+    await page.getByText('Enregistrer une collecte',{exact:true}).click();
+    await page.locator('[name=collection_caisses]').fill('3');
+    await page.getByText('Consommation alimentaire et suivi quotidien',{exact:true}).click();
+    assert.ok(await page.locator('[name=feed_grams]').isVisible());
+    assert.equal(await page.locator('[name=collection_caisses]').isVisible(),false);
+    assert.equal(await page.locator('details[name=zepoul-production-operation][open]').count(),1);
+    await page.getByText('Enregistrer une collecte',{exact:true}).click();
+    assert.equal(await page.locator('[name=collection_caisses]').inputValue(),'3');
+    assert.equal(await page.locator('[name=feed_grams]').isVisible(),false);
+    assert.equal(await page.locator('details[name=zepoul-production-operation][open]').count(),1);
+    assert.ok(await page.getByText('Alimentation du jour : exception à contrôler. Coût complet non confirmé.',{exact:true}).isVisible());
+   }
    if(key==='staff'){await page.getByText('Modifier les accès',{exact:true}).click();assert.ok(await page.getByRole('button',{name:'Mettre à jour les accès'}).last().isVisible());}
    if(key==='depot')assert.equal(await page.getByRole('tab',{name:'Approvisionnement'}).count(),0,'stock-only role must not access procurement');
    if(key==='shell'){
