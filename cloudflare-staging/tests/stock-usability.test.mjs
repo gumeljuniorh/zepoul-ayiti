@@ -17,7 +17,7 @@ class Node{
  insertCell(){const n=new Node('td');this.append(n);return n}
 }
 const walk=n=>[n,...n.children.flatMap(walk)];
-const source=(name,entry,fetch)=>runInNewContext(readFileSync(new URL('../'+name,import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replace(/^export /gm,'')+'\n'+entry,{document:{createElement:tag=>new Node(tag)},fetch,Response,URLSearchParams,Intl,Date,console,commercialCaisses:n=>String(n),renderDepotSummary:root=>root.append(new Node('details'))});
+const source=(name,entry,fetch)=>runInNewContext(readFileSync(new URL('../'+name,import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replace(/^export /gm,'')+'\n'+entry,{document:{createElement:tag=>new Node(tag)},fetch,Response,URLSearchParams,Intl,Date,console,commercialCaisses:n=>String(n),renderDepotSummary:root=>root.append(new Node('details')),reservationSettings:async()=>{},renderOfficialMarks:async()=>{},composeAuthenticatedPdf:()=>{throw Error('unexpected composition')}});
 test('inventory prioritizes current availability independently of the period; no write on navigation',async()=>{
  const root=new Node('div'),calls=[];
  const data={success:true,from:'2026-12-01',to:'2026-12-15',current:{physical_eggs:900,reserved_eggs:300,available_eggs:600},records:[{day:'2026-12-15',opening:800,entries:100,exits:0,closing:900,collected:100,rejected:0}]};
@@ -75,4 +75,22 @@ test('commercial summary presents amounts without inventing a balance',()=>{
  assert.deepEqual(dl.children.filter(x=>x.tag==='dt').map(x=>x.textContent),['Montant total','Avance enregistrée','Solde restant dû']);
  assert.equal(dl.children.at(-1).textContent,'Non renseigné');
  assert.ok(dl.children[3].textContent.includes('0,00'));
+});
+
+test('staff overview exposes identities and account status while edit forms are closed; own account is locked',async()=>{
+ const root=new Node('div'),calls=[],staff=[{id:'self',display_name:'Direction test',email:'director@example.test',role:'director',active:1},{id:'worker',display_name:'Production test',email:'worker@example.test',role:'production',active:0}];
+ const render=source('staff-admin.mjs','mountStaff',async(url,options)=>{calls.push(options.method||'GET');return Response.json({success:true,staff})});
+ await render(root,{staffId:'self',getWriteHeaders:async()=>{throw Error('unexpected write')}});
+ const labels=walk(root);assert.ok(labels.some(n=>n.textContent==='Direction test'));assert.ok(labels.some(n=>n.textContent==='Production · Compte désactivé'));
+ const own=labels.find(n=>n.textContent==='Consulter les accès');assert.ok(own);assert.notEqual(own.parentElement.open,true);assert.ok(walk(own.parentElement).find(n=>n.textContent==='Mettre à jour les accès').disabled);
+ const edit=labels.find(n=>n.textContent==='Modifier les accès');assert.ok(edit);assert.notEqual(edit.parentElement.open,true);assert.equal(walk(edit.parentElement).find(n=>n.textContent==='Mettre à jour les accès').disabled,false);
+ assert.deepEqual(calls,['GET']);
+});
+test('settings current tariff and validity are visible while edit form remains collapsed',async()=>{
+ const root=new Node('div'),calls=[];
+ const render=source('settings-admin.mjs','renderSettings',async(url,options)=>{calls.push(options.method||'GET');return Response.json({success:true,defaults:{revision:1,quotePriceCentimes:50000,verifyMonths:6}})});
+ await render(root);
+ const labels=walk(root);assert.ok(labels.some(n=>n.textContent.includes('500.00 HTG · Vérification par défaut : 6 mois')));
+ const edit=labels.find(n=>n.textContent==='Modifier le tarif et la durée de vérification');assert.ok(edit);assert.notEqual(edit.parentElement.open,true);
+ assert.ok(labels.find(n=>n.textContent==='Appliquer les paramètres').disabled);assert.deepEqual(calls,['GET']);
 });
