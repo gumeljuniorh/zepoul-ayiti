@@ -315,3 +315,15 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
 #erp .zp-daily-entry .zp-focus-operation>summary{font-size:1rem}
 #erp .zp-daily-entry [name=feed_kg]{max-width:240px;font-size:1.15rem;font-variant-numeric:tabular-nums}
 }
+
+/* Entry-first rule: titles and active controls remain above reference information. */
+@media screen{
+#erp .zp-daily-entry{margin-top:8px}
+#erp .zp-daily-entry>h3{margin:6px 0 8px}
+#erp .zp-cash-actions{margin:4px 0}
+#erp .zp-cash-workspace>.zp-quote-editor:not(:empty){margin:8px 0 16px}
+#erp .zp-stock-depot .zp-stock-tabs-content{margin-top:4px}
+#erp .zp-stock-depot [role=tabpanel]>.zp-daily-entry{max-width:850px}
+#erp .zp-stock-depot [role=tabpanel]>.zp-daily-entry>details[open]{margin-bottom:14px}
+#erp .zp-stock-depot .zp-stock-current{margin-top:20px}
+}
