@@ -84,6 +84,7 @@ export async function reportPdf({title,period,sections,wide=false}){
  const normal=await pdf.embedFont(StandardFonts.Helvetica),bold=await pdf.embedFont(StandardFonts.HelveticaBold);
  const navy=rgb(.063,.157,.286),gold=rgb(.784,.631,.184),gray=rgb(.3,.36,.44);
  const date=new Intl.DateTimeFormat('fr-FR',{dateStyle:'long',timeZone:'America/Port-au-Prince'}).format(new Date());
+ const isProduction=globalThis.location?.origin==='https://erp.zepoulayiti.com';
  pdf.setTitle(title+' — État provisoire non certifié');pdf.setAuthor('GL ZEPOUL PEYI');
  const ink=rgb(.13,.15,.19),rule=rgb(.81,.84,.87);
  const missing=sections.some(s=>s.rows.some(row=>row.includes('Non disponible')));
@@ -104,13 +105,14 @@ export async function reportPdf({title,period,sections,wide=false}){
    text('Production et commercialisation d’œufs',120,698,8.5,normal,gray);
    ['Port-de-Paix, Nord-Ouest, Haïti','commercial@zepoulayiti.com','www.zepoulayiti.com'].forEach((v,i)=>text(v,rightEdge,727-i*14,8.5,normal,gray,true));
    line(681,58,rightEdge,navy,.7);line(681,58,108,gold,1.65);
-   text(title,58,651,17,bold,navy);text('Édité le '+date,rightEdge,652,9,normal,gray,true);
-   text(period,58,633);text('Montants en HTG',rightEdge,633,9,normal,gray,true);y=609;
+   text(title,58,651,17,bold,navy);
+   text(period,58,631);text('Édité le '+date,rightEdge,631,9,normal,gray,true);
+   text('Montants en HTG',rightEdge,617,9,normal,gray,true);y=601;
   }else{
-   text('GL ZEPOUL PEYI',58,731,10,bold,navy);text(title+'  ·  '+period,rightEdge,731,9,normal,gray,true);
-   line(721,58,rightEdge,navy);text('Montants en HTG',rightEdge,705,8.5,normal,gray,true);y=695;
+   text('GL ZEPOUL PEYI',58,731,10,bold,navy);text(title,rightEdge,731,10,bold,navy,true);
+   line(721,58,rightEdge,navy);text(period,58,705,9,normal,gray);text('Montants en HTG',rightEdge,705,8.5,normal,gray,true);y=695;
   }
-  text('État provisoire non certifié  ·  Environnement de validation',58,71,8.5,normal,gray);
+  text(isProduction?'État provisoire non certifié':'État provisoire non certifié  ·  DOCUMENT DE TEST',58,71,8.5,normal,gray);
   if(missing)text('n.d. = donnée indisponible',rightEdge,71,8.5,normal,gray,true);
   line(58);line(58,58,101,gold,1.6);text('GL ZEPOUL PEYI   |   Port-de-Paix, Haïti',58,40,8.5,bold,navy);
  }
@@ -137,6 +139,7 @@ export async function reportPdf({title,period,sections,wide=false}){
   const left=compact(production,58,compact(commerce,58,compact(finance,58,y)));
   const right=compact({...controls,headers:['Contrôles comptables']},317,compact({...stock,headers:['Stock, valorisation et créances']},317,y));
   y=Math.min(left,right);
+  if(y<122)throw Error('Le rapport de direction dépasse la zone imprimable.');
   text('Stock et créances à la date de consultation, hors filtre de période.',58,y,8.5,normal,gray);
   text('Coût moyen pondéré des mouvements validés. Les mouvements non valorisés sont exclus de la valeur comptabilisée.',58,y-13,8.5,normal,gray);y-=32;
  }
@@ -159,10 +162,11 @@ export async function reportPdf({title,period,sections,wide=false}){
   };
   function draw({font,kind,lines,height}){
    if(kind==='total')line(y,58,rightEdge,navy,.75);
+   if(kind==='head')page.drawRectangle({x:58,y:y-height,width:contentWidth,height,color:rgb(.94,.94,.94)});
    let x=58;
    lines.forEach((cell,i)=>{
     const align=i>=right;
-    cell.forEach((s,j)=>text(s,align?x+widths[i]-5:x+5,y-14-j*12,9.5,font,kind==='row'?ink:navy,align));
+    cell.forEach((s,j)=>text(s,align?x+widths[i]-5:x+5,y-14-j*12,9.5,font,ink,align));
     x+=widths[i];
    });
    y-=height;line(y,58,rightEdge,kind==='head'?navy:rule);

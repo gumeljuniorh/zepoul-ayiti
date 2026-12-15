@@ -102,3 +102,24 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
  .zp-totals>div{display:flex;justify-content:space-between;gap:12px;padding:10px 12px;border-bottom:1px solid var(--rule)}
  .zp-totals strong{max-width:60%;text-align:right}
 }
+
+/* Document output, not a screenshot of the ERP interface. */
+.erp-handover-print{background:#fff;color:#202833;font:14px/1.5 Arial,Helvetica,sans-serif;max-width:780px;margin:1rem auto;padding:2rem;border:1px solid #d6dce3;border-radius:0}
+.erp-handover-print header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;border-bottom:1px solid #102849;padding-bottom:14px;margin-bottom:24px}
+.erp-print-brand{display:flex;align-items:center;gap:12px}.erp-print-brand img{object-fit:contain}
+.erp-handover-print h1,.erp-handover-print h2{color:#102849;line-height:1.2;margin:0 0 6px;font-weight:700}
+.erp-handover-print h1{font-size:17px}.erp-handover-print h2{font-size:23px}
+.erp-print-brand p,.erp-print-contact{margin:0;font-size:11px}.erp-print-contact{text-align:right;white-space:pre-line}
+.erp-print-status{font-size:11px;color:#526173;margin:0 0 24px}.erp-handover-print dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.8fr);gap:0;margin:0}
+.erp-handover-print dt,.erp-handover-print dd{margin:0;padding:9px 0;border-bottom:1px solid #d8dde3;overflow-wrap:anywhere}
+.erp-handover-print dt{font-weight:600;color:#344357}.erp-print-note{margin:24px 0;font-size:12px}
+.erp-handover-print footer{border-top:1px solid #b5bec7;color:#526173;font-size:11px;text-align:center;padding:12px 0;margin-top:48px;background:white}
+@page erp-handover{size:A4 portrait;margin:16mm}
+@media print{
+ body:has(.erp-handover-print){page:erp-handover;background:white!important;margin:0!important;padding:0!important}
+ body:has(.erp-handover-print) :not(.erp-handover-print):not(.erp-handover-print *):not(:has(.erp-handover-print)){display:none!important}
+ body:has(.erp-handover-print) :has(.erp-handover-print){display:block!important;position:static!important;max-width:none!important;height:auto!important;overflow:visible!important;padding:0!important;margin:0!important;border:0!important;background:white!important}
+ body:has(.erp-handover-print) .erp-handover-print{display:block!important;position:static!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;font-size:11pt;box-shadow:none!important}
+ .erp-handover-print h1{font-size:14pt}.erp-handover-print h2{font-size:18pt}
+ .erp-handover-print header,.erp-handover-print dl,.erp-print-note{break-inside:avoid}
+}
