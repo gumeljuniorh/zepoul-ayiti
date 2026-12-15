@@ -246,3 +246,22 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
 #erp .zp-encashments-workspace .records>p{grid-column:1/-1}
 }
 @media(max-width:600px){#erp .zp-encashments-tabs button{flex:1 1 45%}#erp .zp-encashments-totals{grid-template-columns:1fr;gap:5px}#erp .zp-encashments-totals dd{text-align:left;margin-bottom:8px}}
+
+/* Master ERP: compact entry layout, readable labels, optional details. Screen only. */
+@media screen{
+#erp .erp-main-panel form{max-width:900px;gap:10px}
+#erp .erp-main-panel form>p:not([role]){font-size:.88rem;line-height:1.4;margin:3px 0 5px;color:var(--muted)}
+#erp .erp-main-panel form label{font-size:.9rem;gap:5px}
+#erp .erp-main-panel form>details{margin:4px 0;padding:10px 12px}
+#erp .erp-main-panel form>details>summary{font-size:.9rem}
+#erp .erp-main-panel form>details[open]>label{margin-top:10px}
+#erp .erp-main-panel form>button[type=submit]{justify-self:start}
+#erp .erp-main-panel form [readonly]{background:#f2f5f8;color:var(--ink)}
+#erp .erp-main-panel form [role=alert]:not(:empty),#erp .erp-main-panel form [role=status]:not(:empty){line-height:1.4}
+#erp .erp-main-panel form input[type=checkbox]{min-height:18px}
+}
+@media screen and (max-width:600px){
+#erp .erp-main-panel form>button[type=submit]{width:100%;justify-self:stretch}
+#erp .erp-main-panel form :is(input,select,textarea){font-size:16px}
+#erp .erp-main-panel form>details{padding:10px}
+}
