@@ -28,6 +28,7 @@ test('responsive presentation and critical controls in isolated Chromium fixture
    let data={success:true};
    if(p==='/api/admin/production')data={...data,records:[{day:today,active_hens:3000,feed_grams:330000,feed_trace_state:'exception',eggs:2400,saleable_eggs:2400,rejected:0}],collections:[],flock:{current:{after_count:3000},houses:[],lots:[],locations:[],totals:{}}};
    else if(p==='/api/admin/farm-inputs')data={...data,lots:[],issues:[],items:[],suppliers:[],payments:[]};
+   else if(p==='/api/admin/cash-register'&&u.searchParams.get('section')==='bank-requests')data={...data,day:today,rows:[],requests:[],sales:false};
    else if(p==='/api/admin/cash-register')data={...data,day:today,book_centimes:4050000,summary:{withdrawn:0,deposited:0,in_transit:0},rows:[],events:[],regularizations:[]};
    else if(p==='/api/admin/staff')data={...data,staff:[{id:'self',display_name:'Direction test',email:'director@example.test',role:'director',active:1},{id:'worker',display_name:'Production test',email:'worker@example.test',role:'production',active:0}]};
    else if(p==='/api/admin/operations')data={...data,mode:u.searchParams.get('mode'),summary:{received_centimes:20000,remaining_centimes:30000,review_count:1},rows:[]};
