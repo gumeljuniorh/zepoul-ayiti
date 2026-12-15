@@ -46,7 +46,7 @@ test('responsive presentation and critical controls in isolated Chromium fixture
    else if(p==='/api/admin/statements')data={...data,currency:'HTG',rows:[]};
    else if(p==='/api/admin/finance')data={...data,from:today.slice(0,7)+'-01',to:today,account:'all',accounts:[],financial:{revenue:0,charges:0,cogs:0},previous:{revenue:0,charges:0},controls:{unvalued_movements:0,pending_postings:0},cashTrends:[],trends:[],expenses:[]};
    else if(p==='/api/admin/production')data={...data,records:[{day:today,active_hens:3000,feed_grams:330000,feed_trace_state:'exception',eggs:2400,saleable_eggs:2400,rejected:0}],collections:[],flock:{current:{after_count:3000},houses:[],lots:[],locations:[],totals:{}}};
-   else if(p==='/api/admin/farm-inputs')data={...data,lots:[],issues:[],items:[],suppliers:[],payments:[]};
+   else if(p==='/api/admin/farm-inputs')data={...data,lots:[],issues:[],items:[],suppliers:[{id:'supplier-1',name:'Ferme test'}],payments:[],flock:{after_count:3000},flockWrite:true,flockCoverage:{unattributed:3000},testFeed:[{id:'test-1',day:today,feed_grams:330000,reviewed_at:'2026-12-15T12:00:00Z'}]};
    else if(p==='/api/admin/cash-register'&&u.searchParams.get('section')==='bank-requests')data={...data,day:today,rows:[],requests:[],sales:false};
    else if(p==='/api/admin/cash-register')data={...data,day:today,book_centimes:4050000,summary:{withdrawn:0,deposited:0,in_transit:0},rows:[],events:[],regularizations:[]};
    else if(p==='/api/admin/staff')data={...data,staff:[{id:'self',display_name:'Direction test',email:'director@example.test',role:'director',active:1},{id:'worker',display_name:'Production test',email:'worker@example.test',role:'production',active:0}]};
@@ -76,6 +76,7 @@ test('responsive presentation and critical controls in isolated Chromium fixture
     assert.ok(await page.locator('[name=phone]').isVisible());
    }
    if(key==='production'){
+    assert.ok(await page.evaluate(()=>document.querySelector('.zp-daily-entry').compareDocumentPosition(document.querySelector('.zp-production-today'))&Node.DOCUMENT_POSITION_FOLLOWING));
     await page.getByText('Enregistrer une collecte',{exact:true}).click();
     await page.locator('[name=collection_caisses]').fill('3');
     await page.getByText('Consommation alimentaire et suivi quotidien',{exact:true}).click();
@@ -90,6 +91,11 @@ test('responsive presentation and critical controls in isolated Chromium fixture
     assert.equal(await page.locator('details[name=zepoul-production-operation][open]').count(),1);
     assert.ok(await page.getByText('Alimentation du jour : exception à contrôler. Coût complet non confirmé.',{exact:true}).isVisible());
    }
+   if(key==='cash'){
+    await page.getByRole('button',{name:'Ouvrir la caisse',exact:true}).click();
+    assert.ok(await page.evaluate(()=>document.querySelector('.zp-quote-editor').compareDocumentPosition(document.querySelector('.zp-cash-summary'))&Node.DOCUMENT_POSITION_FOLLOWING));
+    assert.ok(await page.locator('.zp-quote-editor form').isVisible());
+   }
    if(key==='staff'){await page.getByText('Modifier les accès',{exact:true}).click();assert.ok(await page.getByRole('button',{name:'Mettre à jour les accès'}).last().isVisible());}
    if(key==='depot')assert.equal(await page.getByRole('tab',{name:'Approvisionnement'}).count(),0,'stock-only role must not access procurement');
    if(key==='shell'){
@@ -99,6 +105,11 @@ test('responsive presentation and critical controls in isolated Chromium fixture
     await page.locator('form').filter({has:page.locator('[name=collection_caisses]')}).getByRole('button',{name:'Enregistrer la collecte'}).click();
     await page.waitForFunction(()=>document.querySelector('[name=collection_caisses]')?.value==='0');
     assert.equal(await nav.count(),1);assert.ok(await nav.getByRole('button',{name:'Achats de poules'}).isVisible());
+    await nav.getByRole('button',{name:'Achats de poules'}).click();
+    await page.locator('[name=hen_unit_price]').waitFor({state:'visible'});
+    assert.ok(await page.locator('[name=hen_count]').isVisible());
+    assert.ok(await page.evaluate(()=>document.querySelector('form[data-action=flock-purchase]').closest('details').compareDocumentPosition([...document.querySelectorAll('summary')].find(x=>x.textContent==='Préouverture · anciennes données de test'))&Node.DOCUMENT_POSITION_FOLLOWING));
+    assert.equal(await page.getByText('Préouverture · anciennes données de test',{exact:true}).locator('..').getAttribute('open'),null);
     await page.locator(width<=760?'[data-mobile-report=home]':'[data-report=home]').click();
     await page.getByRole('heading',{name:'Accueil',exact:true}).waitFor();
     assert.equal(await page.locator('.dashboard-report').count(),0,'home is not a second dashboard');
