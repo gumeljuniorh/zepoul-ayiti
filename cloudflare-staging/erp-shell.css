@@ -199,3 +199,19 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
 #erp .zp-quote-editor form{max-width:720px}
 }
 @media(max-width:600px){#erp .zp-production-today{padding:12px}#erp .zp-production-workspace .erp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}#erp .zp-quote-card{padding:12px}#erp .zp-quote-editor:not(:empty){padding:12px}}
+
+/* Master UX audit — commercial dossiers, cash and financial overview. */
+@media screen{
+#erp .zp-order-card .zp-order-amounts{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 12px;background:#f7f9fb;border:1px solid var(--rule);border-radius:6px;padding:12px;margin:12px 0}
+#erp .zp-order-amounts dd{text-align:right;font-variant-numeric:tabular-nums}
+#erp .zp-order-amounts dt:last-of-type,#erp .zp-order-amounts dd:last-of-type{border-top:1px solid var(--rule);padding-top:8px;font-weight:700;color:var(--navy)}
+#erp .zp-order-card .erp-primary{margin-block:6px}
+#erp .zp-cash-summary,#erp .zp-cash-deposits{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:16px;margin:12px 0;min-width:0}
+#erp .zp-cash-summary .erp-kpis{grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr))}
+#erp .zp-cash-summary .erp-kpis article{box-shadow:none}
+#erp .zp-cash-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+#erp .zp-cash-deposits>h3{margin-top:0}
+#erp .zp-cash-history article{border-top:1px solid var(--rule);padding:10px 0}
+#erp .zp-cash-history article p{margin:6px 0}
+}
+@media(max-width:600px){#erp .zp-cash-summary,#erp .zp-cash-deposits{padding:12px}#erp .zp-cash-actions button{flex:1 1 100%}}
