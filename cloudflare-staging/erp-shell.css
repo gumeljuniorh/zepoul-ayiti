@@ -123,3 +123,37 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
  .erp-handover-print h1{font-size:14pt}.erp-handover-print h2{font-size:18pt}
  .erp-handover-print header,.erp-handover-print dl,.erp-print-note{break-inside:avoid}
 }
+
+
+/* Stock workspace — presentation only, scoped to existing stock modules. */
+@media screen{
+#erp .zp-stock-nav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px;padding:0 0 10px;border-bottom:1px solid var(--rule)}
+#erp .zp-stock-nav button{min-height:40px;font-size:.9rem}
+#erp .zp-stock-nav button[aria-current=page]{background:var(--navy);color:white;border-color:var(--navy)}
+#erp .zp-stock-workspace{min-width:0}
+#erp .zp-stock-workspace .zp-stock-current,#erp .zp-stock-workspace .zp-stock-period{border:1px solid var(--rule);border-radius:8px;padding:16px;margin:14px 0;background:var(--surface);min-width:0}
+#erp .zp-stock-current>h3,#erp .zp-stock-period>h3{margin:0 0 12px}
+#erp .zp-stock-current .erp-kpis{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+#erp .zp-stock-current .erp-kpis article{box-shadow:none;background:#f7f9fb}
+#erp .zp-stock-workspace .zp-stock-current .erp-kpis article:first-child{border-left:3px solid var(--navy)}
+#erp .zp-stock-workspace .erp-kpis strong{line-height:1.4;font-size:clamp(1rem,1.5vw,1.35rem)}
+#erp .zp-stock-filters{display:flex;align-items:end;flex-wrap:wrap;gap:10px;margin:12px 0}
+#erp .zp-stock-filters label{display:grid;gap:4px;flex:1 1 140px;min-width:0;max-width:260px}
+#erp .zp-stock-filters input,#erp .zp-stock-filters select{width:100%;box-sizing:border-box}
+#erp .zp-stock-filters button{min-height:40px}
+#erp .zp-stock-workspace .table-wrap{max-width:100%;overflow:auto}
+#erp .zp-stock-workspace table th{white-space:normal;vertical-align:bottom;font-size:.82rem}
+#erp .zp-stock-workspace table td{font-size:.9rem;vertical-align:top}
+#erp .zp-stock-workspace tbody tr:nth-child(even){background:#f8fafc}
+#erp .zp-stock-workspace td:first-child{font-weight:600}
+#erp .zp-stock-chart-details,#erp .zp-stock-form{border:1px solid var(--rule);border-radius:8px;padding:12px;background:var(--surface);min-width:0}
+#erp .zp-stock-chart-details summary,#erp .zp-stock-form summary{cursor:pointer;font-weight:650;color:var(--navy)}
+#erp .zp-stock-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:8px;align-items:start}
+#erp .zp-stock-actions>details[open]{grid-column:1/-1}
+#erp .zp-stock-form>form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;align-items:start}
+#erp .zp-stock-form>form>p,#erp .zp-stock-form>form>label:has(input[type=checkbox]){grid-column:1/-1}
+#erp .zp-stock-form>form>button{justify-self:start}
+#erp .zp-stock-tabs-content>[hidden]{display:none!important}
+#erp .zp-stock-pagination{display:flex;gap:8px;justify-content:flex-end;margin:12px 0}
+}
+@media(max-width:600px){#erp .zp-stock-nav button{flex:1 1 42%}#erp .zp-stock-workspace .zp-stock-current,#erp .zp-stock-workspace .zp-stock-period{padding:12px}#erp .zp-stock-filters label{max-width:none}#erp .zp-stock-form>form{grid-template-columns:1fr}#erp .zp-stock-workspace .erp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}#erp .zp-stock-current .erp-kpis article:first-child{grid-column:1/-1}}
