@@ -8,6 +8,7 @@ class Node{
  prepend(...nodes){for(const n of [...nodes].reverse()){n.remove();n.parentElement=this;this.children.unshift(n)}}
  replaceChildren(...nodes){for(const n of this.children)n.parentElement=null;this.children=[];this.append(...nodes)}
  remove(){if(this.parentElement){const p=this.parentElement;p.children=p.children.filter(n=>n!==this);this.parentElement=null}}
+ querySelectorAll(tag){return this.children.flatMap(walk).filter(n=>n.tag===tag)}
  setAttribute(k,v){this[k]=v}
  addEventListener(k,v){this.listeners[k]=v}
  createTHead(){const n=new Node('thead');this.append(n);return n}
@@ -16,7 +17,7 @@ class Node{
  insertCell(){const n=new Node('td');this.append(n);return n}
 }
 const walk=n=>[n,...n.children.flatMap(walk)];
-const source=(name,entry,fetch)=>runInNewContext(readFileSync(new URL('../'+name,import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replace(/^export /gm,'')+'\n'+entry,{document:{createElement:tag=>new Node(tag)},fetch,Response,URLSearchParams,Intl,Date,console,commercialCaisses:n=>String(n)});
+const source=(name,entry,fetch)=>runInNewContext(readFileSync(new URL('../'+name,import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replace(/^export /gm,'')+'\n'+entry,{document:{createElement:tag=>new Node(tag)},fetch,Response,URLSearchParams,Intl,Date,console,commercialCaisses:n=>String(n),renderDepotSummary:root=>root.append(new Node('details'))});
 test('inventory prioritizes current availability independently of the period; no write on navigation',async()=>{
  const root=new Node('div'),calls=[];
  const data={success:true,from:'2026-12-01',to:'2026-12-15',current:{physical_eggs:900,reserved_eggs:300,available_eggs:600},records:[{day:'2026-12-15',opening:800,entries:100,exits:0,closing:900,collected:100,rejected:0}]};
@@ -42,4 +43,17 @@ test('depot category, accent-insensitive search and alert filters are local and 
  alert.value='low';alert.listeners.change();assert.ok(tableRows().includes('Médicament'));assert.ok(!tableRows().includes('Aliment pondeuse'));
  assert.equal(calls.length,1);assert.equal(calls[0].method,'GET');assert.equal(JSON.stringify(data),before);
  assert.equal(walk(root).filter(n=>n.tag==='form').length,0);
+});
+
+test('production distinguishes unrecorded feed from confirmed zero and displays actual kilograms; GET only',async()=>{
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date());
+ for(const [active,grams,expected] of [[null,0,'Non saisi'],[3000,0,'0 kg'],[3000,330000,'330 kg']]){
+  const root=new Node('div'),calls=[],row={day:today,active_hens:active,feed_grams:grams,eggs:2400,rejected:0,saleable_eggs:2400,collection_count:1};
+  const render=source('operational-admin.mjs','renderOperational',async(url,options)=>{calls.push(options.method||'GET');return Response.json(url.includes('farm-inputs')?{success:true,lots:[],issues:[]}:{success:true,records:[row],collections:[],flock:{current:{after_count:3000},totals:{}}})});
+  await render(root,'production');
+  const labels=walk(root),label=labels.find(n=>n.textContent==='Aliments consommés');assert.ok(label);
+  assert.equal(label.parentElement.children[1].textContent,expected);
+  const history=labels.find(n=>n.textContent==='Historique quotidien de production');assert.ok(history);assert.notEqual(history.parentElement.open,true);
+  assert.deepEqual(calls,['GET','GET']);assert.equal(labels.filter(n=>n.tag==='form').length,0);
+ }
 });
