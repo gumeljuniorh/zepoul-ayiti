@@ -43,7 +43,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  const lotOptions=opts(d.lots.filter(x=>x.available_milli>0),x=>x.item_name+' · '+(x.lot||x.reference)+' · '+qty(x.available_milli)+' '+units[x.unit]+(x.expiry?' · expire '+x.expiry:''));
  const debts=opts(d.lots.filter(x=>x.payable_centimes>0),x=>x.supplier_name+' · '+x.reference+' · '+x.item_name+' · '+money(x.payable_centimes));
  function form(title,action,fields,convert,receiveUnit){
-  const section=el('details'),f=el('form'),inputs={};section.className='zp-stock-form';section.append(el('summary',title),f);
+  const section=el('details'),f=el('form'),inputs={};section.className='zp-stock-form zp-focus-operation';section.setAttribute('name','zepoul-depot-operation');section.append(el('summary',title),f);
   for(const [name,label,type,options,optional=false,initial=''] of fields){const l=el('label',label),input=el(type==='select'?'select':'input');input.name=name;input.required=!optional;
    if(type==='select'){const blank=el('option','Sélectionner…');blank.value='';input.append(blank);for(const [value,caption] of Object.entries(options||{})){const o=el('option',caption);o.value=value;input.append(o)}}else{input.type=type;input.maxLength=200;if(type==='text'&&options==='decimal')input.inputMode='decimal'}
    input.value=initial;l.append(input);f.append(l);inputs[name]=input;
