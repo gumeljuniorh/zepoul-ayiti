@@ -57,3 +57,22 @@ test('production distinguishes unrecorded feed from confirmed zero and displays 
   assert.deepEqual(calls,['GET','GET']);assert.equal(labels.filter(n=>n.tag==='form').length,0);
  }
 });
+
+test('cash register shows correct daily state and distinguishes absent physical count; no write',async()=>{
+ const base={success:true,day:'2026-12-15',book_centimes:4050000,summary:{withdrawn:0,deposited:0,in_transit:0},rows:[],events:[],regularizations:[]};
+ for(const [extra,expected,count] of [[{},'Caisse non ouverte','Non renseigné'],[{unclosedDay:'2026-12-14'},'Clôture précédente manquante','Non renseigné'],[{open:{counted_centimes:100},expected_physical_centimes:0},'Caisse ouverte','0,00'],[{open:{counted_centimes:100},close:{counted_centimes:200}},'Caisse clôturée','2,00']]){
+  const root=new Node('div'),calls=[];
+  const render=source('quotes-admin.mjs','renderCashRegister',async(url,options)=>{calls.push(options.method||'GET');return Response.json({...base,...extra})});
+  await render(root);
+  const labels=walk(root),state=labels.find(n=>n.textContent==='État de la caisse');assert.equal(state.parentElement.children[1].textContent,expected);
+  const amount=labels.find(n=>['Espèces à la clôture','Espèces attendues','Comptage du jour'].includes(n.textContent));assert.ok(amount.parentElement.children[1].textContent.includes(count));
+  assert.deepEqual(calls,['GET']);assert.ok(!labels.some(n=>n.textContent==='Ouvrir la caisse'));
+ }
+});
+test('commercial summary presents amounts without inventing a balance',()=>{
+ const render=source('operations-ui.mjs','orderAmounts',()=>{throw Error('unexpected fetch')});
+ const dl=render({total_centimes:50000,advance_centimes:0,balance_due:null});
+ assert.deepEqual(dl.children.filter(x=>x.tag==='dt').map(x=>x.textContent),['Montant total','Avance enregistrée','Solde restant dû']);
+ assert.equal(dl.children.at(-1).textContent,'Non renseigné');
+ assert.ok(dl.children[3].textContent.includes('0,00'));
+});
