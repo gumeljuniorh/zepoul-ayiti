@@ -6,14 +6,14 @@ export async function mountStaff(root,{getWriteHeaders,staffId}={}){
  const res=await fetch('/api/admin/staff',{credentials:'same-origin',cache:'no-store'});
  if(!res.ok)throw Error('access');
  const data=await res.json();if(data.success!==true||!Array.isArray(data.staff))throw Error('access');
- const section=el('section');section.append(el('h2','Utilisateurs et permissions'));
+ const section=el('section');section.className='zp-admin-workspace';section.append(el('h2','Utilisateurs et permissions'),el('p',data.staff.length+' collaborateur(s) · '+data.staff.filter(s=>s.active===1).length+' compte(s) actif(s)'));
  const invite=el('form'),name=el('input'),email=el('input'),functionSelect=el('select'),submit=el('button','Inviter un collaborateur'),message=el('p');
  name.required=true;name.maxLength=120;name.setAttribute('aria-label','Nom complet');name.placeholder='Nom complet';
  email.type='email';email.required=true;email.maxLength=254;email.setAttribute('aria-label','Adresse e-mail');email.placeholder='Adresse e-mail';
  functionSelect.setAttribute('aria-label','Fonction');
  for(const [key,label] of Object.entries(roles)){if(key==='director')continue;const option=el('option',label);option.value=key;functionSelect.append(option);}
  submit.type='submit';submit.disabled=typeof getWriteHeaders!=='function';message.setAttribute('role','status');
- invite.append(el('h3','Inviter un collaborateur'),name,email,functionSelect,submit,message);
+ const field=(title,input)=>{const l=el('label',title);l.append(input);return l};invite.append(field('Nom complet',name),field('Adresse e-mail',email),field('Fonction',functionSelect),submit,message);
  invite.addEventListener('submit',async event=>{
  event.preventDefault();if(submit.disabled)return;submit.disabled=true;
  try{
@@ -22,8 +22,8 @@ export async function mountStaff(root,{getWriteHeaders,staffId}={}){
  const result=await res.json();if(!res.ok||result.success!==true)throw Error('invite');
  message.textContent=result.email_sent===true?'Invitation envoyée.':'Invitation enregistrée — e-mail non envoyé.';invite.reset();
  }catch{message.textContent='Création non confirmée. Vérifiez avant de réessayer.';}finally{submit.disabled=false;}
- });section.append(invite);
- if(!data.staff.length)section.append(el('p','Aucun utilisateur.'));
+ });const invitation=el('details');invitation.className='zp-stock-form';invitation.append(el('summary','Inviter un collaborateur'),invite);section.append(invitation);
+ const list=el('div');list.className='zp-admin-list';section.append(list);if(!data.staff.length)list.append(el('p','Aucun utilisateur.'));
  for(const staff of data.staff){
  const form=el('form'),label=el('p',staff.display_name+' — '+staff.email),role=el('select'),active=el('input'),status=el('p'),save=el('button','Mettre à jour les accès');
  role.setAttribute('aria-label','Fonction de '+staff.display_name);
@@ -32,7 +32,7 @@ export async function mountStaff(root,{getWriteHeaders,staffId}={}){
  const activeLabel=el('label','Compte actif ');activeLabel.append(active);
  status.setAttribute('role','status');save.type='submit';
  const locked=staff.id===staffId||typeof getWriteHeaders!=='function';role.disabled=active.disabled=save.disabled=locked;
- form.append(label,role,activeLabel,save,status);
+ form.append(field('Fonction',role),activeLabel,save,status);const card=el('article');card.className='zp-admin-card';const identity=el('h3',staff.display_name);const state=el('p',(roles[staff.role]||staff.role)+' · '+(staff.active===1?'Compte actif':'Compte désactivé'));card.append(identity,el('p',staff.email),state);const edit=el('details');edit.className='zp-stock-form';edit.append(el('summary',locked?'Consulter les accès':'Modifier les accès'),form);card.append(edit);list.append(card);
  form.addEventListener('submit',async event=>{
  event.preventDefault();if(locked||save.disabled)return;
  if(!window.confirm('Confirmer la modification des accès de cet utilisateur ?'))return;
@@ -41,10 +41,10 @@ export async function mountStaff(root,{getWriteHeaders,staffId}={}){
  const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
  const response=await fetch('/api/admin/staff',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({target_id:staff.id,role:role.value,active:active.checked?1:0})});
  if(!response.ok||(await response.json()).success!==true)throw Error('write');
- status.textContent='Modification enregistrée.';
+ status.textContent='Modification enregistrée.';state.textContent=(roles[role.value]||role.value)+' · '+(active.checked?'Compte actif':'Compte désactivé');
  }catch{status.textContent='Modification non confirmée. Actualisez avant de réessayer.';}
  finally{save.disabled=role.disabled=active.disabled=false;}
- });section.append(form);
+ });
  }
  root.replaceChildren(section);
  }catch{root.replaceChildren(el('p','Liste des utilisateurs indisponible.'));}
