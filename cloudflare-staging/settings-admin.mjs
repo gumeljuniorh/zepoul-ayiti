@@ -4,7 +4,7 @@ const el=(tag,text='')=>{const e=document.createElement(tag);e.textContent=text;
 const label=(text,input)=>{const l=el('label',text);l.append(input);return l};
 const api='/api/admin/settings';
 export async function renderSettings(root,{getWriteHeaders}={}){
- const status=el('p','Chargement…');status.setAttribute('role','status');root.classList.add('zp-admin-workspace');root.replaceChildren(el('h2','Paramètres'),el('p','Configuration de l’ERP staging. Les documents et transactions historiques ne sont jamais recalculés.'),status);
+ const status=el('p','Chargement…');status.setAttribute('role','status');root.classList.add('zp-admin-workspace');root.replaceChildren(el('h2','Paramètres'),el('p','STAGING · Historique inchangé.'),status);
  try{
  const r=await fetch(api,{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok||!d.success||!d.defaults)throw Error();
  const settings=d.defaults;status.textContent='Version '+settings.revision;
@@ -13,7 +13,7 @@ export async function renderSettings(root,{getWriteHeaders}={}){
  for(const v of [1,3,6,9,18]){const o=el('option',v+' mois');o.value=String(v);months.append(o)}months.value=String(settings.verifyMonths);months.name='verifyMonths';
  price.type='text';price.inputMode='decimal';price.maxLength=10;price.name='quotePrice';price.value=settings.quotePriceCentimes===null?'':(settings.quotePriceCentimes/100).toFixed(2);
  reason.required=true;reason.maxLength=128;reason.name='reason';save.type='submit';
- form.append(el('h3','Tarif commercial et durée de vérification'),label('Durée de vérification par défaut',months),label('Tarif officiel par caisse (HTG)',price),el('p','Le tarif enregistré est obligatoire pour les nouveaux devis et commandes. Il ne peut pas être modifié dans les formulaires commerciaux. Un tarif vide bloque les nouvelles créations. Les documents et commandes existants conservent leurs prix.'),label('Motif de modification',reason),save,message);
+ form.append(el('h3','Tarif commercial et durée de vérification'),label('Durée de vérification par défaut',months),label('Tarif officiel par caisse (HTG)',price),el('p','Tarif obligatoire, non modifiable à la vente. Sans tarif : nouvelles créations bloquées. Historique inchangé.'),label('Motif de modification',reason),save,message);
  const editor=el('details');editor.className='zp-stock-form';editor.append(el('summary','Modifier le tarif et la durée de vérification'),form);root.append(section,editor);
  // Attach the settings submit handler before asynchronous secondary panels load.
  if(typeof getWriteHeaders!=='function'){for(const x of [months,price,reason,save])x.disabled=true;return}
@@ -38,7 +38,7 @@ async function pricingCall(query='',body,headersForWrite){
  const d=await r.json();if(!r.ok||!d.success)throw Error(r.status===409?'Les données ont changé. Actualisez avant de réessayer.':r.status===403?'Autorisation refusée.':'Opération non confirmée.');return d;
 }
 export async function renderPricing(root,{getWriteHeaders}={}){
- root.replaceChildren(el('h2','Tarif commercial'),el('p','Le prix par caisse s’applique aux nouvelles commandes et aux nouveaux devis. Les prix historiques ne changent pas.'));
+ root.replaceChildren(el('h2','Tarif commercial'),el('p','Nouveaux devis et commandes uniquement. Prix historiques inchangés.'));
  const message=el('p','Chargement…');message.setAttribute('role','status');root.append(message);
  try{
   const {defaults}=await pricingCall();
@@ -54,7 +54,7 @@ export async function renderPricing(root,{getWriteHeaders}={}){
  }catch(e){message.textContent=e.message}
 }
 async function renderPriceDelegation(root,getWriteHeaders){
- const section=el('section'),message=el('p','Chargement…');section.append(el('h3','Délégation du tarif commercial'),el('p','Autorisez nominativement un collaborateur à changer uniquement le tarif. Aucun autre droit administratif ne lui est accordé.'),message);root.append(section);
+ const section=el('section'),message=el('p','Chargement…');section.append(el('h3','Délégation du tarif commercial'),el('p','Autorisation nominative : modification du tarif uniquement.'),message);root.append(section);
  try{
   const {staff}=await pricingCall('?delegates=1');message.textContent=staff.length?'':'Aucun collaborateur éligible.';
   for(const row of staff){
