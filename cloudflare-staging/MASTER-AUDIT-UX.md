@@ -41,3 +41,13 @@ La tranche 1 a passé les tests et le déploiement isolé Staging (run 495692376
 | Comptabilité | Graphiques et comparaisons occupent la vue d'ensemble | Quatre KPI et avertissement comptable en tête, soldes détaillés et graphiques repliables |
 | Fournisseurs | Recherche et filtres après la liste | Recherche et filtres avant la liste ; aucune modification des données ou des actions |
 Tests candidats : cas de caisse ouverte, fermée, non ouverte et clôture manquante ; zéro distingué d'une donnée absente ; montants de commande affichés sans inventer un solde. Les parcours avec authentification réelle, le rendu visuel par rôle, les documents/administration et l'ensemble des workflows restent à valider. Ne pas déclarer le master audit achevé.
+
+## Tranche 3 — Administration, vérification et rapports
+Tranche 2 validée et déployée sur Staging (run 49570247787, version 97895a1b-bafc-427c-b51e-2bc6ac64d503).
+| Module | Constat | Correction candidate |
+|---|---|---|
+| Personnel | Invitation et formulaires de droits ouverts pour tous les comptes | Fiches avec nom, fonction, état ; invitation et modification explicites, protections du compte courant inchangées |
+| Paramètres | Règles et formulaires multiples visibles simultanément ; ancien texte fixe sur les devis | Configuration réellement retournée en tête, sections de modification distinctes, suppression du libellé fixe non fiable (aucune règle modifiée) |
+| Verify | Recherche, comparaison et révocation mélangées ; registre immédiatement visible | Recherche prioritaire, outils de comparaison et révocation séparés, registre accessible sur demande, mêmes contrôles et endpoints |
+| Rapports | Tables larges et exports dispersés | Conteneurs adaptés aux petits écrans, actions d'export groupées ; génération PDF inchangée |
+Recette candidate : contrôles synthétiques des droits existants et de la présentation des paramètres. Aucun changement d'API, de données, de PDF ou de permission. Restent à vérifier : parcours réels dans le navigateur, rendu mobile, documents et états d'erreur, exhaustivité des écrans. Ne pas clôturer l'audit sans validation visuelle.
