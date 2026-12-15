@@ -31,3 +31,13 @@ UX/UI uniquement : hiérarchie, lisibilité, navigation existante, présentation
 - Parcours synthétiques : collecte multiple, alimentation (lot déduit, rapprochement sans double déduction, exception), entrée/mortalité, stock, devis → facture → paiement → remise, caisse, achats, clôture, consultation PDF.
 - Contrôler le diff backend à zéro, tester la syntaxe des assets et les régressions existantes, vérifier la version staging cible. Aucun script de migration ou d'écriture D1 pendant le déploiement.
 - Clôture du master audit seulement après recette de tous les parcours et validation visuelle Direction. La première tranche ne constitue pas la clôture du master audit.
+
+## Tranche 2 — Commerce, caisse, comptabilité et fournisseurs
+La tranche 1 a passé les tests et le déploiement isolé Staging (run 49569237613, version 217358e9-1cc0-45cc-8a79-beda025b06c1).
+| Module | Constat | Correction candidate |
+|---|---|---|
+| Commandes | Montant, avance et solde apparaissent tard dans le dossier | Trois montants immédiatement sous l'identité du client ; inconnus non assimilés à zéro ; actions existantes mises en évidence |
+| Caisse | État de la caisse et montants mêlés à l'historique filtré | État et solde en tête, comptage distinct, actions existantes visibles, historique bancaire séparé ; blocages préservés |
+| Comptabilité | Graphiques et comparaisons occupent la vue d'ensemble | Quatre KPI et avertissement comptable en tête, soldes détaillés et graphiques repliables |
+| Fournisseurs | Recherche et filtres après la liste | Recherche et filtres avant la liste ; aucune modification des données ou des actions |
+Tests candidats : cas de caisse ouverte, fermée, non ouverte et clôture manquante ; zéro distingué d'une donnée absente ; montants de commande affichés sans inventer un solde. Les parcours avec authentification réelle, le rendu visuel par rôle, les documents/administration et l'ensemble des workflows restent à valider. Ne pas déclarer le master audit achevé.
