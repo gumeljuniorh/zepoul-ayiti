@@ -183,8 +183,8 @@ async function mountOpeningBalances(root,{getWriteHeaders,isDirector=false,selec
  async function load(message=''){
   status.textContent='Chargement…';body.replaceChildren();
   try{const r=await fetch(api,{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok||!d.success)throw Error('Dossier indisponible.');if(!root.isConnected)return;
-   const draft=d.draft,editable=d.canWrite&&isDirector&&typeof getWriteHeaders==='function';
-   status.textContent=message||(d.posted?'Reprise historique comptabilisée et verrouillée.':draft?'Brouillon enregistré — aucune écriture comptable créée.':'Aucun dossier historique enregistré.');
+   const draft=d.draft,editable=!d.posted&&d.canWrite&&isDirector&&typeof getWriteHeaders==='function';
+   status.textContent=message||(d.posted?'Reprise historique comptabilisée et verrouillée.':draft?'Brouillon enregistré · Lecture seule — aucune écriture comptable créée.':'Aucun dossier historique enregistré.');
    if(draft){
     body.append(cards([['Immobilisations brutes',draft.gross],['Apports identifiés',draft.funding],['Amortissements antérieurs',draft.prior],['Écart brut',draft.gross-draft.funding]]));
     if(draft.issues.length){const list=el('ul');draft.issues.forEach(x=>list.append(el('li',x)));body.append(el('h4','Contrôles à résoudre'),list);}
@@ -244,7 +244,7 @@ async function mountOpeningBalances(root,{getWriteHeaders,isDirector=false,selec
    }
    f.append(save);if(draft)f.append(btn('Annuler les modifications',()=>{if(busy)return;if(pending){msg.textContent='Réessayez la sauvegarde ou actualisez la page pour vérifier son résultat.';return;}if(!dirty||confirm('Abandonner les modifications non enregistrées ?'))void load();}));f.addEventListener('input',changed);f.addEventListener('change',changed);
    f.onsubmit=async e=>{e.preventDefault();if(busy||!editing)return;busy=true;save.disabled=approve.disabled=true;
-    try{await post({action:'save',revision:d.revision,day:readDate(day),assets:groups.assets.map(x=>x.read()),contributions:groups.contributions.map(x=>x.read())});await load('Brouillon enregistré et contrôles actualisés.');}
+    try{await post({action:'save',revision:d.revision,day:readDate(day),assets:groups.assets.map(x=>x.read()),contributions:groups.contributions.map(x=>x.read())});await load('Brouillon enregistré · Lecture seule — contrôles actualisés.');}
     catch(e){msg.textContent=e.message;save.disabled=false;approve.disabled=editing||dirty||!ack.checked||!draft?.ready;}finally{busy=false}
    };
    const approval=el('section');approval.append(el('h4','Validation Direction'),label('Je confirme les justificatifs, la qualification en capitaux propres, la date de reprise et les amortissements antérieurs. Cette validation verrouille le dossier.',ack),approve);
