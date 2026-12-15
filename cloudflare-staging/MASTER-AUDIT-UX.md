@@ -51,3 +51,11 @@ Tranche 2 validée et déployée sur Staging (run 49570247787, version 97895a1b-
 | Verify | Recherche, comparaison et révocation mélangées ; registre immédiatement visible | Recherche prioritaire, outils de comparaison et révocation séparés, registre accessible sur demande, mêmes contrôles et endpoints |
 | Rapports | Tables larges et exports dispersés | Conteneurs adaptés aux petits écrans, actions d'export groupées ; génération PDF inchangée |
 Recette candidate : contrôles synthétiques des droits existants et de la présentation des paramètres. Aucun changement d'API, de données, de PDF ou de permission. Restent à vérifier : parcours réels dans le navigateur, rendu mobile, documents et états d'erreur, exhaustivité des écrans. Ne pas clôturer l'audit sans validation visuelle.
+
+## Tranche 4 — contrôle de cohérence et recette navigateur
+Tranche 3 déployée (run 49571454021, version abc84a73-d43a-4f8c-9df3-274563fdd08d). Comparaison depuis le début de l'audit : les fichiers runtime backend sont inchangés, seuls les workflows d'infrastructure ont été ajoutés.
+- Production : conserver en vue du jour les exceptions alimentation et les historiques non rapprochés ; ne pas les dissimuler dans les détails.
+- Encaissements : présentation des filtres, soldes et avertissements sur la cohérence des factures.
+- Tests : Chromium sur données fictives, trois largeurs (390, 768, 1280 px), cinq écrans (Production, Caisse, Personnel, Verify, Encaissements). Aucun appel vers le vrai ERP. Les tests ne remplacent pas la recette des parcours complets sur la session authentifiée.
+- Test de collecte et suivi quotidien : sélection du formulaire par champ alimentation, plutôt que sa position dans l'ancien écran.
+Statut : corrections candidates et recette technique à exécuter. Validation Direction et recette visuelle intégrale toujours nécessaires.
