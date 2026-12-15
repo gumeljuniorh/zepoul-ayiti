@@ -24,18 +24,18 @@ export function renderDepotSummary(root,data){const panel=el('details');panel.op
 
 export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='depot',notice='',next=null}){
  const financial=permissions.has('finance.read'),stockWrite=permissions.has('stock.write')&&typeof getWriteHeaders==='function',financeWrite=permissions.has('finance.write')&&typeof getWriteHeaders==='function';
- const status=el('p');status.setAttribute('role','status');root.replaceChildren(el('h2','Stock et approvisionnement'),status);status.textContent='Chargement…';
+ const status=el('p');status.setAttribute('role','status');root.classList.add('zp-stock-workspace','zp-stock-depot');root.replaceChildren(el('h2','Stocks et approvisionnements'),el('p','Consultez les quantités disponibles, les lots à surveiller et les opérations du dépôt.'),status);status.textContent='Chargement…';
  const api='/api/admin/farm-inputs';const r=await fetch(api,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Stock indisponible');const d=await r.json();if(!d.success)throw Error('Stock indisponible');status.textContent=notice;
  const funds=Object.fromEntries((d.funding||[]).map(r=>[r.code,r.balance_centimes]));
  if(financial){const panel=el('section');panel.append(el('h3','Soldes comptabilisés'),el('p','Caisse : '+money(funds['101'])+' · Banque HTG : '+money(funds['102'])),el('p','Vérifier le solde réel et le rapprochement avant toute dépense.'));root.append(panel)}
- const workspace=el('div'),tabs=el('div');tabs.className='erp-accounting-tabs';tabs.setAttribute('role','tablist');root.append(tabs,workspace);
+ const workspace=el('div'),tabs=el('div');workspace.className='zp-stock-tabs-content';tabs.className='erp-accounting-tabs';tabs.setAttribute('role','tablist');root.append(tabs,workspace);
  const groups={};const labels={depot:'Dépôt',flock:'Cheptel',orders:'Approvisionnement',history:'Historique'};
  const selected=tab;let active=Object.hasOwn(labels,selected)?selected:'depot';
  const activate=key=>{active=key;for(const [k,g] of Object.entries(groups)){g.panel.hidden=k!==key;g.button.setAttribute('aria-selected',String(k===key));}};
  for(const [key,label] of Object.entries(labels)){const button=el('button',label),panel=el('section');button.type='button';button.setAttribute('role','tab');panel.setAttribute('role','tabpanel');button.onclick=()=>activate(key);tabs.append(button);workspace.append(panel);groups[key]={button,panel};}
  activate(active);
  const depot=groups.depot.panel,flock=groups.flock.panel,procurement=groups.orders.panel,history=groups.history.panel;
- const forms=el('div');depot.append(forms);
+ const forms=el('div');forms.className='zp-stock-actions';depot.append(el('h3','Opérations du dépôt'),el('p','Ouvrez uniquement l’opération que vous souhaitez enregistrer.'),forms);
  const reveal=node=>{for(let p=node;p&&p!==root;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;};
 
  const opts=(rows,fn)=>Object.fromEntries(rows.map(x=>[x.id,fn(x)]));
@@ -43,7 +43,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  const lotOptions=opts(d.lots.filter(x=>x.available_milli>0),x=>x.item_name+' · '+(x.lot||x.reference)+' · '+qty(x.available_milli)+' '+units[x.unit]+(x.expiry?' · expire '+x.expiry:''));
  const debts=opts(d.lots.filter(x=>x.payable_centimes>0),x=>x.supplier_name+' · '+x.reference+' · '+x.item_name+' · '+money(x.payable_centimes));
  function form(title,action,fields,convert,receiveUnit){
-  const section=el('details'),f=el('form'),inputs={};section.append(el('summary',title),f);
+  const section=el('details'),f=el('form'),inputs={};section.className='zp-stock-form';section.append(el('summary',title),f);
   for(const [name,label,type,options,optional=false,initial=''] of fields){const l=el('label',label),input=el(type==='select'?'select':'input');input.name=name;input.required=!optional;
    if(type==='select'){const blank=el('option','Sélectionner…');blank.value='';input.append(blank);for(const [value,caption] of Object.entries(options||{})){const o=el('option',caption);o.value=value;input.append(o)}}else{input.type=type;input.maxLength=200;if(type==='text'&&options==='decimal')input.inputMode='decimal'}
    input.value=initial;l.append(input);f.append(l);inputs[name]=input;
@@ -251,7 +251,22 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    }
   }
  }
- depot.prepend(table('Inventaire des intrants',['Article','Catégorie','Unité','Stock physique','Expiré','Disponible non expiré','Alerte',...(financial?['Valeur HTG']:[])],d.items.map(x=>[x.name,cats[x.category],units[x.unit],qty(x.on_hand_milli),qty(x.expired_milli),qty(x.on_hand_milli-x.expired_milli),x.on_hand_milli-x.expired_milli<=x.threshold_milli?'Stock faible':'OK',...(financial?[money(x.value_centimes)]:[])])));
+ const overview=el('section');overview.className='zp-stock-current';const indicators=el('div');indicators.className='erp-kpis';
+ const low=x=>x.on_hand_milli-x.expired_milli<=x.threshold_milli;
+ const stats=[['Articles suivis',d.items.length],['Au seuil de réapprovisionnement',d.items.filter(low).length],['Lots expirés avec stock',(d.lots||[]).filter(x=>x.available_milli>0&&x.expiry&&x.expiry<day()).length]];
+ for(const [label,value] of stats){const card=el('article');card.append(el('p',label),el('strong',String(value)));indicators.append(card);}
+ overview.append(el('h3','Situation du dépôt'),indicators);
+ const filters=el('div');filters.className='zp-stock-filters';const search=el('input'),category=el('select'),alerts=el('select');
+ search.type='search';search.placeholder='Nom de l’article';search.setAttribute('aria-label','Rechercher un article');
+ for(const [v,t] of [['','Toutes les catégories'],...Object.entries(cats)]){const o=el('option',t);o.value=v;category.append(o);}
+ for(const [v,t] of [['','Tous les articles'],['low','Au seuil de réapprovisionnement'],['expired','Avec stock expiré']]){const o=el('option',t);o.value=v;alerts.append(o);}
+ for(const [label,input] of [['Recherche',search],['Catégorie',category],['État du stock',alerts]]){const l=el('label',label);l.append(input);filters.append(l);}
+ const result=el('div'),count=el('p');count.setAttribute('role','status');
+ const normalize=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const show=()=>{const rows=d.items.filter(x=>(!category.value||x.category===category.value)&&(!alerts.value||alerts.value==='low'&&low(x)||alerts.value==='expired'&&x.expired_milli>0)&&normalize(x.name).includes(normalize(search.value.trim())));
+  result.replaceChildren(table('Inventaire des intrants',['Article','Disponible non expiré','Unité','Alerte','Stock physique','Expiré','Catégorie',...(financial?['Valeur HTG']:[])],rows.map(x=>[x.name,qty(x.on_hand_milli-x.expired_milli),units[x.unit],low(x)?'Stock faible':'OK',qty(x.on_hand_milli),qty(x.expired_milli),cats[x.category],...(financial?[money(x.value_centimes)]:[])])));
+  count.textContent=rows.length+' article(s) affiché(s) sur '+d.items.length+'.';};
+ search.addEventListener('input',show);category.addEventListener('change',show);alerts.addEventListener('change',show);overview.append(filters,count,result);show();depot.prepend(overview);
  history.append(table('Achats et lots',['Article','Fournisseur','Date','Référence','Lot','Expiration','Quantité achetée','Solde physique','Poids par sac / équivalent',...(financial?['Marchandises','Transport','Autres frais','Montant achat','Valeur restante','Dette']:[])],d.lots.map(x=>[x.item_name,x.supplier_name,x.day,x.reference,x.lot||'—',x.expiry||'—',qty(x.quantity_milli)+' '+units[x.unit],qty(x.available_milli),['kg','g'].includes(x.unit)?bagBalance(x):'—',...(financial?[money(x.goods_centimes),money(x.transport_centimes),money(x.other_centimes),money(x.cost_centimes),money(x.value_centimes),money(x.payable_centimes)]:[])])));
  history.append(table('Historique des sorties',['Article','Date','Quantité','Mouvement','Justification',...(financial?['Coût']:[])],d.issues.map(x=>[x.item_name,x.day,qty(x.quantity_milli)+' '+units[x.unit],x.kind==='loss'?'Perte':'Consommation',x.reason,...(financial?[money(x.cost_centimes)]:[])])));
  if(financial)history.append(table('Paiements fournisseurs',['Fournisseur','Article','Date','Montant','Référence'],d.payments.map(x=>[x.supplier_name,x.item_name,x.day,money(x.amount_centimes),x.reference])));
