@@ -9,7 +9,7 @@ const screens={
  inventory:{module:'operational-admin',call:"renderOperational(root,'inventory')",fn:'renderOperational',heading:'Inventaire quotidien',required:['Disponible à la vente','Stock physique enregistré']},
  depot:{module:'farm-inputs',call:"renderFarmInputs(root,{permissions:new Set(['stock.read'])})",fn:'renderFarmInputs',heading:'Stocks et approvisionnements',required:['Dépôt','Cheptel']},
  quotes:{module:'quotes-admin',call:"renderQuotes(root,{canWrite:true})",fn:'renderQuotes',heading:'Devis',required:['Nouveau devis','Rechercher les devis','Aucun devis.']},
- customers:{module:'commercial-admin',call:"renderCommercial(root,'customers')",fn:'renderCommercial',heading:'Clients',required:['Rechercher','Effacer la recherche']},
+ customers:{module:'commercial-admin',call:"renderCommercial(root,'customers',{getWriteHeaders:async()=>({})})",fn:'renderCommercial',heading:'Clients',required:['Nouveau client','Rechercher','Effacer la recherche']},
  invoices:{module:'operational-admin',call:"renderOperational(root,'invoices')",fn:'renderOperational',heading:'Factures',required:['Filtrer','Effacer les filtres']},
  suppliers:{module:'operations-ui',call:"renderWorkspace(root,'suppliers',new Set(['commercial.read']))",fn:'renderWorkspace',heading:'Fournisseurs',required:['Rechercher un fournisseur','Aucun enregistrement.']},
  settings:{module:'settings-admin',call:"renderSettings(root,{})",fn:'renderSettings',heading:'Paramètres',required:['Configuration actuelle','Modifier le tarif et la durée de vérification']},
@@ -61,6 +61,20 @@ test('responsive presentation and critical controls in isolated Chromium fixture
    await page.getByRole('heading',{name:screen.heading,exact:true}).first().waitFor();
    for(const label of screen.required)assert.ok(await page.getByText(label,{exact:true}).first().isVisible(),key+' '+width+' '+label);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),key+' horizontal overflow at '+width);
+   if(key==='customers'){
+    const entry=page.locator('details').filter({has:page.getByText('Nouveau client',{exact:true})}).first();
+    assert.equal(await entry.getAttribute('open'),null);
+    await page.getByText('Nouveau client',{exact:true}).click();
+    assert.ok(await page.getByRole('button',{name:'Créer la fiche client'}).isVisible());
+    assert.equal(await page.locator('[name=profile_email]').isVisible(),false);
+   }
+   if(key==='quotes'){
+    await page.getByRole('button',{name:'Nouveau devis'}).click();
+    assert.ok(await page.locator('[name=caisses]').isVisible());
+    assert.equal(await page.locator('[name=phone]').isVisible(),false);
+    await page.getByText('Coordonnées et livraison (facultatif)',{exact:true}).click();
+    assert.ok(await page.locator('[name=phone]').isVisible());
+   }
    if(key==='production'){await page.getByText('Consommation alimentaire et suivi quotidien',{exact:true}).click();assert.ok(await page.locator('[name=feed_grams]').isVisible());}
    if(key==='staff'){await page.getByText('Modifier les accès',{exact:true}).click();assert.ok(await page.getByRole('button',{name:'Mettre à jour les accès'}).last().isVisible());}
    if(key==='depot')assert.equal(await page.getByRole('tab',{name:'Approvisionnement'}).count(),0,'stock-only role must not access procurement');
