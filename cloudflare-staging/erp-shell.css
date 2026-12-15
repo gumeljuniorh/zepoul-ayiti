@@ -308,3 +308,10 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
 #erp .zp-focus-operation[open]>form{padding:12px 0}
 #erp .zp-production-today .erp-kpis article{border-left:0;border-bottom:1px solid var(--rule)}
 }
+
+@media screen{
+#erp .zp-daily-entry{max-width:850px;margin:18px 0 24px}
+#erp .zp-daily-entry>h3{margin-bottom:10px;font-size:1rem}
+#erp .zp-daily-entry .zp-focus-operation>summary{font-size:1rem}
+#erp .zp-daily-entry [name=feed_kg]{max-width:240px;font-size:1.15rem;font-variant-numeric:tabular-nums}
+}
