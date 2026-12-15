@@ -31,6 +31,11 @@ function value(key,v){
 const url=action=>'/api/admin/operations?action='+action;
 const nativeUrl=(kind,id)=>'/api/admin/native-document-source?kind='+encodeURIComponent(kind)+'&record='+encodeURIComponent(id);
 const invoiceUrl=id=>nativeUrl('invoice',id);
+function orderAmounts(row){
+ const block=element('dl');block.className='zp-order-amounts';
+ for(const [label,v] of [['Montant total',row.total_centimes],['Avance enregistrée',row.advance_centimes],['Solde restant dû',row.balance_due]])block.append(element('dt',label),element('dd',Number.isSafeInteger(v)?money.format(v/100):'Non renseigné'));
+ return block;
+}
 async function previewNative(kind,id,reference,title){const {openPdfPreview}=await import('../verification/pdf-preview.mjs');return openPdfPreview(document.body,async()=>{const r=await fetch(nativeUrl(kind,id),{credentials:'same-origin',cache:'no-store'});if(!r.ok||!r.headers.get('content-type')?.startsWith('application/pdf'))throw Error('Pièce indisponible');return new Uint8Array(await r.arrayBuffer())},(reference||kind)+'.pdf',{title,allowPrint:true});}
 function nativeActions(parent,kind,id,reference,title){const b=element('button','Aperçu · '+title);b.type='button';b.onclick=()=>previewNative(kind,id,reference,title);const a=element('a','Télécharger PDF · '+title);a.href=nativeUrl(kind,id)+'&download=1';a.download=(reference||kind)+'.pdf';parent.append(b,document.createTextNode(' '),a);}
 export async function previewInvoice(id,reference){const {openPdfPreview}=await import('../verification/pdf-preview.mjs');return openPdfPreview(document.body,async()=>{const r=await fetch(invoiceUrl(id),{credentials:'same-origin',cache:'no-store'});if(r.status===425)throw Error('Facture émise. Authentification automatique en attente ; actualisez le dossier.');if(r.status===410)throw Error('Facture révoquée, expirée ou remplacée. Consultez la Direction.');if(r.status===409)throw Error('Facture annulée ou source non admissible.');if(!r.ok||!r.headers.get('content-type')?.startsWith('application/pdf'))throw Error('Facture indisponible');return new Uint8Array(await r.arrayBuffer())},(reference||'facture')+'.pdf',{title:'Aperçu de la facture',allowPrint:true});}
@@ -53,7 +58,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  function action(parent,title,op,fields=[],row={}){
   const cashOp=op==='receipt'||op==='refund';
   if(cashOp?!permissions.has('payment.approve')||!getWriteHeaders:!writable)return;
-  const open=element('button',title);open.type='button';parent.append(open);
+  const open=element('button',title);open.type='button';if(key==='orders'&&['issue','confirm','receipt','refund'].includes(op))open.classList.add('erp-primary');parent.append(open);
   open.onclick=()=>{
    const form=element('form'),inputs={},profileInputs={},error=element('p');
    form.className='operation';error.setAttribute('role','alert');
@@ -197,14 +202,14 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
   const form=element('form'),label=element('label','Rechercher un fournisseur'),search=element('input'),stateLabel=element('label','Statut'),state=element('select'),submit=element('input');
   search.type='search';search.name='supplier_search';search.maxLength=200;search.value=filters.q;label.append(search);
   for(const [v,t] of [['all','Tous'],['active','Actifs'],['archived','Archivés']]){const o=element('option',t);o.value=v;state.append(o)}state.value=filters.state;state.name='supplier_state';stateLabel.append(state);
-  submit.type='submit';submit.value='Rechercher';form.append(label,stateLabel,submit);supplierControls=element('div');supplierControls.append(form);
+  submit.type='submit';submit.value='Rechercher';form.className='zp-stock-filters';form.append(label,stateLabel,submit);supplierControls=element('div');supplierControls.append(form);
   form.onsubmit=e=>{e.preventDefault();renderWorkspace(root,key,permissions,getWriteHeaders,'',{q:search.value.trim(),state:state.value,offset:0})};
   const pages=element('div');for(const [title,n,enabled] of [['Précédent',Math.max(0,filters.offset-100),filters.offset>0],['Suivant',filters.offset+100,data.nextOffset===filters.offset+100]]){const b=element('input');b.type='button';b.value=title;b.disabled=!enabled;b.onclick=()=>renderWorkspace(root,key,permissions,getWriteHeaders,'',{...filters,offset:n});pages.append(b)}supplierControls.append(pages);
  }
  if(key==='expenses')action(root,'Saisir une dépense réglée','spend',['category','reference','account','cash','amount']);
  if(key==='movements'){action(root,'Déclarer une perte','loss',['reference','eggs']);const history=element('section');list.append(history);const {renderInventoryHistory}=await import('./operational-admin.mjs');await renderInventoryHistory(history,{view:'movements'});return;}
  if(key==='documents')action(root,'Approuver une empreinte PDF','approve',['kind','id','hash']);
- root.append(editor,list);if(supplierControls)root.append(supplierControls);
+ root.append(editor);if(supplierControls)root.append(supplierControls);root.append(list);
  if(compact){renderCompactFinance(list,key,data,filters,next=>renderWorkspace(root,key,permissions,getWriteHeaders,'',next),(parent,row)=>action(parent,'Comptabiliser la vente','recognize',[],row));return;}
  if(key==='orders'&&filters.onDocument&&!focused){
   const r=await fetch(commercialApi,{cache:'no-store'});
@@ -233,7 +238,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  if(!data.rows.length)list.append(element('p','Aucun enregistrement.'));
  for(const row of data.rows){
   const card=element('article'),details=element('dl');if(row.id)card.dataset.recordId=row.id;
-  if(key==='orders'){const summary=element('div');summary.className='erp-order-summary';const ref=row.display_reference||row.quote_reference||row.id;summary.append(element('h3',row.customer_name||'Client indisponible'),element('p',ref+' · '+(row.invoice_reference||'Facture à émettre')));const state=element('p',row.status==='cancelled'?'Annulée':row.status==='fulfilled'?'Retrait / livraison effectué':row.status==='confirmed'&&row.balance_due===0?'Vente réglée · remise à effectuer':row.invoice_id?'Facture émise · paiement à vérifier':'À facturer');state.className='erp-order-state';summary.append(state);card.append(summary);const panel=element('details');panel.className='erp-report-detail';panel.append(element('summary','Détails du dossier'),details);card.append(panel);if(row.status==='confirmed')card.append(element('p','Confirmée'));}else card.append(details);list.append(card);
+  if(key==='orders'){card.classList.add('zp-order-card');const summary=element('div');summary.className='erp-order-summary';const ref=row.display_reference||row.quote_reference||row.id;summary.append(element('h3',row.customer_name||'Client indisponible'),element('p',ref+' · '+(row.invoice_reference||'Facture à émettre')));const state=element('p',row.status==='cancelled'?'Annulée':row.status==='fulfilled'?'Retrait / livraison effectué':row.status==='confirmed'&&row.balance_due===0?'Vente réglée · remise à effectuer':row.invoice_id?'Facture émise · paiement à vérifier':'À facturer');state.className='erp-order-state';summary.append(state);card.append(summary,orderAmounts(row));const panel=element('details');panel.className='erp-report-detail';panel.append(element('summary','Détails du dossier'),details);card.append(panel);if(row.status==='confirmed')card.append(element('p','Confirmée'));}else card.append(details);list.append(card);
   for(const [field,v] of Object.entries(row)){
    if(labels[field])details.append(element('dt',key==='orders'&&field==='eggs'?'Quantité commandée':field==='unit_price_centimes'&&row.pricing_unit==='caisse'?'Prix par caisse':labels[field]),element('dd',field==='customer_id'?(row.customer_name||'Client indisponible'):field==='id'&&key==='orders'?(row.display_reference||v):field==='invoice_id'?(row.invoice_reference||v||'—'):field==='pricing_unit'?(v==='caisse'?'Caisse':'Œuf (historique)'):key==='orders'&&field==='eggs'?commercialCaisses(v):value(field,v)));
   }
@@ -248,7 +253,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
   if(key==='orders'){
    lifecycle(card,row,data,filters,getWriteHeaders);
    if(!focused&&filters.openFolder){
-    const open=element('button','Ouvrir le dossier');open.onclick=()=>filters.openFolder(row.id);card.prepend(open);
+    const open=element('button','Ouvrir le dossier');open.className='erp-primary';open.type='button';open.onclick=()=>filters.openFolder(row.id);card.append(open);
    }
    if(focused){
     // The compact dossier heading above remains the single primary heading.
@@ -286,7 +291,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     if(permissions.has('staff.manage'))action(card,'Supprimer le brouillon','delete-draft',['reason'],row);
    }else if(row.status==='draft')action(card,'Confirmer la commande','confirm',[],row);
    const fmt=n=>(n/100).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' HTG';
-   if(row.customer_name)card.append(element('p',row.customer_name+' · Total '+fmt(row.total_centimes)+' · Avance '+fmt(row.advance_centimes)+' · Reste dû '+fmt(row.balance_due)));
+   
    if(row.next_action==='collect'&&row.hold_state!=='expired'){
     card.append(element('p','Remise bloquée jusqu’au règlement intégral, livraison comprise.'));
     action(card,'Encaisser le paiement','receipt',['reference','amount','cash'],{...row,balance:row.balance_due});
@@ -298,7 +303,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    if(['pickup','delivery'].includes(row.next_action)){
     card.append(element('p','Commande intégralement payée'),element('p',row.next_action==='pickup'?'Vente réglée — le client présente la facture au retrait. La signature sur la facture confirme la remise physique.':'Vente réglée — livraison à confirmer.'));
     if(permissions.has('handover.write')&&filters.openFolder&&getWriteHeaders){
-     const go=element('button',row.next_action==='pickup'?'Préparer la remise au client':'Préparer la livraison'),panel=element('section');go.type='button';
+     const go=element('button',row.next_action==='pickup'?'Préparer la remise au client':'Préparer la livraison'),panel=element('section');go.type='button';go.className='erp-primary';
      go.onclick=async()=>{go.disabled=true;try{const {mountHandover}=await import('./handover-admin.mjs');mountHandover(panel,{getWriteHeaders,order:row,onDone:()=>filters.openFolder(row.id,'Remise enregistrée')});}catch{panel.textContent='Formulaire de remise indisponible. Réessayez.';go.disabled=false}};card.append(go,panel);
     }
    }
