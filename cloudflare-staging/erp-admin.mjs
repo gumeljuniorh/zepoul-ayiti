@@ -204,19 +204,21 @@ export async function mountERP(root,{getWriteHeaders}={}){
   if(match){for(const card of cards)card.hidden=card!==match;target.prepend(action('Tous les dossiers',()=>select(key)))}
   else target.prepend(node('p','Ce dossier a changé. Consultez la liste actualisée.'));
  }
+ const revealEntry=field=>{for(let p=field;p&&p!==target;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;};
  if(options.open){
   const b=[...target.querySelectorAll('button')].find(el=>el.textContent===options.open);
   if(key==='quotes'||key==='manage-expenses')b?.click();
+  else if(key==='farm-inputs'){const form=target.querySelector('form[data-action=purchase]');if(form)revealEntry(form);}
   else [...target.querySelectorAll('h3')].find(el=>el.textContent===options.open)?.scrollIntoView?.();
  }
- if(options.purchase){const group=target.querySelector('details');if(group)group.open=true}
+ if(options.purchase&&key==='farm-inputs'){const form=target.querySelector('form[data-action=purchase]');if(form)revealEntry(form);}
  if(options.item){
   const input=target.querySelector('select[name=item_id]');
-  if(input){input.value=options.item;input.dispatchEvent(new Event('change'));input.focus()}
+  if(input){revealEntry(input);input.value=options.item;input.dispatchEvent(new Event('change'));input.focus()}
  }
  if(options.lot){
   const lot=[...target.querySelectorAll('select[name=lot_id]')].find(s=>s.closest('form')?.querySelector('[name=cash_account]')&&[...s.options].some(o=>o.value===options.lot));
-  if(lot){lot.value=options.lot;lot.dispatchEvent(new Event("change"));lot.focus()}
+  if(lot){revealEntry(lot);lot.value=options.lot;lot.dispatchEvent(new Event("change"));lot.focus()}
  }
  }catch{target.textContent='Module indisponible.'}}
  const modules=new Map(),mobileButtons=[];
