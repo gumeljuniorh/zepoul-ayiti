@@ -1,0 +1,33 @@
+# Master audit ergonomique — GL ZEPOUL PEYI
+Date : 15 décembre 2026 · Environnement : Staging uniquement.
+Référence initiale : c41b919032064779036d64efd44aeb2ad3002429.
+
+## Contrat de modification
+UX/UI uniquement : hiérarchie, lisibilité, navigation existante, présentation, responsive et libellés. Aucune mutation de D1, aucun changement de calcul, règles métier, autorisations, automatisations, API, authentification ou PDF. Pas de nouvelle écriture pour tester sur la base réelle de staging. Les tests d'écriture se font sur fixtures isolées. La Direction valide visuellement avant toute préparation Production.
+
+## Registre de constats et corrections
+| Domaine | Constat dans le code examiné | Correction / étape | Statut |
+|---|---|---|---|
+| Navigation | Modules regroupés dans la barre latérale ; raccourcis stock et cheptel existants | Conserver les routes et droits ; vérifier chaque rôle et mobile | Base inspectée, validation visuelle restante |
+| Tableau de bord | Rentabilité, activité commerciale et graphiques développés dès l'ouverture, en plus des quatre KPI | Quatre KPI en tête, contrôles et anomalies visibles, analyses détaillées repliables | Correction candidate |
+| Production | Collecte ouverte, alimentation derrière Suivi de l'élevage, historique et dépôt exposés simultanément | Vue du jour avec 4 chiffres/états ; collecte et alimentation accessibles par actions visibles ; kg affichés, distinction zéro/non saisi ; historique à la demande | Correction candidate |
+| Cheptel | Actions auparavant enfouies dans un formulaire unique | Boutons directs sur l'écran existant ; conserve les contraintes lot/poulailler | Déployé dans la tranche précédente, validation visuelle restante |
+| Stock / inventaire | Stock actuel sous le bilan filtré, table intrants large | Disponible en tête, filtres locaux, sections distinctes | Déployé dans la tranche précédente, validation visuelle restante |
+| Devis | Recherche et liste peu structurées, actions dispersées | Bouton principal, barre de recherche, fiches et pagination identifiées | Correction candidate |
+| Commandes | Dossier avec détails repliables mais nombreux éléments historiques et actions dans un même écran | Audit des étapes devis → paiement → remise ; examiner priorisation de l'action existante sans retirer les contrôles | Code inspecté, correction ciblée à définir |
+| Factures / paiements | Liste avec état d'authentification et actions PDF ; historique de paiement lié au dossier | Examiner lecture de l'état, solde, pièce actualisée, aperçu et cas d'échec | Code inspecté, audit de parcours restant |
+| Caisse | Plusieurs voies d'accès (registre, caisse individuelle, recherche facture) | Distinguer statut de caisse, solde, prochaine action, exceptions et clôture | Audit de parcours restant |
+| Comptabilité | Onglets et mode simplifié/comptable existants ; filtres et soldes multiples | Conserver modes, rapprocher les filtres de leur contexte, vérifier la priorité des anomalies | Code inspecté, correction ciblée à définir |
+| Approvisionnement / fournisseurs | Plusieurs sous-onglets, formulaires repliables et historiques | Examiner accès achat, réception, dette ; conserver enchaînements et calcul automatique | Audit de parcours restant |
+| Paramètres / personnel | Formulaires de configuration et délégation existants | Prioriser consultation, modification explicite, confirmation et erreurs | Code inspecté, audit de parcours restant |
+| Rapports / Verify / documents | Impression et PDF doivent rester classiques | Vérifier lisibilité écran, aperçu, accès au document, sans modifier la composition PDF | Audit restant |
+| Responsive | CSS commun avec règles existantes selon modules | Ajustements écran seulement ; tests desktop, tablette, mobile et clavier | Correction candidate ; rendu réel à valider |
+
+## Critères de recette
+- Au premier écran : 3–5 indicateurs pertinents lorsque possible ; action principale immédiatement visible ; détails repliables et nommés.
+- Toutes les alertes critiques et erreurs restent explicites ; aucun état inconnu présenté comme zéro.
+- Aucune fonction supprimée, aucun champ obligatoire masqué dans un formulaire actif, aucun accès ajouté.
+- Vérifier au minimum les rôles Direction, production, ventes, comptabilité, consultation ; résolution 390 / 768 / 1280 px.
+- Parcours synthétiques : collecte multiple, alimentation (lot déduit, rapprochement sans double déduction, exception), entrée/mortalité, stock, devis → facture → paiement → remise, caisse, achats, clôture, consultation PDF.
+- Contrôler le diff backend à zéro, tester la syntaxe des assets et les régressions existantes, vérifier la version staging cible. Aucun script de migration ou d'écriture D1 pendant le déploiement.
+- Clôture du master audit seulement après recette de tous les parcours et validation visuelle Direction. La première tranche ne constitue pas la clôture du master audit.
