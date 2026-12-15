@@ -195,7 +195,7 @@ export async function mountERP(root,{getWriteHeaders}={}){
   for(const [k,label] of stockViews)if(modules.has(k)){const b=action(label,()=>select(k));b.setAttribute('aria-current',k===key?'page':'false');tabs.append(b);}
   if(modules.has('production')){const b=action('Gestion du cheptel',()=>select('production'));b.setAttribute('aria-current',key==='production'?'page':'false');tabs.append(b);}
   if(key==='production'&&modules.has('farm-inputs')&&permissions.has('finance.write')){const b=action('Achats de poules',()=>select('farm-inputs',{tab:'flock'}));tabs.append(b);}
-  target.prepend(tabs);
+  panel.insertBefore(tabs,target);
  }
  if(key==='orders'&&Number.isSafeInteger(options.caisses)&&options.caisses>0){const field=target.querySelector('input[name=caisses]');if(field){field.value=String(options.caisses);field.dispatchEvent(new Event('input'));}}
  if(options.back)target.prepend(action('Retour au dossier',()=>select('manage-orders',{id:options.back})));
