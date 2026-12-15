@@ -166,3 +166,36 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
 #erp .zp-flock-workspace .erp-kpis{grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
 }
 @media(max-width:600px){#erp .zp-flock-actions button{flex:1 1 100%}#erp .zp-flock-workspace{padding:12px}}
+
+/* Master UX audit, first tranche: common screen-only presentation.
+   No hiding of alerts, permission checks, fields, or workflow controls. */
+@media screen{
+#erp>.erp-main-panel{max-width:100%;min-width:0}
+#erp>.erp-main-panel>div{min-width:0}
+#erp>.erp-main-panel h2{font-size:clamp(1.35rem,2vw,1.8rem);margin-bottom:12px}
+#erp>.erp-main-panel h3{letter-spacing:-.012em}
+#erp>.erp-main-panel :is(.erp-report-detail,.zp-stock-form){margin-block:10px}
+#erp>.erp-main-panel :is(.erp-report-detail,.zp-stock-form)>summary{min-height:30px;line-height:1.5}
+#erp>.erp-main-panel :is(input,select,textarea):not([type=checkbox]):not([type=radio]){min-height:40px}
+#erp>.erp-main-panel label{line-height:1.35}
+#erp>.erp-main-panel .table-wrap{border:1px solid var(--rule);border-radius:6px}
+#erp>.erp-main-panel .table-wrap th{font-size:.82rem;vertical-align:bottom}
+#erp>.erp-main-panel .table-wrap td{font-size:.9rem;vertical-align:top}
+#erp>.erp-main-panel .table-wrap tbody tr:nth-child(even){background:#f8fafc}
+#erp>.erp-main-panel [role=alert]:empty,#erp>.erp-main-panel [role=status]:empty{margin:0}
+#erp .zp-production-today{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:16px;margin:12px 0}
+#erp .zp-production-today>h3{margin-top:0}
+#erp .zp-production-workspace .erp-kpis{grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr))}
+#erp .zp-production-workspace .erp-kpis article{box-shadow:none}
+#erp .zp-production-workspace .zp-stock-form{padding:14px}
+#erp .zp-dashboard-controls{background:#fff;border:1px solid var(--rule);border-left:3px solid #aa6500;border-radius:6px;padding:12px 16px;margin:12px 0}
+#erp .zp-dashboard-controls p{margin:6px 0}
+#erp .zp-quote-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));gap:12px;align-items:start}
+#erp .zp-quote-card{border:1px solid var(--rule);border-radius:8px;background:var(--surface);padding:16px;min-width:0}
+#erp .zp-quote-card h3{margin-top:0}
+#erp .zp-quote-card p{margin:8px 0}
+#erp .zp-quote-card :is(button,a){margin:4px 8px 4px 0}
+#erp .zp-quote-editor:not(:empty){border:1px solid var(--rule);border-radius:8px;background:var(--surface);padding:16px;margin-block:12px}
+#erp .zp-quote-editor form{max-width:720px}
+}
+@media(max-width:600px){#erp .zp-production-today{padding:12px}#erp .zp-production-workspace .erp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}#erp .zp-quote-card{padding:12px}#erp .zp-quote-editor:not(:empty){padding:12px}}
