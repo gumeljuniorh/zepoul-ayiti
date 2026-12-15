@@ -215,3 +215,21 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
 #erp .zp-cash-history article p{margin:6px 0}
 }
 @media(max-width:600px){#erp .zp-cash-summary,#erp .zp-cash-deposits{padding:12px}#erp .zp-cash-actions button{flex:1 1 100%}}
+
+/* Master UX audit — administrative and document consultation screens only. */
+@media screen{
+#erp .zp-admin-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:12px;align-items:start;margin:14px 0}
+#erp .zp-admin-card{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:16px;min-width:0;margin:12px 0}
+#erp .zp-admin-list .zp-admin-card{margin:0}
+#erp .zp-admin-card h3{margin-top:0}
+#erp .zp-admin-card p{margin:7px 0}
+#erp .zp-admin-workspace .zp-stock-form>form{max-width:800px}
+#erp .zp-verify-workspace .zp-admin-card{max-width:900px}
+#erp .zp-verify-workspace label{display:grid;gap:6px;margin:10px 0}
+#erp .zp-verify-workspace input[name=verification_token]{width:100%;max-width:640px}
+#erp .zp-verify-actions,#erp .zp-report-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}
+#erp .zp-verify-actions button{margin:0}
+#erp .zp-verify-workspace .table-wrap{max-width:100%}
+#erp .zp-report-workspace .table-wrap{margin-top:12px}
+}
+@media(max-width:600px){#erp .zp-admin-card{padding:12px}#erp .zp-verify-actions button{flex:1 1 100%}}
