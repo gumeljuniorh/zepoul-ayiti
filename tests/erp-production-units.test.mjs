@@ -12,7 +12,7 @@ test('one collection form submits crates, loose saleable eggs and rejects; husba
  const submit=el=>el.closest('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
  const qty=root.querySelector('[name=collection_caisses]');qty.value='17';root.querySelector('[name=collection_loose]').value='12';root.querySelector('[name=collection_rejected]').value='2';submit(qty);
  for(let i=0;i<50&&!requests.length;i++)await new Promise(r=>setTimeout(r,10));assert.equal(requests[0].caisses,17);assert.equal(requests[0].loose_eggs,12);assert.equal(requests[0].rejected_eggs,2);
- await new Promise(r=>setTimeout(r,30));const care=root.querySelector('details form');for(const i of care.querySelectorAll('input[type=number]'))i.value='0';submit(care.querySelector('input'));
+ await new Promise(r=>setTimeout(r,30));const care=root.querySelector('[name=feed_grams]').closest('form');for(const i of care.querySelectorAll('input[type=number]'))i.value='0';submit(care.querySelector('input'));
  for(let i=0;i<50&&requests.length<2;i++)await new Promise(r=>setTimeout(r,10));assert.equal(requests[1].action,'husbandry');assert.equal(requests[1].eggs,0);assert.equal(requests[1].rejected,0);
  }finally{globalThis.document=originalDocument;globalThis.fetch=originalFetch;dom.window.close()}
 });
