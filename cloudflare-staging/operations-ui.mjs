@@ -282,7 +282,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      }
     }
    }
-   if(row.invoice_id&&row.invoice_authentication==='pending')card.append(element('p','Facture émise · authentification automatique en attente. Actualisez le dossier.'));
+   if(row.invoice_id&&row.invoice_authentication==='pending')card.append(element('p','Facture : authentification en attente. Actualisez.'));
    if(row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')&&(!row.invoice_authentication||row.invoice_authentication==='valid')&&!(focused&&(data.documents||[]).some(d=>d.kind==='invoice'&&d.rid===row.invoice_id&&d.original)))invoiceActions(card,row.invoice_id,row.invoice_reference);
    if(row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')&&filters.invoiceAuthHeaders&&!row.invoice_authentication&&!(focused&&(data.documents||[]).some(d=>d.kind==='invoice'&&d.rid===row.invoice_id&&d.original))){const auth=element('button','Authentifier la facture'),panel=element('div');auth.type='button';auth.onclick=async()=>{auth.disabled=true;try{const {renderInvoiceAuthentication}=await import('./verify-admin.mjs');await renderInvoiceAuthentication(panel,{id:row.invoice_id,reference:row.invoice_reference,getWriteHeaders:filters.invoiceAuthHeaders})}catch(e){panel.textContent=e.message;auth.disabled=false}};card.append(auth,panel);}
    if(row.status==='draft'&&!row.invoice_id){
@@ -293,7 +293,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    const fmt=n=>(n/100).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' HTG';
    
    if(row.next_action==='collect'&&row.hold_state!=='expired'){
-    card.append(element('p','Remise bloquée jusqu’au règlement intégral, livraison comprise.'));
+    card.append(element('p','Paiement intégral requis avant remise (livraison comprise).'));
     action(card,'Encaisser le paiement','receipt',['reference','amount','cash'],{...row,balance:row.balance_due});
    }
    if(row.next_action==='refund'&&row.advance_centimes>row.retained){
@@ -475,7 +475,7 @@ function renderCompactFinance(root,key,data,filters,reload,recognize){
   if(!first)root.append(element('p',page?'Revenez à la page précédente.':'Aucune opération sur cette période.'));
   return;
  }else{
-  root.append(element('p','Une ligne principale par écriture. Ouvrez une pièce pour voir les comptes débités et crédités.'));
+  root.append(element('p','Ouvrez une écriture pour voir le débit et le crédit.'));
   for(const row of data.rows){const panel=element('details');panel.className='erp-report-detail';const prefix=String(row.source_ref).split(':')[0],names={'invoice':'Vente comptabilisée','order-cash':'Encaissement / remboursement','payment':'Paiement client','expense':'Dépense réglée','input-buy':'Achat de fournitures','input-pay':'Paiement fournisseur','input-use':'Consommation de stock','vendor-advance':'Avance fournisseur','vendor-apply':'Imputation d’avance','after-sale':'Après-vente','cash-bank-out':'Retrait vers banque','cash-bank-in':'Dépôt bancaire confirmé','fin':'Financement','dep':'Amortissement','stock':'Mouvement de stock','reversal':'Contrepassation'};const title=element('summary',date(row.day)+' · '+(names[prefix]||'Écriture comptable')+' · '+fmt(row.debit)+' · '+(row.status==='posted'?'Validée':'Brouillon'));panel.append(title,element('p','Référence : '+row.source_ref),element('p','Total débit : '+fmt(row.debit)+' · Total crédit : '+fmt(row.credit)+(row.debit!==row.credit?' · Écart à corriger':'')),table(['Compte','Code','Débit','Crédit'],row.lines.map(l=>[l.account_name,l.account_code,fmt(l.debit),fmt(l.credit)])));root.append(panel)}
  }
  if(!data.rows.length)root.append(element('p','Aucune opération sur cette période.'));
