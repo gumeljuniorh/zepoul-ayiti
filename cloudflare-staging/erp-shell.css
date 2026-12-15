@@ -233,3 +233,16 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
 #erp .zp-report-workspace .table-wrap{margin-top:12px}
 }
 @media(max-width:600px){#erp .zp-admin-card{padding:12px}#erp .zp-verify-actions button{flex:1 1 100%}}
+
+/* Master UX final review — warning visibility and payment overview. */
+@media screen{
+#erp .zp-visible-warning{border:1px solid #d3b37d;border-left:4px solid #9a6200;border-radius:6px;background:#fff9ee;padding:12px 14px;color:#684500;grid-column:1/-1}
+#erp .zp-encashments-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-block:12px}
+#erp .zp-encashments-tabs button[aria-pressed=true]{background:var(--navy-dark);border-color:var(--navy-dark);color:white}
+#erp .zp-encashments-totals{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;border:1px solid var(--rule);background:var(--surface);border-radius:8px;padding:14px}
+#erp .zp-encashments-totals dd{margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+#erp .zp-encashments-workspace .zp-order-amounts{margin-block:12px;padding:10px;border:1px solid var(--rule);border-radius:6px}
+#erp .zp-encashments-workspace .zp-order-amounts dd{text-align:right}
+#erp .zp-encashments-workspace .records>p{grid-column:1/-1}
+}
+@media(max-width:600px){#erp .zp-encashments-tabs button{flex:1 1 45%}#erp .zp-encashments-totals{grid-template-columns:1fr;gap:5px}#erp .zp-encashments-totals dd{text-align:left;margin-bottom:8px}}
