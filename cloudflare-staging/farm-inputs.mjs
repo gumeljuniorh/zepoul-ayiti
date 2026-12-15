@@ -24,11 +24,11 @@ export function renderDepotSummary(root,data){const panel=el('details');panel.op
 
 export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='depot',notice='',next=null}){
  const financial=permissions.has('finance.read'),stockWrite=permissions.has('stock.write')&&typeof getWriteHeaders==='function',financeWrite=permissions.has('finance.write')&&typeof getWriteHeaders==='function';
- const status=el('p');status.setAttribute('role','status');root.classList.add('zp-stock-workspace','zp-stock-depot');root.replaceChildren(el('h2','Stocks et approvisionnements'),el('p','Stock disponible et opérations du dépôt.'),status);status.textContent='Chargement…';
+ const status=el('p');status.setAttribute('role','status');root.classList.add('zp-stock-workspace','zp-stock-depot');root.replaceChildren(el('h2','Stocks et approvisionnements'),status);status.textContent='Chargement…';
  const api='/api/admin/farm-inputs';const r=await fetch(api,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Stock indisponible');const d=await r.json();if(!d.success)throw Error('Stock indisponible');status.textContent=notice;
  const funds=Object.fromEntries((d.funding||[]).map(r=>[r.code,r.balance_centimes]));
- if(financial){const panel=el('section');panel.append(el('h3','Soldes comptabilisés'),el('p','Caisse : '+money(funds['101'])+' · Banque HTG : '+money(funds['102'])),el('p','Vérifier le solde réel et le rapprochement avant toute dépense.'));root.append(panel)}
- const workspace=el('div'),tabs=el('div');workspace.className='zp-stock-tabs-content';tabs.className='erp-accounting-tabs';tabs.setAttribute('role','tablist');root.append(tabs,workspace);
+ const balances=financial?el('details'):null;if(balances){balances.className='erp-report-detail';balances.append(el('summary','Soldes comptabilisés'),el('p','Caisse : '+money(funds['101'])+' · Banque HTG : '+money(funds['102'])),el('p','Vérifier le solde réel et le rapprochement avant toute dépense.'));}
+ const workspace=el('div'),tabs=el('div');workspace.className='zp-stock-tabs-content';tabs.className='erp-accounting-tabs';tabs.setAttribute('role','tablist');root.append(tabs,workspace);if(balances)root.append(balances);
  const groups={};const labels={depot:'Dépôt',flock:'Cheptel',orders:'Approvisionnement',history:'Historique'};
  const selected=tab;let active=Object.hasOwn(labels,selected)?selected:'depot';
  const activate=key=>{active=key;for(const [k,g] of Object.entries(groups)){g.panel.hidden=k!==key;g.button.setAttribute('aria-selected',String(k===key));}};
@@ -117,10 +117,12 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   }catch(error){result.textContent=error.message||'Enregistrement indisponible.'}finally{submit.disabled=false}});
   return section;
  }
- const flockSection=el('details');flockSection.open=true;flockSection.append(el('summary','Cheptel · achats de poules pondeuses'),el('p',d.flock?'Effectif vivant actuel : '+d.flock.after_count+' poules.':'Effectif initial non confirmé. Confirmez le comptage physique dans Production, avant la réception de nouvelles poules.'),el('p','Réception = cheptel et compte 150 mis à jour. Pas de double saisie.'));
+ const flockSection=el('section');flockSection.className='zp-daily-entry';flockSection.append(el('h3','Achats de poules'));if(!d.flock)flockSection.append(el('p','Effectif initial à confirmer dans Production avant réception.'));
+ if(d.flockWrite&&financeWrite&&d.flock){const purchase=form('Réception d’un achat de poules','flock-purchase',[['hen_supplier','Fournisseur','select',opts(d.suppliers,x=>x.name)],['hen_reference','Référence facture / reçu fournisseur','text'],['hen_lot','Identification du lot','text'],['hen_breed','Race / type de poule','text'],['hen_count','Nombre de poules reçues','text','decimal'],['hen_unit_price','Prix par poule (HTG)','text','decimal'],['transport_cost','Transport facturé avec l’achat (HTG)','text','decimal',true,'0'],['other_cost','Autres frais directs facturés (HTG)','text','decimal',true,'0'],['hen_settlement','Mode de règlement','select',{'101':'Caisse','102':'Banque HTG','201':'À crédit'}]],v=>{const quantity=scaled(v.hen_count,0),cost=BigInt(quantity)*BigInt(scaled(v.hen_unit_price,2));if(!quantity||cost<1n||cost>1000000000n)throw Error('Vérifiez quantité et prix.');return {day:day(),supplier_id:v.hen_supplier,reference:v.hen_reference,lot:v.hen_lot,breed:v.hen_breed,quantity,...acquisitionCost(Number(cost),optionalMoney(v.transport_cost),optionalMoney(v.other_cost)),settlement_account:v.hen_settlement,received:true}});flockSection.append(purchase);if(active==='flock')purchase.open=true;}
+ if(d.flock)flockSection.append(el('p','Effectif vivant : '+d.flock.after_count+' poules.'));
  if(d.testFeed?.length&&financeWrite&&d.flockWrite){
-  const review=el('section');
-  review.append(el('h3','Préouverture · anciennes données de test'),el('p','Ce classement documente une simulation. Il ne déduit aucun aliment, ne modifie aucun coût et ne valide pas la consommation pour la migration.'));
+  const review=el('details');
+  review.append(el('summary','Préouverture · anciennes données de test'),el('p','Ce classement documente une simulation. Il ne déduit aucun aliment, ne modifie aucun coût et ne valide pas la consommation pour la migration.'));
   for(const row of d.testFeed){
    const card=el('article');
    card.append(el('p',row.day+' · Quantité déclarée dans le test : '+qty(row.feed_grams)+' kg · Aucune sortie associée.'));
@@ -144,7 +146,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   flockSection.append(review);
  }
  flock.append(flockSection);if(d.flockCoverage){const detail=el('details');detail.append(el('summary','Effectif par lot'),table('Lots suivis',['Lot','Type','Reçues','Mortalités','Sorties','Vivantes'],[...(d.flockLots||[]).map(l=>[l.lot,l.breed,l.received,l.deaths,l.exits,l.living]),['Non identifié','Effectif antérieur / autres entrées','—','—','—',d.flockCoverage.unattributed]]),el('p','Les anciens effectifs restent non attribués tant qu’un inventaire par lot n’a pas été confirmé.'));flockSection.append(detail);}
- if(d.flockWrite&&financeWrite&&d.flock){flockSection.append(form('Réception d’un achat de poules','flock-purchase',[['hen_supplier','Fournisseur','select',opts(d.suppliers,x=>x.name)],['hen_reference','Référence facture / reçu fournisseur','text'],['hen_lot','Identification du lot','text'],['hen_breed','Race / type de poule','text'],['hen_count','Nombre de poules reçues','text','decimal'],['hen_unit_price','Prix par poule (HTG)','text','decimal'],['transport_cost','Transport facturé avec l’achat (HTG)','text','decimal',true,'0'],['other_cost','Autres frais directs facturés (HTG)','text','decimal',true,'0'],['hen_settlement','Mode de règlement','select',{'101':'Caisse','102':'Banque HTG','201':'À crédit'}]],v=>{const quantity=scaled(v.hen_count,0),cost=BigInt(quantity)*BigInt(scaled(v.hen_unit_price,2));if(!quantity||cost<1n||cost>1000000000n)throw Error('Vérifiez quantité et prix.');return {day:day(),supplier_id:v.hen_supplier,reference:v.hen_reference,lot:v.hen_lot,breed:v.hen_breed,quantity,...acquisitionCost(Number(cost),optionalMoney(v.transport_cost),optionalMoney(v.other_cost)),settlement_account:v.hen_settlement,received:true}}));}
+
  const orderPanel=el('details');orderPanel.append(el('summary','Commandes et avances de poules'));flockSection.append(orderPanel);const fpo=d.flockOrders||[],openOrders=fpo.filter(x=>x.remaining>0);
  if(d.flockWrite&&financeWrite){
  orderPanel.append(form('Commander des poules','flock-po',[['fpo_supplier','Fournisseur','select',opts(d.suppliers,x=>x.name)],['fpo_ref','Référence commande fournisseur','text'],['fpo_breed','Race / type','text'],['fpo_qty','Nombre commandé','text','decimal'],['fpo_price','Prix unitaire HTG','text','decimal'],['fpo_due','Date de réception prévue','date',null,false,day()]],v=>({day:day(),due:v.fpo_due,supplier_id:v.fpo_supplier,reference:v.fpo_ref,breed:v.fpo_breed,quantity:scaled(v.fpo_qty,0),unit_centimes:scaled(v.fpo_price,2)})));
@@ -217,7 +219,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
     ['po_day','Commande du','date',null,false,day()],['po_due','Échéance fournisseur','date'],['po_quantity','Quantité commandée','text','decimal'],['po_price','Prix unitaire convenu (HTG)','text','decimal']
    ],v=>({supplier_id:v.po_supplier,item_id:v.po_item,day:v.po_day,due:v.po_due,quantity:scaled(v.po_quantity,3),price:scaled(v.po_price,2)})));
   }
-  const proposals=el('section');proposals.append(el('h3','Propositions de réapprovisionnement'));panel.append(proposals);
+  const proposals=el('details');proposals.append(el('summary','Propositions de réapprovisionnement'));
   try{
    const response=await fetch(api+'?view=replenishment',{credentials:'same-origin',cache:'no-store'}),plan=await response.json();
    if(!response.ok||plan.success!==true||plan.readOnly!==true||plan.asOf!==day()||!Array.isArray(plan.rows))throw Error();
@@ -250,6 +252,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
     item.append(form('Réception sur commande','receive',[['delivery_day','Date de réception','date',null,false,day()],['delivered','Quantité reçue ('+units[p.unit]+')','text','decimal',false,String(p.remaining/1000)],['delivery_bag_kg','Poids réel d’un sac (kg, facultatif)','text','decimal',true],['delivery_ref','Justificatif de réception','text'],['delivery_lot','Lot','text',null,true],['delivery_expiry','Péremption','date',null,true]],v=>({po:p.id,day:v.delivery_day,quantity:scaled(v.delivered,3),...(v.delivery_bag_kg?{grams_per_bag:scaled(v.delivery_bag_kg,3)}:{}),reference:v.delivery_ref,lot:v.delivery_lot,expiry:v.delivery_expiry||null,received:true}),p.unit));
    }
   }
+  panel.append(proposals);
  }
  const overview=el('section');overview.className='zp-stock-current';const indicators=el('div');indicators.className='erp-kpis';
  const low=x=>x.on_hand_milli-x.expired_milli<=x.threshold_milli;
@@ -266,7 +269,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  const show=()=>{const rows=d.items.filter(x=>(!category.value||x.category===category.value)&&(!alerts.value||alerts.value==='low'&&low(x)||alerts.value==='expired'&&x.expired_milli>0)&&normalize(x.name).includes(normalize(search.value.trim())));
   result.replaceChildren(table('Inventaire des intrants',['Article','Disponible non expiré','Unité','Alerte','Stock physique','Expiré','Catégorie',...(financial?['Valeur HTG']:[])],rows.map(x=>[x.name,qty(x.on_hand_milli-x.expired_milli),units[x.unit],low(x)?'Stock faible':'OK',qty(x.on_hand_milli),qty(x.expired_milli),cats[x.category],...(financial?[money(x.value_centimes)]:[])])));
   count.textContent=rows.length+' article(s) affiché(s) sur '+d.items.length+'.';};
- search.addEventListener('input',show);category.addEventListener('change',show);alerts.addEventListener('change',show);overview.append(filters,count,result);show();depot.prepend(overview);
+ search.addEventListener('input',show);category.addEventListener('change',show);alerts.addEventListener('change',show);overview.append(filters,count,result);show();depot.append(overview);
  history.append(table('Achats et lots',['Article','Fournisseur','Date','Référence','Lot','Expiration','Quantité achetée','Solde physique','Poids par sac / équivalent',...(financial?['Marchandises','Transport','Autres frais','Montant achat','Valeur restante','Dette']:[])],d.lots.map(x=>[x.item_name,x.supplier_name,x.day,x.reference,x.lot||'—',x.expiry||'—',qty(x.quantity_milli)+' '+units[x.unit],qty(x.available_milli),['kg','g'].includes(x.unit)?bagBalance(x):'—',...(financial?[money(x.goods_centimes),money(x.transport_centimes),money(x.other_centimes),money(x.cost_centimes),money(x.value_centimes),money(x.payable_centimes)]:[])])));
  history.append(table('Historique des sorties',['Article','Date','Quantité','Mouvement','Justification',...(financial?['Coût']:[])],d.issues.map(x=>[x.item_name,x.day,qty(x.quantity_milli)+' '+units[x.unit],x.kind==='loss'?'Perte':'Consommation',x.reason,...(financial?[money(x.cost_centimes)]:[])])));
  if(financial)history.append(table('Paiements fournisseurs',['Fournisseur','Article','Date','Montant','Référence'],d.payments.map(x=>[x.supplier_name,x.item_name,x.day,money(x.amount_centimes),x.reference])));
