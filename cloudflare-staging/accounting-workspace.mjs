@@ -189,14 +189,20 @@ async function mountOpeningBalances(root,{getWriteHeaders,isDirector=false,selec
     body.append(cards([['Immobilisations brutes',draft.gross],['Apports identifiés',draft.funding],['Amortissements antérieurs',draft.prior],['Écart brut',draft.gross-draft.funding]]));
     if(draft.issues.length){const list=el('ul');draft.issues.forEach(x=>list.append(el('li',x)));body.append(el('h4','Contrôles à résoudre'),list);}
    }
-   if(!editable){if(draft){body.append(el('h4','Immobilisations'),table(['Désignation','Montant d’origine','HTG','Mise en service','Justificatif'],draft.assets.map(x=>[x.label,x.original+' '+x.currency,money(x.htg_centimes),displayDate(x.service_day),x.evidence_ref])),el('h4','Apports'),table(['Investisseur','Montant d’origine','HTG','Date','Justificatif'],draft.contributions.map(x=>[x.name,x.original+' '+x.currency,money(x.htg_centimes),displayDate(x.day),x.evidence_ref])));}if(d.posted)body.append(el('p','Date de reprise : '+displayDate(d.posted.day)+' · Référence : opening:'+d.posted.id));return;}
-   const f=el('form'),day=input('date',draft?.day||''),groups={},msg=el('p');day.max=d.day;msg.setAttribute('role','status');
+   const savedView=el('div');
+   if(draft){
+    const fx=x=>x.currency==='USD'?[x.rate?'Taux : '+x.rate:'HTG payé/reçu : '+(x.actual_htg||'—'),x.fx_source].filter(Boolean).join(' · '):'Sans conversion';
+    savedView.append(el('p','Date de reprise : '+(displayDate(draft.day)||'—')),el('h4','Immobilisations historiques'),table(['Désignation','Nature','Montant d’origine','HTG','Mise en service','Durée (mois)','Valeur résiduelle HTG','Amortissements antérieurs','Conversion / source','Justificatif'],draft.assets.map(x=>[x.label,x.account_code==='151'?'Bâtiment':'Équipements',x.original+' '+x.currency,money(x.htg_centimes),displayDate(x.service_day),x.useful_months_input,x.residual,money(x.prior_centimes),fx(x),x.evidence_ref])),el('h4','Apports historiques'),table(['Investisseur','Montant d’origine','HTG','Date','Qualification','Conversion / source','Justificatif'],draft.contributions.map(x=>[x.name,x.original+' '+x.currency,money(x.htg_centimes),displayDate(x.day),x.classification==='capital'?'Capitaux propres confirmés':'À confirmer',fx(x),x.evidence_ref])));
+   }
+   if(!editable){if(draft)body.append(savedView);if(d.posted)body.append(el('p','Référence : opening:'+d.posted.id));return;}
+   let editing=!draft;
+   const editor=el('div'),f=el('form'),day=input('date',draft?.day||''),groups={},msg=el('p');day.max=d.day;msg.setAttribute('role','status');
    f.append(label('Date réelle de reprise comptable (JJ/MM/AAAA)',day),el('p','Le coût est exprimé en HTG. Pour une devise USD, renseignez soit le taux historique justifié, soit le montant HTG effectivement payé, et sa source. N’utilisez pas un taux estimatif non vérifié pour valider.'));
    const save=el('button','Enregistrer le brouillon');save.type='submit';const ack=input('checkbox'),approve=btn('Valider et comptabiliser',async()=>{
-    if(busy||dirty||!ack.checked||!draft?.ready)return;
+    if(busy||editing||dirty||!ack.checked||!draft?.ready)return;
     busy=true;approve.disabled=save.disabled=true;
     try{await post({action:'post',revision:d.revision,confirmed:true});await load('Reprise historique comptabilisée. Consultez États financiers et le journal général.');}
-    catch(e){msg.textContent=e.message;approve.disabled=dirty||!ack.checked||!draft?.ready;save.disabled=false;}finally{busy=false}
+    catch(e){msg.textContent=e.message;approve.disabled=editing||dirty||!ack.checked||!draft?.ready;save.disabled=false;}finally{busy=false}
    });let dirty=false;
    const changed=()=>{dirty=true;approve.disabled=true;ack.checked=false;};
    function row(kind,data={}){
@@ -236,13 +242,15 @@ async function mountOpeningBalances(root,{getWriteHeaders,isDirector=false,selec
     }));
     for(const x of draft?.[kind]||[])rows.append(row(kind,x));f.append(section);
    }
-   f.append(save,msg);f.addEventListener('input',changed);f.addEventListener('change',changed);
-   f.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;save.disabled=approve.disabled=true;
+   f.append(save);if(draft)f.append(btn('Annuler les modifications',()=>{if(busy)return;if(pending){msg.textContent='Réessayez la sauvegarde ou actualisez la page pour vérifier son résultat.';return;}if(!dirty||confirm('Abandonner les modifications non enregistrées ?'))void load();}));f.addEventListener('input',changed);f.addEventListener('change',changed);
+   f.onsubmit=async e=>{e.preventDefault();if(busy||!editing)return;busy=true;save.disabled=approve.disabled=true;
     try{await post({action:'save',revision:d.revision,day:readDate(day),assets:groups.assets.map(x=>x.read()),contributions:groups.contributions.map(x=>x.read())});await load('Brouillon enregistré et contrôles actualisés.');}
-    catch(e){msg.textContent=e.message;save.disabled=false;approve.disabled=dirty||!ack.checked||!draft?.ready;}finally{busy=false}
+    catch(e){msg.textContent=e.message;save.disabled=false;approve.disabled=editing||dirty||!ack.checked||!draft?.ready;}finally{busy=false}
    };
-   body.append(f);
-   const approval=el('section');approval.append(el('h4','Validation Direction'),label('Je confirme les justificatifs, la qualification en capitaux propres, la date de reprise et les amortissements antérieurs. Cette validation verrouille le dossier.',ack),approve);ack.disabled=!draft?.ready;approve.disabled=true;ack.onchange=()=>approve.disabled=dirty||!ack.checked||!draft?.ready||busy;body.append(approval);
+   const approval=el('section');approval.append(el('h4','Validation Direction'),label('Je confirme les justificatifs, la qualification en capitaux propres, la date de reprise et les amortissements antérieurs. Cette validation verrouille le dossier.',ack),approve);
+   const showEditor=()=>{editing=true;ack.checked=false;ack.disabled=true;approve.disabled=true;approval.remove();editor.replaceChildren(f);day.focus();status.textContent='Mode modification — enregistrez le brouillon avant de le valider.';msg.textContent='';};
+   if(draft){savedView.prepend(btn('Modifier le brouillon',()=>{if(!busy)showEditor();}));editor.append(savedView);}else editor.append(f);
+   body.append(editor,msg);ack.disabled=editing||!draft?.ready;approve.disabled=true;ack.onchange=()=>approve.disabled=editing||dirty||!ack.checked||!draft?.ready||busy;if(draft)body.append(approval);
    body.append(el('p','Les stocks, créances, dettes et disponibilités initiales nécessitent leurs registres et rapprochements dédiés. Ils ne sont pas comptabilisés par ce formulaire.'));
   }catch(e){status.textContent=e.message||'Dossier indisponible.';}
  }
