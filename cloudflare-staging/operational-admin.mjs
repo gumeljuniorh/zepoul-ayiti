@@ -33,6 +33,7 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
   const today=dateHT(),row=data.records.find(x=>x.day===today),recorded=row?.active_hens!=null,feed=recorded&&Number.isSafeInteger(row.feed_grams)?row.feed_grams:null;
   const overview=node('section','');overview.className='zp-production-today';
   overview.append(node('h3','Aujourd’hui · '+dateFR(today)),stockCards([['Poules vivantes',Number.isSafeInteger(data.flock?.current?.after_count)?stockNum.format(data.flock.current.after_count):'À confirmer'],['Œufs commercialisables',Number.isSafeInteger(row?.saleable_eggs)?commercialCaisses(row.saleable_eggs):'Non saisi'],['Aliments consommés',feed===null?'Non saisi':new Intl.NumberFormat('fr-HT',{maximumFractionDigits:3}).format(feed/1000)+' kg'],['Suivi de l’élevage',recorded?'Enregistré':'À enregistrer']]));
+  if(recorded&&['exception','legacy'].includes(row.feed_trace_state)){const warning=node('p',row.feed_trace_state==='exception'?'Alimentation du jour : exception à contrôler. Coût complet non confirmé.':'Alimentation du jour : historique non rapproché.');warning.className='zp-visible-warning';overview.append(warning);}
   root.append(overview);
   if(typeof getWriteHeaders==='function'){
    const collect=node('details',''),care=node('details','');collect.className=care.className='zp-stock-form';
