@@ -59,3 +59,8 @@ Tranche 3 déployée (run 49571454021, version abc84a73-d43a-4f8c-9df3-274563fdd
 - Tests : Chromium sur données fictives, trois largeurs (390, 768, 1280 px), cinq écrans (Production, Caisse, Personnel, Verify, Encaissements). Aucun appel vers le vrai ERP. Les tests ne remplacent pas la recette des parcours complets sur la session authentifiée.
 - Test de collecte et suivi quotidien : sélection du formulaire par champ alimentation, plutôt que sa position dans l'ancien écran.
 Statut : corrections candidates et recette technique à exécuter. Validation Direction et recette visuelle intégrale toujours nécessaires.
+
+## Tranche 5 — continuité de navigation et recette étendue
+Tranche 4 validée et déployée sur Staging (run 49572992619, version 5de2451b-af44-4dc3-aae6-43c7c8dd22fb). Résultats : 9 + 12 tests frontend, dont Chromium sur cinq écrans et trois largeurs, et 226 tests backend ; 247 réussis, 0 échec, 0 ignoré.
+Constat complémentaire : les raccourcis de stock et du cheptel étaient ajoutés dans le conteneur que le module reconstruit après une opération. Le déplacement de cette barre dans son parent visuel conserve les mêmes routes et permissions lors du rafraîchissement. Aucun changement de traitement de collecte ou de données.
+Recette candidate : 15 configurations d'écran (dont la navigation ERP complète) à trois largeurs, soit 45 configurations ; contrôle des alertes, de l'absence de débordement horizontal et du maintien des raccourcis après une collecte simulée, sans connexion au vrai ERP. La validation manuelle Direction dans une session authentifiée reste distincte.
