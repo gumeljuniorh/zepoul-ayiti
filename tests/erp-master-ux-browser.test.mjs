@@ -6,6 +6,17 @@ const require=createRequire(process.env.ZEPOUL_BROWSER_TEST_DEPS||'/tmp/zepoul-b
 const {chromium}=require('playwright-core');
 const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date());
 const screens={
+ inventory:{module:'operational-admin',call:"renderOperational(root,'inventory')",fn:'renderOperational',heading:'Inventaire quotidien',required:['Disponible à la vente','Stock physique enregistré']},
+ depot:{module:'farm-inputs',call:"renderFarmInputs(root,{permissions:new Set(['stock.read'])})",fn:'renderFarmInputs',heading:'Stocks et approvisionnements',required:['Dépôt','Cheptel','Approvisionnement']},
+ quotes:{module:'quotes-admin',call:"renderQuotes(root,{canWrite:true})",fn:'renderQuotes',heading:'Devis',required:['Nouveau devis','Rechercher les devis','Aucun devis.']},
+ customers:{module:'commercial-admin',call:"renderCommercial(root,'customers')",fn:'renderCommercial',heading:'Clients',required:['Rechercher','Effacer la recherche']},
+ invoices:{module:'operational-admin',call:"renderOperational(root,'invoices')",fn:'renderOperational',heading:'Factures',required:['Filtrer','Effacer les filtres']},
+ suppliers:{module:'operations-ui',call:"renderWorkspace(root,'suppliers',new Set(['commercial.read']))",fn:'renderWorkspace',heading:'Fournisseurs',required:['Rechercher un fournisseur','Aucun enregistrement.']},
+ settings:{module:'settings-admin',call:"renderSettings(root,{})",fn:'renderSettings',heading:'Paramètres',required:['Configuration actuelle','Modifier le tarif et la durée de vérification']},
+ statement:{module:'statements',call:"renderStatement(root,'trial')",fn:'renderStatement',heading:'Balance générale',required:['Exporter CSV']},
+ accounting:{module:'accounting-workspace',call:"renderAccounting(root,{permissions:new Set(['finance.read'])})",fn:'renderAccounting',heading:'Comptabilité',required:['Vue d’ensemble','Cahier comptable','Graphiques financiers et tendances']},
+ shell:{module:'erp-admin',call:"mountERP(root,{getWriteHeaders:async()=>({})})",fn:'mountERP',heading:'Production',required:['Achats de poules','Consommation alimentaire et suivi quotidien']},
+
  production:{module:'operational-admin',call:"renderOperational(root,'production',{getWriteHeaders:async()=>({}),isDirector:true})",fn:'renderOperational',heading:'Production',required:['Consommation alimentaire et suivi quotidien','Enregistrer une collecte','Alimentation du jour : exception à contrôler. Coût complet non confirmé.']},
  cash:{module:'quotes-admin',call:"renderCashRegister(root,{getWriteHeaders:async()=>({})})",fn:'renderCashRegister',heading:'Caisse · Ouverture et dépôts',required:['État de la caisse','Caisse non ouverte','Ouvrir la caisse']},
  staff:{module:'staff-admin',call:"mountStaff(root,{staffId:'self',getWriteHeaders:async()=>({})})",fn:'mountStaff',heading:'Utilisateurs et permissions',required:['Direction test','Production test','Modifier les accès']},
@@ -21,12 +32,20 @@ test('responsive presentation and critical controls in isolated Chromium fixture
   await page.route('**/*',async route=>{
    const u=new URL(route.request().url()),p=u.pathname;
    if(u.hostname!=='erp-fixture.test')return route.abort();
-   if(p==='/erp')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="fr"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/erp-shell.css"></head><body><header class="top"><h1>ZEPOUL AYITI</h1><a>Déconnexion</a></header><main id="erp"><section class="erp-main-panel"><div id="screen"></div></section></main><script type="module">import {'+screen.fn+'} from "/'+screen.module+'.mjs";const root=document.querySelector("#screen");await '+screen.call+';root.dataset.ready="yes";</script></body></html>'});
+   if(p==='/erp')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="fr"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/erp-shell.css"></head><body><header class="top"><h1>ZEPOUL AYITI</h1><a>Déconnexion</a></header><main id="erp"><section class="erp-main-panel"><div id="screen"></div></section></main><script type="module">import {'+screen.fn+'} from "/'+screen.module+'.mjs";const root=document.querySelector('+JSON.stringify(key==='shell'?'#erp':'#screen')+');await '+screen.call+';root.dataset.ready="yes";</script></body></html>'});
    if(/^\/[a-z0-9-]+\.(mjs|css)$/.test(p))return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(new URL('../cloudflare-staging'+p,import.meta.url))});
    if(/^\/verification\/[a-z0-9-]+\.mjs$/.test(p))return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('..'+p,import.meta.url))});
-   if(route.request().method()!=='GET'){writes.push(p);return route.abort();}
+   if(route.request().method()!=='GET'){writes.push(p);if(key==='shell'&&p==='/api/admin/production'&&route.request().postDataJSON().action==='collection')return route.fulfill({json:{success:true}});return route.abort();}
    let data={success:true};
-   if(p==='/api/admin/production')data={...data,records:[{day:today,active_hens:3000,feed_grams:330000,feed_trace_state:'exception',eggs:2400,saleable_eggs:2400,rejected:0}],collections:[],flock:{current:{after_count:3000},houses:[],lots:[],locations:[],totals:{}}};
+   if(p==='/api/admin/me')data={...data,staff:{id:'self',role:'director',display_name:'Direction test'},permissions:['stock.read','stock.write','finance.write','finance.read']};
+   else if(p==='/api/admin/inventory')data={...data,from:today.slice(0,7)+'-01',to:today,current:{physical_eggs:900,reserved_eggs:300,available_eggs:600},records:[]};
+   else if(p==='/api/admin/quotes')data={...data,rows:[],defaultPriceCentimes:50000};
+   else if(p==='/api/admin/customers')data={...data,rows:[],nextOffset:null};
+   else if(p==='/api/admin/invoices')data={...data,records:[]};
+   else if(p==='/api/admin/settings')data={...data,defaults:{revision:1,quotePriceCentimes:50000,verifyMonths:6}};
+   else if(p==='/api/admin/statements')data={...data,currency:'HTG',rows:[]};
+   else if(p==='/api/admin/finance')data={...data,from:today.slice(0,7)+'-01',to:today,account:'all',accounts:[],financial:{revenue:0,charges:0,cogs:0},previous:{revenue:0,charges:0},controls:{unvalued_movements:0,pending_postings:0},cashTrends:[],trends:[],expenses:[]};
+   else if(p==='/api/admin/production')data={...data,records:[{day:today,active_hens:3000,feed_grams:330000,feed_trace_state:'exception',eggs:2400,saleable_eggs:2400,rejected:0}],collections:[],flock:{current:{after_count:3000},houses:[],lots:[],locations:[],totals:{}}};
    else if(p==='/api/admin/farm-inputs')data={...data,lots:[],issues:[],items:[],suppliers:[],payments:[]};
    else if(p==='/api/admin/cash-register'&&u.searchParams.get('section')==='bank-requests')data={...data,day:today,rows:[],requests:[],sales:false};
    else if(p==='/api/admin/cash-register')data={...data,day:today,book_centimes:4050000,summary:{withdrawn:0,deposited:0,in_transit:0},rows:[],events:[],regularizations:[]};
@@ -37,14 +56,22 @@ test('responsive presentation and critical controls in isolated Chromium fixture
    return route.fulfill({json:data});
   });
   try{
-   await page.goto('https://erp-fixture.test/erp');
-   await page.locator('#screen[data-ready=yes]').waitFor({timeout:10000});
+   await page.goto('https://erp-fixture.test/erp'+(key==='shell'?'#production':''));
+   await page.locator((key==='shell'?'#erp':'#screen')+'[data-ready=yes]').waitFor({timeout:10000});
    await page.getByRole('heading',{name:screen.heading,exact:true}).first().waitFor();
    for(const label of screen.required)assert.ok(await page.getByText(label,{exact:true}).first().isVisible(),key+' '+width+' '+label);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),key+' horizontal overflow at '+width);
    if(key==='production'){await page.getByText('Consommation alimentaire et suivi quotidien',{exact:true}).click();assert.ok(await page.locator('[name=feed_grams]').isVisible());}
    if(key==='staff'){await page.getByText('Modifier les accès',{exact:true}).click();assert.ok(await page.getByRole('button',{name:'Mettre à jour les accès'}).last().isVisible());}
-   assert.deepEqual(errors,[],key+' runtime errors');assert.deepEqual(writes,[],key+' unexpected write');
+   if(key==='shell'){
+    const nav=page.locator('.zp-stock-nav');assert.equal(await nav.count(),1);
+    await page.getByText('Enregistrer une collecte',{exact:true}).first().click();
+    await page.locator('[name=collection_caisses]').fill('1');
+    await page.locator('form').filter({has:page.locator('[name=collection_caisses]')}).getByRole('button',{name:'Enregistrer la collecte'}).click();
+    await page.waitForFunction(()=>document.querySelector('[name=collection_caisses]')?.value==='0');
+    assert.equal(await nav.count(),1);assert.ok(await nav.getByRole('button',{name:'Achats de poules'}).isVisible());
+   }
+   assert.deepEqual(errors,[],key+' runtime errors');assert.deepEqual(writes,key==='shell'?['/api/admin/production']:[],key+' unexpected write');
   }finally{await page.close();}
  }
  }finally{await browser.close();}
