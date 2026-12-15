@@ -3,7 +3,7 @@ const labels={assets_centimes:"Actif",liabilities_centimes:"Passif",equity_inclu
 const money=new Intl.NumberFormat("fr-HT",{style:"currency",currency:"HTG"});
 export async function renderStatement(container,report){
  if(!Object.hasOwn(names,report))throw Error("invalid report");
- container.replaceChildren();
+ container.classList.add('zp-report-workspace');container.replaceChildren();
  const heading=document.createElement("h2");heading.textContent=names[report];container.append(heading);
  const status=document.createElement("p");status.textContent="GL Zepoul Peyi — Cumul historique, état provisoire non certifié.";container.append(status);
  const endpoint="/api/admin/statements?report="+encodeURIComponent(report);
@@ -16,13 +16,13 @@ export async function renderStatement(container,report){
  for(const key of columns){const th=document.createElement("th");th.scope="col";th.textContent=labels[key]||key;head.append(th);}
  const body=table.createTBody();
  for(const row of data.rows){const tr=body.insertRow();for(const key of columns){const v=row[key];tr.insertCell().textContent=v==null?"Non disponible":key.endsWith("_centimes")&&typeof v==="number"?money.format(v/100):String(v);}}
- container.append(table);
- const csv=document.createElement("a");csv.href=endpoint+"&format=csv";csv.textContent="Exporter CSV";container.append(csv);
+ const wrap=document.createElement('div');wrap.className='table-wrap';wrap.append(table);container.append(wrap);
+ const csv=document.createElement("a");csv.href=endpoint+"&format=csv";csv.textContent="Exporter CSV";const actions=document.createElement('div');actions.className='zp-report-actions';actions.append(csv);container.append(actions);
  if(!data.rows.length){status.textContent+=' Aucun enregistrement.';return}
  if(!data.rows.some(row=>Object.entries(row).some(([k,v])=>k.endsWith('_centimes')&&v!=null))){
   status.textContent+=' Montants indisponibles.';return
  }
- attachReport(container,report,()=>statementModel(report,data));
+ attachReport(actions,report,()=>statementModel(report,data));
  }catch{status.textContent="Rapport indisponible ou accès non autorisé.";}
 }
 
