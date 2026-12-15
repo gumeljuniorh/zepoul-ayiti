@@ -22,7 +22,7 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
  const response=await fetch('/api/admin/'+key+query,{credentials:'same-origin',cache:'no-store'});
  if(!response.ok)throw Error('access or service unavailable');
  const data=await response.json();if(data.success!==true||!Array.isArray(data.records))throw Error('invalid response');
- root.replaceChildren(node('h2',title),node('p','Consultation sécurisée · Données staging'));
+ root.replaceChildren(node('h2',title));
  if(key==='orders'&&typeof getWriteHeaders==='function'){const price=await fetch('/api/admin/quotes?tariff=1',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);if(Number.isSafeInteger(price?.defaultPriceCentimes)&&price.defaultPriceCentimes>0){const entry=node('section','');entry.className='zp-daily-entry';entry.append(node('h3','Nouvelle commande'));root.append(entry);mountOrderForm(entry,getWriteHeaders,()=>renderOperational(root,key,{getWriteHeaders,canReadInvoice,invoiceAuthHeaders}),price.defaultPriceCentimes);}else root.append(node('p','Tarif par caisse non configuré ou indisponible. Contactez la Direction.'));}
  if(key==='production'){
   const inputs=await fetch('/api/admin/farm-inputs',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
@@ -33,8 +33,7 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
   const today=dateHT(),row=data.records.find(x=>x.day===today),recorded=row?.active_hens!=null,feed=recorded&&Number.isSafeInteger(row.feed_grams)?row.feed_grams:null;
   const overview=node('section','');overview.className='zp-production-today';
   overview.append(node('h3','Aujourd’hui · '+dateFR(today)),stockCards([['Poules vivantes',Number.isSafeInteger(data.flock?.current?.after_count)?stockNum.format(data.flock.current.after_count):'À confirmer'],['Œufs commercialisables',Number.isSafeInteger(row?.saleable_eggs)?commercialCaisses(row.saleable_eggs):'Non saisi'],['Aliments consommés',feed===null?'Non saisi':new Intl.NumberFormat('fr-HT',{maximumFractionDigits:3}).format(feed/1000)+' kg'],['Suivi de l’élevage',recorded?'Enregistré':'À enregistrer']]));
-  if(recorded&&['exception','legacy'].includes(row.feed_trace_state)){const warning=node('p',row.feed_trace_state==='exception'?'Alimentation du jour : exception à contrôler. Coût complet non confirmé.':'Alimentation du jour : historique non rapproché.');warning.className='zp-visible-warning';overview.append(warning);}
-  root.append(overview);
+  if(recorded&&['exception','legacy'].includes(row.feed_trace_state)){const warning=node('p',row.feed_trace_state==='exception'?'Alimentation du jour : exception à contrôler. Coût complet non confirmé.':'Alimentation du jour : historique non rapproché.');warning.className='zp-visible-warning';root.append(warning);}
   const daily=node('section','');daily.className='zp-daily-entry';daily.append(node('h3','Opérations du jour'));root.append(daily);
   if(typeof getWriteHeaders==='function'){
    const collect=node('details',''),care=node('details','');collect.className=care.className='zp-stock-form zp-focus-operation';collect.setAttribute('name','zepoul-production-operation');care.setAttribute('name','zepoul-production-operation');
@@ -44,6 +43,7 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
    mountProductionForm(care,getWriteHeaders,reload,lots,data.records,inputs?.issues||[],data.flock?.current);
   }
   mountFlock(daily,data.flock,data.records,getWriteHeaders,reload,isDirector);
+  root.append(overview);
   const depot=node('div','');renderDepotSummary(depot,inputs);for(const p of depot.querySelectorAll('details'))p.open=false;root.append(depot);
   if(Array.isArray(data.collections)&&data.collections.length){const section=node('details','');section.className='erp-report-detail';section.append(node('summary','Historique des collectes'));for(const c of data.collections)section.append(node('p',new Intl.DateTimeFormat('fr-HT',{dateStyle:'short',timeStyle:'short',timeZone:'America/Port-au-Prince'}).format(new Date(c.recorded_at))+' · '+commercialCaisses(c.eggs-(c.rejected||0))+' · Rejets : '+(c.rejected||0)+' · '+c.day+(c.house_name?' · '+c.house_name:'')));root.append(section);}
  }
@@ -137,7 +137,7 @@ function mountProductionForm(root,getWriteHeaders,reload,lots=[],history=[],issu
  const previous=history.filter(r=>r.day<fields.day.value).sort((a,b)=>b.day.localeCompare(a.day))[0];
  if(previous&&Number.isSafeInteger(previous.active_hens))fields.active_hens.value=previous.active_hens-(previous.mortality||0);
  const refreshCare=()=>{if(flock&&fields.day.value>=flock.day){fields.active_hens.value=String(flock.after_count);fields.active_hens.readOnly=true;}else fields.active_hens.readOnly=false;const row=history.find(r=>r.day===fields.day.value);submit.disabled=!!row&&row.active_hens!=null;yieldInfo.textContent=submit.disabled?'Suivi déjà saisi. Collectes toujours possibles.':'Quantités collectées : '+commercialCaisses(row?.eggs??0);};fields.day.addEventListener('change',()=>{refreshCare();showKg();syncFeed();});refreshCare();showKg();
- form.prepend(node('p','Un suivi par jour, sans ajouter de collecte.'));form.append(submit,status);root.append(form);
+ form.append(submit,status);root.append(form);
  let pending=null;form.addEventListener('submit',async e=>{
   e.preventDefault();if(submit.disabled)return;
   const d={action:'husbandry',day:fields.day.value,eggs:0,rejected:0,active_hens:Number(fields.active_hens.value),feed_grams:feedGrams(fields.feed_kg.value)};if(!Number.isSafeInteger(d.feed_grams)){status.textContent='Indiquez la consommation réelle en kg (3 décimales maximum).';return;}
@@ -162,7 +162,7 @@ function mountCollectionForm(root,getWriteHeaders,reload,history,houses=[]){
  qty.type='number';qty.name='collection_caisses';qty.min='0';qty.max='33333333';qty.step='1';qty.required=true;qty.value='0';label.append(qty);for(const [i,name,max,l] of [[loose,'collection_loose',29,looseLabel],[rejected,'collection_rejected',1000000000,rejectLabel]]){i.type='number';i.name=name;i.min='0';i.max=String(max);i.step='1';i.value='0';i.required=true;l.append(i);}
  const house=node('select',''),houseLabel=node('label','Poulailler (si identifié)');house.name='collection_house';for(const [id,title] of [['','Non affecté / collecte mixte'],...houses.map(x=>[x.id,x.name])]){const o=node('option',title);o.value=id;house.append(o)}houseLabel.append(house);houseLabel.hidden=!houses.length;
  const refresh=()=>{const row=history.find(r=>r.day===date.value);total.textContent='Total commercialisable pour cette date : '+commercialCaisses(row?.saleable_eggs??0);};date.onchange=refresh;refresh();
- status.setAttribute('role','status');save.type='submit';form.append(node('h3','Nouvelle collecte'),node('p','Rejets exclus du stock vendable.'),dayLabel,houseLabel,label,looseLabel,rejectLabel,total,save,status);
+ status.setAttribute('role','status');save.type='submit';form.append(dayLabel,houseLabel,label,looseLabel,rejectLabel,total,save,status);
  root.append(form);let pending=null;form.onsubmit=async e=>{e.preventDefault();if(save.disabled)return;const caisses=Number(qty.value),loose_eggs=Number(loose.value),rejected_eggs=Number(rejected.value);if(![caisses,loose_eggs,rejected_eggs].every(n=>Number.isSafeInteger(n)&&n>=0)||caisses>33333333||loose_eggs>29||caisses*30+loose_eggs+rejected_eggs<1||caisses*30+loose_eggs+rejected_eggs>1000000000){status.textContent='Vérifiez les quantités.';return;}
  const d={action:'collection',day:date.value,caisses,loose_eggs,rejected_eggs,...(house.value?{house_id:house.value}:{})},fingerprint=JSON.stringify(d);if(pending&&pending.fingerprint!==fingerprint){status.textContent='Une collecte précédente reste à vérifier. Réessayez avec les mêmes données.';return;}pending??={fingerprint,id:crypto.randomUUID()};save.disabled=true;date.disabled=qty.disabled=loose.disabled=rejected.disabled=house.disabled=true;
  try{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const response=await fetch('/api/admin/production',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...d,id:pending.id})});const result=await response.json();if(!response.ok||!result.success){status.textContent=result.message||'Collecte non confirmée. Réessayez avec les mêmes données.';if(response.status===400||response.status===403||response.status===409&&result.error==='period_locked')pending=null;return;}pending=null;qty.value=loose.value=rejected.value='0';status.textContent='Collecte ajoutée au stock.';await reload();}catch{status.textContent='Collecte non confirmée. Réessayez avec les mêmes données.';}finally{save.disabled=date.disabled=qty.disabled=loose.disabled=rejected.disabled=house.disabled=false;}
