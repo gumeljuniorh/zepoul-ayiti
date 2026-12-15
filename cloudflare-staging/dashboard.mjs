@@ -11,6 +11,8 @@ function cards(items,data){const grid=el('div');grid.className='erp-kpis';for(co
 function details(title,...children){const panel=el('details');panel.className='erp-report-detail';panel.append(el('summary',title),...children);return panel;}
 const displayDay=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v.split('-').reverse().join('/'):v||'—';
 const profitabilityExpenseLabels={cost_of_sales:'Coût des ventes',losses:'Pertes comptabilisées',production_expenses:'Autres charges de production',operating_expenses:'Charges d’exploitation hors production',depreciation:'Amortissements comptabilisés en charges',interest:'Intérêts',taxes:'Impôts et taxes',other_expenses:'Autres charges'};
+const profitIssueLabels={accounting_controls:'Écritures en attente, mouvements non valorisés ou écart comptable à résoudre',missing_expenses:'Aucune charge comptabilisée pour les ventes de cette période',missing_cost_of_sales:'Coût des ventes non comptabilisé',expense_reconciliation:'Ventilation des charges non rapprochée'};
+function profitStatus(p){return p?.period_status==='incomplete'?'Non calculable — données comptables incomplètes':p?.period_status==='provisional'?'Résultat enregistré provisoire, non certifié':'Aucun résultat disponible';}
 function profitabilityPanel(data){
  const p=data.profitability,section=el('section');section.append(el('h3','Rentabilité et suivi de l’investissement'));
  if(!p){section.append(el('p','Indicateurs indisponibles sur cette version du serveur.'));return section;}
@@ -18,8 +20,11 @@ function profitabilityPanel(data){
  section.append(el('h4','Résultat de la période sélectionnée'),cards([['revenue_centimes','Chiffre d’affaires comptabilisé'],['cogs_centimes','Coût des ventes'],['recorded_gross_centimes','Résultat brut enregistré'],['accounted_expense_centimes','Total des charges (coût des ventes inclus)'],['recorded_result_centimes','Bénéfice / perte net enregistré'],['recorded_net_margin_pct','Marge nette']],m));
  if(breakdown){const entries=Object.entries(profitabilityExpenseLabels).map(([key,label])=>({category:label,amount_centimes:breakdown[key]}));section.append(details('Ventilation des charges comptabilisées — sans double comptage',table([['category','Nature de la charge'],['amount_centimes','Montant HTG']],entries)));}
  else section.append(el('p','Ventilation non disponible ou non rapprochée.'));
- if(!p.controls_clear||!p.expense_breakdown_reconciles)section.append(el('p','Attention : contrôles comptables à résoudre. Le bénéfice enregistré peut être incomplet (écritures en attente, valorisation des stocks, rapprochement).'));
+ section.append(el('p',profitStatus(p)));
+ if(p.period_status==='incomplete'){const ul=el('ul');for(const issue of p.period_issues||[])ul.append(el('li',profitIssueLabels[issue]||'Contrôle comptable à résoudre'));section.append(ul,el('p','Le résultat net, les marges et les séries de bénéfices sont masqués tant que les contrôles nécessaires ne sont pas satisfaits. Les charges affichées, si disponibles, restent des charges comptabilisées partielles.'));}
+ if(m.invalid_laying_days>0)section.append(el('p','Production : '+m.invalid_laying_days+' jour(s) avec effectif ou collecte incohérents. Taux de ponte non calculable.'));
  section.append(el('h4','Bénéfices cumulés depuis la reprise comptable'));
+ if(p.status==='incomplete'&&p.opening){section.append(cards([['initial_capital_centimes','Capital historique comptabilisé']],p.opening),el('p','Capital confirmé le '+displayDay(p.opening.day)+'. Bénéfice cumulé, progression et dates de seuil non calculables jusqu’à résolution des contrôles comptables.'));return section;}
  if(p.status!=='recorded'||!p.opening){section.append(el('p',p.status==='awaiting_opening'?'Bilan d’ouverture non comptabilisé : le capital de référence et le seuil restent indisponibles.':'Capital de référence ou résultats non rapprochés.'));return section;}
  const o=p.opening;
  section.append(el('p','Depuis le '+displayDay(o.day)+' jusqu’au '+displayDay(p.as_of)+' · indépendant du filtre de période.'));
@@ -77,8 +82,8 @@ function visualCharts(trends,daily){
   for(let i=0;i<=4;i++){const v=lo+i*span/4,py=y(v);svg.append(make('line',{x1:78,y1:py,x2:598,y2:py,stroke:'#DCE2E8'}),make('text',{x:70,y:py+4,'text-anchor':'end','font-size':10,fill:'#536477'},number.format(v/100)))}
   for(const [k,color] of [[keys[0],'#102B46'],[keys[1],'#D9A900']]){let segment=[];const flush=()=>{if(segment.length>1)svg.append(make('polyline',{points:segment.join(' '),fill:'none',stroke:color,'stroke-width':2.7,'stroke-linejoin':'round'}));segment=[]};rows.forEach((r,i)=>{if(!Number.isFinite(r[k])){flush();return}segment.push(x(i)+','+y(r[k]));svg.append(make('circle',{cx:x(i),cy:y(r[k]),r:rows.length>45?2:3,fill:color}))});flush()}
   rows.forEach((r,i)=>{if(i===0||i===rows.length-1||i%Math.max(1,Math.ceil(rows.length/5))===0)svg.append(make('text',{x:x(i),y:205,'font-size':9,'text-anchor':i===0?'start':i===rows.length-1?'end':'middle',fill:'#536477'},r.period))});const legend=el('div');legend.className='erp-chart-legend';const a=el('span','Ventes · HTG'),b=el('span','Résultat enregistré · HTG');a.className='erp-legend-sales';b.className='erp-legend-profit';legend.append(a,b);chart.append(legend,svg)}
- const eggs=daily?.eggs,hens=daily?.active_hens,valid=Number.isSafeInteger(eggs)&&eggs>=0&&Number.isSafeInteger(hens)&&hens>0,pct=valid?eggs/hens*100:null;
- if(!valid)rate.append(el('p','Collecte ou effectif du jour indisponible.'));
+ const eggs=daily?.eggs,hens=daily?.active_hens,valid=Number.isSafeInteger(eggs)&&eggs>=0&&Number.isSafeInteger(hens)&&hens>0&&eggs<=hens,pct=valid?eggs/hens*100:null;
+ if(!valid)rate.append(el('p',Number.isSafeInteger(eggs)&&Number.isSafeInteger(hens)&&eggs>hens?'Collecte supérieure à l’effectif : taux non calculable, vérifier les données.':'Collecte ou effectif du jour indisponible ou incohérent.'));
  else{const svg=make('svg',{viewBox:'0 0 200 200',role:'img','aria-label':number.format(pct)+' % de ponte'});svg.append(make('circle',{cx:100,cy:100,r:70,fill:'none',stroke:'#E8EDF1','stroke-width':16}),make('circle',{cx:100,cy:100,r:70,fill:'none',stroke:'#F5BC00','stroke-width':16,pathLength:100,'stroke-dasharray':Math.max(0,Math.min(100,pct))+' 100',transform:'rotate(-90 100 100)'}),make('text',{x:100,y:110,'text-anchor':'middle','font-size':32,'font-weight':750,fill:'#101828'},number.format(pct)+' %'));const label=el('p',number.format(eggs)+' œufs / '+number.format(hens)+' poules');label.className='erp-donut-label';rate.append(svg,label);if(pct>100)rate.append(el('p','Taux supérieur à 100 % · vérifier la collecte.'))}
  return grid;
 }
@@ -104,6 +109,7 @@ function dashboardModel(data){
  const select=keys=>Object.fromEntries(keys.map(k=>[k,metricLabels[k]]));
  const sections=[
   section('Situation financière',select(['accounted_expense_centimes','recorded_result_centimes','recorded_net_margin_pct']),data.metrics),
+  {headers:['Contrôle de rentabilité','État'],widths:[230,278],right:1,rows:[['Résultat et marges',profitStatus(data.profitability)],...(data.profitability?.period_issues||[]).map(k=>['Contrôle à résoudre',profitIssueLabels[k]||'Contrôle comptable'])]},
   section('Performance commerciale',select(['revenue_centimes','customer_inflows_centimes','customer_outflows_centimes','received_centimes','cogs_centimes','recorded_gross_centimes','recorded_gross_margin_pct']),data.metrics),
   ...(data.commercial?[section('Activité commerciale · situation actuelle',{completed_sales_centimes:'Ventes réalisées · période',pending_recognition_centimes:'Ventes remises · comptabilisation en attente',unpaid_order_centimes:'Reste à encaisser',paid_pending_release_centimes:'Payé · remise en attente',pending_release_caisses:'Caisses à remettre'},data.commercial)]:[]),
   section('Production',select(['production_days','eggs','rejected','laying_rate','feed_grams']),data.metrics),
