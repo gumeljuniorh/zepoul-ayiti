@@ -289,3 +289,22 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
 #erp .zp-task-home .daily-tasks{padding:0 10px}
 #erp .zp-task-home .erp-task-row{gap:7px;font-size:.88rem}
 }
+
+/* Focused operation panels: closed rows are compact; the active form has room to breathe. */
+@media screen{
+#erp .zp-focus-operation{border:0;border-bottom:1px solid var(--rule);border-radius:0;background:transparent;padding:10px 0;margin:0}
+#erp .zp-focus-operation>summary{padding:10px 12px;min-height:42px;font-weight:600;color:var(--navy);background:transparent}
+#erp .zp-focus-operation[open]>summary{background:#eef3f7;border-radius:5px}
+#erp .zp-focus-operation[open]>form{padding:16px 12px 8px}
+#erp .zp-stock-actions{gap:0}
+#erp .zp-flock-workspace{border:0;background:transparent;padding:12px 0}
+#erp .zp-flock-workspace>h3{margin:8px 0 12px}
+#erp .zp-flock-actions{gap:8px;margin:8px 0}
+#erp .zp-production-today{padding:16px 0;border:0;background:transparent}
+#erp .zp-production-today .erp-kpis article{border:0;border-left:1px solid var(--rule);border-radius:0;background:transparent}
+#erp .zp-production-today .erp-kpis article:first-child{border-left:0}
+}
+@media screen and (max-width:600px){
+#erp .zp-focus-operation[open]>form{padding:12px 0}
+#erp .zp-production-today .erp-kpis article{border-left:0;border-bottom:1px solid var(--rule)}
+}
