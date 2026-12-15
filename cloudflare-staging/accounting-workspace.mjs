@@ -223,8 +223,15 @@ async function mountOpeningBalances(root,{getWriteHeaders,isDirector=false,selec
     groups[kind].push({id,read:()=>({id,...Object.fromEntries(Object.entries(controls).map(([k,n])=>[k,['original','rate','actual_htg','residual'].includes(k)?clean(n.value):n.value.trim()]))})});
     return wrapper;
    }
+   const addActions=el('div');addActions.className='erp-accounting-filter';addActions.setAttribute('role','group');addActions.setAttribute('aria-label','Ajouter une ligne au bilan d’ouverture');f.append(addActions);
    for(const [kind,title,add] of [['assets','Immobilisations historiques','Ajouter une immobilisation'],['contributions','Apports historiques','Ajouter un apport']]){
-    groups[kind]=[];const section=el('section'),rows=el('div');section.append(el('h4',title),rows,btn(add,()=>{if(groups[kind].length>=20)return;rows.append(row(kind));changed();}));
+    groups[kind]=[];const section=el('section'),rows=el('div');section.append(el('h4',title),rows);
+    addActions.append(btn(add,()=>{
+     if(busy)return;
+     if(groups[kind].length>=20){status.textContent='Maximum de 20 lignes pour '+title.toLowerCase()+'.';return;}
+     const entry=row(kind);rows.append(entry);changed();
+     entry.scrollIntoView({block:'start'});entry.querySelector('input')?.focus({preventScroll:true});
+    }));
     for(const x of draft?.[kind]||[])rows.append(row(kind,x));f.append(section);
    }
    f.append(save,msg);f.addEventListener('input',changed);f.addEventListener('change',changed);
