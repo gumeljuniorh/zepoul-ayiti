@@ -79,12 +79,14 @@ test('responsive presentation and critical controls in isolated Chromium fixture
     await page.getByText('Enregistrer une collecte',{exact:true}).click();
     await page.locator('[name=collection_caisses]').fill('3');
     await page.getByText('Consommation alimentaire et suivi quotidien',{exact:true}).click();
-    assert.ok(await page.locator('[name=feed_grams]').isVisible());
+    assert.ok(await page.locator('[name=feed_kg]').isVisible());
+    assert.ok(await page.getByText('Aliments consommés (kg)',{exact:true}).isVisible());
+    assert.equal(await page.locator('[name=feed_kg]').getAttribute('step'),'0.001');
     assert.equal(await page.locator('[name=collection_caisses]').isVisible(),false);
     assert.equal(await page.locator('details[name=zepoul-production-operation][open]').count(),1);
     await page.getByText('Enregistrer une collecte',{exact:true}).click();
     assert.equal(await page.locator('[name=collection_caisses]').inputValue(),'3');
-    assert.equal(await page.locator('[name=feed_grams]').isVisible(),false);
+    assert.equal(await page.locator('[name=feed_kg]').isVisible(),false);
     assert.equal(await page.locator('details[name=zepoul-production-operation][open]').count(),1);
     assert.ok(await page.getByText('Alimentation du jour : exception à contrôler. Coût complet non confirmé.',{exact:true}).isVisible());
    }
