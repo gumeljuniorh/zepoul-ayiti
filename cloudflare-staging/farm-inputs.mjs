@@ -197,7 +197,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    const recovered=durable&&pending?.body;
    if(!recovered&&!f.checkValidity()){f.reportValidity();return;}
    const values=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value.trim()]));const payload=recovered?JSON.parse(recovered):{action,...convert(values)},fingerprint=JSON.stringify(payload);
-   if(pending&&pending.fingerprint!==fingerprint){result.textContent='La réponse précédente est incertaine. Rétablissez les mêmes valeurs et réessayez avant toute nouvelle opération.';return;}
+   if(pending&&!recovered&&pending.fingerprint!==fingerprint){result.textContent='La réponse précédente est incertaine. Rétablissez les mêmes valeurs et réessayez avant toute nouvelle opération.';return;}
    if(!pending)pending={fingerprint,body:JSON.stringify({...payload,id:crypto.randomUUID()})};submit.disabled=true;result.textContent='Enregistrement…';
    if(durable){await persistPurchase(recovered&&purchaseDraft?.pending?purchaseDraft:snapshot(pending.body));lockPurchase();draftStatus.textContent='Identifiant de réception sauvegardé.';}
    const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const response=await fetch(api,{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:pending.body});
