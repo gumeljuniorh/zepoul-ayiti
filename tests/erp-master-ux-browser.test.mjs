@@ -40,6 +40,7 @@ test('responsive presentation and critical controls in isolated Chromium fixture
    if(p.startsWith('/api/admin/'))reads.push(p+u.search);
    let data={success:true};
    if(p==='/api/admin/me')data={...data,staff:{id:'self',role:'director',display_name:'Direction test'},permissions:['stock.read','stock.write','production.write','finance.write','finance.read']};
+   else if(p==='/api/admin/inventory'&&u.searchParams.get('action')==='physical-count')data={...data,targets:[{target_id:'eggs',name:'Œufs · stock total',unit:'egg',quantity:900,movement_version:1}],counts:[]};
    else if(p==='/api/admin/inventory')data={...data,from:today.slice(0,7)+'-01',to:today,current:{physical_eggs:900,reserved_eggs:300,available_eggs:600},records:[]};
    else if(p==='/api/admin/quotes')data={...data,rows:[],defaultPriceCentimes:50000};
    else if(p==='/api/admin/customers')data={...data,rows:[],nextOffset:null};
@@ -149,6 +150,14 @@ test('responsive presentation and critical controls in isolated Chromium fixture
     await page.getByRole('heading',{name:'Dépôt · articles et lots',exact:true}).waitFor();
     assert.equal(await page.getByRole('tab',{name:'Approvisionnement'}).count(),0);
     assert.equal(await page.getByRole('tab',{name:'Cheptel'}).count(),0);
+    await page.getByRole('button',{name:'Retour · Stocks et inventaire',exact:true}).click();
+    await page.getByRole('button',{name:'Inventaire physique',exact:true}).click();
+    await page.getByRole('heading',{name:'Inventaire physique',exact:true}).waitFor();
+    assert.ok(await page.getByRole('button',{name:'Enregistrer le comptage'}).isVisible());
+    assert.ok(await page.getByText('Aucun comptage enregistré.',{exact:true}).isVisible());
+    await page.getByRole('button',{name:'Retour · Stocks et inventaire',exact:true}).click();
+    await page.getByRole('button',{name:'Dépôt · articles et lots',exact:true}).click();
+    await page.getByRole('heading',{name:'Dépôt · articles et lots',exact:true}).waitFor();
     assert.ok(await page.getByText('Aliment pondeuse test',{exact:true}).first().isVisible());
     await page.locator(width<=760?'[data-mobile-report=home]':'[data-report=home]').click();
     await page.locator('.zp-task-home').getByRole('button',{name:'Rapports et audit',exact:true}).click();
