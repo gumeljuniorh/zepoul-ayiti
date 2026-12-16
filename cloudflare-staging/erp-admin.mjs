@@ -23,7 +23,7 @@ const renderOperational=(...args)=>import('./operational-admin.mjs').then(m=>m.r
 const operationalKeys=['audit','inventory','production','orders','invoices','document-approvals'];
 const roles={director:'Direction générale',accountant:'Comptabilité',sales:'Ventes',production:'Production',administrator:'Administration',auditor:'Audit'};
 const groups=[['Pilotage',[['dashboard','Tableau de bord','finance.read'],['finance','Comptabilité','finance.read']]],['Commerce et opérations',[['customers','Clients','commercial.read'],['quotes','Devis','commercial.read'],['web-requests','Demandes du site','commercial.read'],['price-calculator','Simulation tarifaire','commercial.read'],['cash-lookup','Caisse · Encaissement par facture','payment.approve'],['cash-register','Caisse · Ouverture / Fermeture','finance.read'],['my-cashier','Ma caisse','payment.record'],['history','Historique commercial','commercial.read'],['handover','Retrait / Livraison','handover.write'],['orders','Commandes','commercial.read'],['invoices','Factures','commercial.read'],['production','Production','stock.read'],['inventory','Inventaire','stock.read']]],['Comptabilité',[['balance','Bilan comptable','finance.read'],['income','Compte de résultat','finance.read'],['trial','Balance générale','finance.read']]],['Administration',[['staff','Personnel','personnel.read'],['settings','Paramètres','settings.read'],['pricing','Tarif commercial','pricing.manage'],['document-approvals','Approbations documentaires','documents.read'],['issue-documents','Émission de documents','documents.write'],['verify','Zepoul Verify','documents.read'],['internal-controls','Contrôles internes','finance.read'],['audit','Journal d’audit','audit.read']]]];
-groups.push(['Approvisionnement',[['farm-inputs','Achats et fournisseurs','farm.procurement'],['farm-depot','Dépôt · articles et lots','stock.read'],['farm-flock','Poulaillers et lots de poules','stock.read']]]);
+groups.push(['Approvisionnement',[['farm-inputs','Achats et fournisseurs','farm.procurement'],['farm-depot','Dépôt · articles et lots','farm.depot'],['farm-flock','Poulaillers et lots de poules','stock.read']]]);
 groups.push(['Gestion',Object.entries(workspaces).map(([key,[title,permission]])=>['manage-'+key,title,permission])]);
 const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date());
@@ -133,7 +133,7 @@ function sectionTasks(root,modules,permissions,select,director,onDispose){
    }else if(!director) values.push(['Prévision indisponible','7 jours consécutifs de collecte requis']);
    const row=d.records.find(r=>r.day===day);
    if(row?.mortality||row?.stock_loss)task(1,'Pertes signalées · vérifier la production','production');
-   if(!row||!row.collection_count)task(1,'Vérifier la collecte du jour','production');
+   if(!row||row.collection_count===0)task(1,'Vérifier la collecte du jour','production');
    if(row?.active_hens==null)task(1,'Confirmer le suivi alimentaire du jour','production');
    if(week&&row?.active_hens>0&&week.every(r=>r.active_hens>0)){
     const rate=row.eggs/row.active_hens;
@@ -257,7 +257,7 @@ export async function mountERP(root,{getWriteHeaders}={}){
  }catch{if(target.isConnected)target.textContent='Module indisponible.'}}
  const modules=new Map(),mobileButtons=[];
  for(const [,items] of groups)for(const [key,title,permission] of items){
-  const allowed=permission==='director'?session.staff.role==='director':permission==='farm.procurement'?(permissions.has('finance.read')||permissions.has('procurement.read')):permissions.has(permission);
+  const allowed=permission==='director'?session.staff.role==='director':permission==='farm.procurement'?(permissions.has('finance.read')||permissions.has('procurement.read')):permission==='farm.depot'?(permissions.has('stock.read')||permissions.has('finance.read')||permissions.has('procurement.read')):permissions.has(permission);
   if(!allowed||key==='pricing'&&session.staff.role==='director'||key==='my-cashier'&&session.staff.role==='director')continue;
   const labels={'orders':'Commande directe','manage-orders':'Suivi des commandes','cash-register':'Ouvrir / fermer','cash-lookup':'Encaisser une facture','manage-payments':'Encaissements','manage-movements':'Mouvements de stock','farm-inputs':'Achats et fournisseurs','manage-suppliers':'Fournisseurs','manage-ledger':'Journal comptable'};const b=action(labels[key]||title,()=>select(key));b.dataset.report=key;modules.set(key,b);buttons.push(b);
  }
@@ -274,5 +274,5 @@ export async function mountERP(root,{getWriteHeaders}={}){
  for(const [id,label,icon] of [['home','Accueil','home'],['production','Production','egg'],['stocks','Stocks','box'],['sales','Ventes','cart']]){const entry=sections.find(s=>s[0]===id);if(id!=='home'&&!entry?.[2].some(k=>modules.has(k)))continue;const key=id==='home'?'home':sectionKey(id,entry[2],modules);const btn=action(label,()=>select(key));btn.dataset.mobileReport=key;btn.prepend(glyph(icon));mobile.append(btn);mobileButtons.push(btn);}
  const more=action('Plus',()=>{const open=root.classList.toggle('erp-mobile-open');more.setAttribute('aria-expanded',String(open));});more.prepend(glyph('menu'));more.setAttribute('aria-expanded','false');mobile.append(more);root.append(mobile);
  const linked=document.defaultView?.location.hash.slice(1);
- await select(modules.has(linked)||sections.some(([id,,keys])=>linked==='section-'+id&&keys.some(k=>modules.has(k)))?linked:'home');
+ await select(linked==='farm-inputs'&&modules.has('farm-depot')&&!modules.has('farm-inputs')?'farm-depot':modules.has(linked)||sections.some(([id,,keys])=>linked==='section-'+id&&keys.some(k=>modules.has(k)))?linked:'home');
 }
