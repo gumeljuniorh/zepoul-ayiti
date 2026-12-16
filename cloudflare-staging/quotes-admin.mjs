@@ -132,7 +132,8 @@ async function bankRequestPanel(root,getWriteHeaders,onChange){
   try{
    const res=await fetch(api,{credentials:'same-origin',cache:'no-store'}),data=await res.json();
    if(!res.ok||!data.success)throw Error();
-   status.textContent=data.sales?'Seul le responsable peut approuver la demande et enregistrer la sortie.':'Vérifiez le montant et la destination avant la sortie. Le crédit bancaire se confirme séparément.';
+   const canRequest=data.canRequest??data.sales,canReview=data.canReview??!data.sales;
+   status.textContent=canReview?'Vérifiez le montant et la destination avant la sortie. Le crédit bancaire se confirme séparément. Vous ne pouvez pas valider votre propre demande.':'Seul le responsable peut approuver la demande et enregistrer la sortie.';
    function formFor(row,op,title){
     const detail=el('details'),form=el('form'),submit=el('button',title),msg=el('p');
     detail.append(el('summary',title),form);
@@ -166,12 +167,12 @@ async function bankRequestPanel(root,getWriteHeaders,onChange){
     };
     return detail;
    }
-   if(data.sales)list.append(formFor(null,'request','Demander un transfert'));
+   if(canRequest)list.append(formFor(null,'request','Demander un transfert'));
    if(!data.rows.length)list.append(el('p','Aucune demande.'));
    for(const row of data.rows){
     const card=el('article');
     card.append(el('p',row.day+' · '+row.requester+' · '+money(row.amount_centimes)+' · '+row.destination),el('strong',({pending:'En attente',executed:'Sortie enregistrée',rejected:'Refusée'})[row.state]+(row.reviewer?' · '+row.reviewer:'')));
-    if(!data.sales&&row.state==='pending')card.append(formFor(row,'withdraw-bank','Approuver et enregistrer la sortie'),formFor(row,'reject','Refuser'));
+    if(canReview&&!row.own_request&&row.state==='pending')card.append(formFor(row,'withdraw-bank','Approuver et enregistrer la sortie'),formFor(row,'reject','Refuser'));
     list.append(card);
    }
   }catch{status.textContent='Demandes indisponibles. Actualisez pour réessayer.'}
