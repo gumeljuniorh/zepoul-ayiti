@@ -173,7 +173,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      draftStatus.textContent='Paiement déjà confirmé par l’agent, résultat non vérifié. Réessayez le même enregistrement, sans demander un nouveau paiement au client.';
     }else{
      for(const input of [pos.mode,pos.tender,pos.ref,pos.proof])input.addEventListener('input',()=>{if(!state.busy&&!state.uncertain)draftSave().catch(()=>{});});
-     close.onclick=async()=>{if(state.busy||state.uncertain||state.completed)return;close.disabled=true;try{await draftSave();editor.hidden=true;open.focus();status.textContent='Brouillon conservé. Reprenez le même dossier.';}catch(e){error.textContent=e.message;}finally{close.disabled=false;}};
+     close.onclick=async()=>{if(state.uncertain){error.textContent='Paiement en attente. Vérifiez ou reprenez le même enregistrement.';return;}if(state.busy||state.completed)return;close.disabled=true;try{await draftSave();editor.hidden=true;open.focus();status.textContent='Brouillon conservé. Reprenez le même dossier.';}catch(e){error.textContent=e.message;}finally{close.disabled=false;}};
     }
    }
    form.append(error,save,close);editor.hidden=false;editor.replaceChildren(form);
@@ -214,9 +214,9 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      const serialized=recovered||JSON.stringify(body);
      if(state.uncertain&&state.body!==serialized){error.textContent='La réponse précédente est incertaine. Rétablissez exactement les mêmes valeurs et réessayez.';return;}
      if(snapshotPayment){await persistPayment(recovered?paymentDraft:snapshotPayment(serialized));draftStatus.textContent='Identifiant de paiement sauvegardé.';}
-     const headers=await getWriteHeaders();
      state.body=serialized;state.uncertain=true;
      if(snapshotPayment){for(const input of [pos.mode,pos.tender,pos.ref,pos.proof,pos.received,pos.returned])input.disabled=true;save.textContent='Vérifier / reprendre le paiement';}
+     const headers=await getWriteHeaders();
      const response=await fetch(cashOp?'/api/admin/order-cash':op==='confirm'?'/api/admin/orders/confirm':url(op),{method:'POST',credentials:'same-origin',headers:{...headers,'content-type':'application/json'},body:serialized});
      const result=await response.json();
      if(!response.ok||!result.success){if(!snapshotPayment&&[400,403,404,409,415,422].includes(response.status))state.uncertain=false;error.textContent=result.message||(cashOp?'Opération refusée. Vérifiez la référence, le règlement et les droits.':response.status===403?'Autorisation refusée.':'Opération refusée. Vérifiez le stock et la facture.');
