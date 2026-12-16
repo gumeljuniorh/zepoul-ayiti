@@ -52,7 +52,10 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    lastSuccess=new Date();status.textContent=periodName(data.period.from,data.period.to)+' · Actualisé à '+clock.format(lastSuccess)+' (Haïti) · Résultats provisoires, non certifiés.';
    let daily=data.today||null;if(!daily&&canReadProduction)try{const rr=await fetch('/api/admin/production',{cache:'no-store',credentials:'same-origin',signal});if(rr.ok){const j=await rr.json();if(j.success&&Array.isArray(j.records))daily=j.records.find(r=>r.day===isoDate(new Date()))||null}}catch{}if(signal.aborted)return;
    if(automatic&&container.ownerDocument.querySelector('dialog[open]'))return;
-   const snapshot=JSON.stringify([data,daily]);if(automatic&&snapshot===lastSnapshot)return;lastSnapshot=snapshot;
+   let depot=null;
+   if(canReadProduction)try{const r=await fetch('/api/admin/farm-inputs?view=depot',{credentials:'same-origin',cache:'no-store',signal});if(r.ok){const v=await r.json();if(v.success===true&&Array.isArray(v.items))depot=v;}}catch{}
+   if(signal.aborted)return;
+   const snapshot=JSON.stringify([data,daily,depot]);if(automatic&&snapshot===lastSnapshot)return;lastSnapshot=snapshot;
    content.replaceChildren();
    const current=data.current||{},metrics=data.metrics;
    const currentSection=el('section');currentSection.className='zp-pilotage-current';
@@ -68,6 +71,20 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    const eggCaption=n=>Number.isSafeInteger(n)&&n>=0?number.format(n)+' œufs':'Quantité non disponible';
    summary.append(makeMetric('Œufs disponibles à la vente',eggValue(current.available_eggs),eggCaption(current.available_eggs),'inventory',true),makeMetric('Production du jour',eggValue(daily?.eggs),eggCaption(daily?.eggs),'production'),makeMetric('Œufs réservés',eggValue(current.reserved_eggs),eggCaption(current.reserved_eggs),'inventory'),makeMetric('Effectif du jour',Number.isSafeInteger(daily?.active_hens)&&daily.active_hens>=0?number.format(daily.active_hens)+' poules':'Non disponible','Effectif déclaré dans la production','production'));
    currentSection.append(summary);content.append(currentSection);
+   if(canReadProduction){
+    const section=el('section');section.className='zp-pilotage-depot';section.append(el('h3','Aliments et intrants'));
+    if(!depot){section.append(el('p','Situation du dépôt non disponible.'));}
+    else{
+     const free=x=>Number.isSafeInteger(x.on_hand_milli)&&Number.isSafeInteger(x.expired_milli)&&x.expired_milli>=0&&x.on_hand_milli>=x.expired_milli?x.on_hand_milli-x.expired_milli:null;
+     const low=x=>free(x)!==null&&Number.isSafeInteger(x.threshold_milli)&&free(x)<=x.threshold_milli;
+     const expired=x=>Number.isSafeInteger(x.expired_milli)&&x.expired_milli>0;
+     const grid=el('div');grid.className='zp-pilotage-grid zp-depot-metrics';
+     grid.append(makeMetric('Articles suivis',number.format(depot.items.length),'Registre du dépôt','inventory'),makeMetric('À réapprovisionner',number.format(depot.items.filter(low).length),'Seuil configuré atteint','inventory'),makeMetric('Stock expiré',number.format(depot.items.filter(expired).length),'Articles à contrôler','inventory'));section.append(grid);
+     const priority=[...depot.items].filter(x=>expired(x)||low(x)||x.category==='feed').sort((a,b)=>Number(expired(b))-Number(expired(a))||Number(low(b))-Number(low(a))||String(a.name).localeCompare(String(b.name),'fr'));
+     if(priority.length){const preview=el('div');preview.className='zp-depot-preview';preview.append(el('h4','Aliments et articles à surveiller'));for(const x of priority.slice(0,4)){const row=el('article'),label=el('div'),amount=el('div');label.append(el('strong',x.name));const qty=free(x);amount.append(el('strong',qty===null?'Non disponible':number.format(qty/1000)+' '+x.unit));if(expired(x)||low(x)){const flag=el('small',expired(x)?'Péremption à contrôler':'À réapprovisionner');flag.className='zp-stock-attention';amount.append(flag);}row.append(label,amount);preview.append(row);}section.append(preview);}
+    }
+    content.append(section);
+   }
    const periodSection=el('section');periodSection.className='zp-pilotage-period';periodSection.append(el('h3','Résultats de la période'),el('p',periodName(data.period.from,data.period.to)));
    const periodGrid=el('div');periodGrid.className='zp-pilotage-grid zp-pilotage-grid-period';
    periodGrid.append(makeMetric('Chiffre d’affaires',format('revenue_centimes',metrics.revenue_centimes),'Comptabilisé','manage-sales'),makeMetric('Résultat net',format('recorded_result_centimes',metrics.recorded_result_centimes),profitStatus(data.profitability),'finance'),makeMetric('Charges comptabilisées',format('accounted_expense_centimes',metrics.accounted_expense_centimes),'Période sélectionnée','finance'),makeMetric('Flux clients net',format('received_centimes',metrics.received_centimes),'Entrées moins sorties','finance'));
