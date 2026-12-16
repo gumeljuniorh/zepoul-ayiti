@@ -247,8 +247,8 @@ export async function mountERP(root,{getWriteHeaders}={}){
   const key=sectionKey(id,keys,modules),button=action(name,()=>select(key));button.dataset.report=key;button.prepend(glyph(icon));buttons.push(button);nav.append(button);
  }
  const mobile=node('nav');mobile.className='erp-mobile-nav';mobile.setAttribute('aria-label','Sections mobiles');
- for(const [key,label,icon] of [['home','Accueil','home'],['production','Production','egg'],['inventory','Stocks','box'],['manage-orders','Ventes','cart']])if(key==='home'||modules.has(key)){const btn=action(label,()=>select(key));btn.dataset.mobileReport=key;btn.prepend(glyph(icon));mobile.append(btn);mobileButtons.push(btn);}
+ for(const [id,label,icon] of [['home','Accueil','home'],['production','Production','egg'],['stocks','Stocks','box'],['sales','Ventes','cart']]){const entry=sections.find(s=>s[0]===id);if(id!=='home'&&!entry?.[2].some(k=>modules.has(k)))continue;const key=id==='home'?'home':sectionKey(id,entry[2],modules);const btn=action(label,()=>select(key));btn.dataset.mobileReport=key;btn.prepend(glyph(icon));mobile.append(btn);mobileButtons.push(btn);}
  const more=action('Plus',()=>{const open=root.classList.toggle('erp-mobile-open');more.setAttribute('aria-expanded',String(open));});more.prepend(glyph('menu'));more.setAttribute('aria-expanded','false');mobile.append(more);root.append(mobile);
  const linked=document.defaultView?.location.hash.slice(1);
- await select(modules.has(linked)||sections.some(([id])=>linked==='section-'+id)?linked:'home');
+ await select(modules.has(linked)||sections.some(([id,,keys])=>linked==='section-'+id&&keys.some(k=>modules.has(k)))?linked:'home');
 }
