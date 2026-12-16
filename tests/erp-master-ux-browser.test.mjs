@@ -27,7 +27,7 @@ test('responsive presentation and critical controls in isolated Chromium fixture
  const browser=await chromium.launch({executablePath:process.env.ZEPOUL_CHROME,args:['--no-sandbox']});
  try{
  for(const width of [390,768,1280])for(const [key,screen] of Object.entries(screens)){
-  const page=await browser.newPage({viewport:{width,height:900}}),errors=[],writes=[];
+  const page=await browser.newPage({viewport:{width,height:900}}),errors=[],writes=[],reads=[];
   page.on('pageerror',e=>errors.push(e.message));let draft=null,revision=0;
   await page.route('**/*',async route=>{
    const u=new URL(route.request().url()),p=u.pathname;
@@ -37,6 +37,7 @@ test('responsive presentation and critical controls in isolated Chromium fixture
    if(/^\/verification\/[a-z0-9-]+\.mjs$/.test(p))return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('..'+p,import.meta.url))});
    if(p==='/api/admin/collection-draft'){if(route.request().method()==='POST'){const body=route.request().postDataJSON();if(body.revision!==revision)return route.fulfill({status:409,json:{success:false}});draft=body.draft;revision++;}return route.fulfill({json:{success:true,revision,draft}});}
    if(route.request().method()!=='GET'){writes.push(p);if(key==='shell'&&p==='/api/admin/production'&&route.request().postDataJSON().action==='collection')return route.fulfill({json:{success:true}});return route.abort();}
+   if(p.startsWith('/api/admin/'))reads.push(p+u.search);
    let data={success:true};
    if(p==='/api/admin/me')data={...data,staff:{id:'self',role:'director',display_name:'Direction test'},permissions:['stock.read','stock.write','production.write','finance.write','finance.read']};
    else if(p==='/api/admin/inventory')data={...data,from:today.slice(0,7)+'-01',to:today,current:{physical_eggs:900,reserved_eggs:300,available_eggs:600},records:[]};
@@ -44,6 +45,10 @@ test('responsive presentation and critical controls in isolated Chromium fixture
    else if(p==='/api/admin/customers')data={...data,rows:[],nextOffset:null};
    else if(p==='/api/admin/invoices')data={...data,records:[]};
    else if(p==='/api/admin/settings')data={...data,defaults:{revision:1,quotePriceCentimes:50000,verifyMonths:6}};
+   else if(p==='/api/admin/dashboard')data={...data,scope:'selected_period',period:{from:today,to:today},metrics:{revenue_centimes:0,accounted_expense_centimes:0,recorded_result_centimes:0},controls:{}};
+   else if(p==='/api/admin/order-policies'&&u.searchParams.get('summary')==='forecast')data={...data,asOf:today,estimateOnly:true,daysRecorded:0,averageSaleableEggs:null,feedAutonomyDays:null};
+   else if(p==='/api/admin/order-policies'&&u.searchParams.get('summary')==='alerts')data={...data,asOf:today,readOnly:true,counts:{lowStock:0,expiredLots:0,lateDeliveries:0,supplierPayablesDue:0,missingProduction:0,feedExceptions:0}};
+   else if(p==='/api/admin/order-policies'&&u.searchParams.get('summary')==='cost')data={...data,records:[]};
    else if(p==='/api/admin/statements')data={...data,currency:'HTG',rows:[]};
    else if(p==='/api/admin/finance')data={...data,from:today.slice(0,7)+'-01',to:today,account:'all',accounts:[],financial:{revenue:0,charges:0,cogs:0},previous:{revenue:0,charges:0},controls:{unvalued_movements:0,pending_postings:0},cashTrends:[],trends:[],expenses:[]};
    else if(p==='/api/admin/production')data={...data,records:[{day:today,active_hens:3000,feed_grams:330000,feed_trace_state:'exception',eggs:2400,saleable_eggs:2400,rejected:0}],collections:[],flock:{current:{after_count:3000},houses:[],lots:[],locations:[],totals:{}}};
@@ -125,6 +130,16 @@ test('responsive presentation and critical controls in isolated Chromium fixture
     await page.getByRole('heading',{name:'Inventaire général',exact:true}).waitFor();
     await page.getByText('Aliment pondeuse test',{exact:true}).first().waitFor();
     assert.ok(await page.getByText('Médicament test',{exact:true}).first().isVisible());
+    assert.equal(await page.locator('.erp-sidebar [data-report=section-stocks]').getAttribute('aria-pressed'),'true');
+    assert.ok(await page.getByRole('button',{name:'Retour · Stocks et inventaire',exact:true}).isVisible());
+    await page.locator(width<=760?'[data-mobile-report=home]':'[data-report=home]').click();
+    await page.locator('.zp-task-home').getByRole('button',{name:'Rapports et audit',exact:true}).click();
+    await page.getByRole('heading',{name:'Rapports et audit',exact:true}).waitFor();
+    await page.getByText('Aucune tâche détectée dans les dossiers consultés.',{exact:true}).waitFor();
+    assert.equal(reads.filter(p=>p.startsWith('/api/admin/order-policies?summary=')).length,0,'collapsed indicators must not fetch detailed reports');
+    await page.getByText('Indicateurs de la section',{exact:true}).click();
+    await page.getByText('Prévision quotidienne · moyenne des 7 jours précédents',{exact:true}).waitFor();
+    assert.equal(reads.filter(p=>p.startsWith('/api/admin/order-policies?summary=')).length,3,'three reports requested only when expanded');
 
    }
    assert.deepEqual(errors,[],key+' runtime errors');assert.deepEqual(writes,key==='shell'?['/api/admin/production']:[],key+' unexpected write');
