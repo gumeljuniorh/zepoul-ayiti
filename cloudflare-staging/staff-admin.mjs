@@ -68,6 +68,42 @@ export async function mountStaff(root,{getWriteHeaders,staffId}={}){
   }catch{pendingList.replaceChildren(el('p','Invitations indisponibles.'));}
  }
  pendingPanel.ontoggle=()=>{if(pendingPanel.open)loadInvitations();};
+ const personal=el('details');personal.className='erp-report-detail';const personalList=el('div');
+ personal.append(el('summary','Permissions supplémentaires'),personalList);section.append(personal);
+ async function loadPersonal(){
+  personalList.replaceChildren(el('p','Chargement…'));
+  try{
+   const r=await fetch('/api/admin/staff/delegations',{credentials:'same-origin',cache:'no-store'}),d=await r.json();
+   if(!r.ok||!d.success||!Array.isArray(d.rows))throw Error();
+   const labels={'commercial.read':'Consulter les ventes et commandes','invoice.read':'Consulter les factures','stock.read':'Consulter les stocks et la production','finance.read':'Consulter la comptabilité et la trésorerie','documents.read':'Consulter les documents'};
+   personalList.replaceChildren();
+   if(!d.rows.length)personalList.append(el('p','Aucun collaborateur actif à configurer.'));
+   for(const row of d.rows){
+    const card=el('article');card.className='zp-admin-card';
+    card.append(el('h3',row.display_name),el('p',roles[row.role]||row.role));
+    const controls=[];
+    for(const p of row.available){
+     if(!Object.hasOwn(labels,p))continue;
+     const input=el('input');input.type='checkbox';input.checked=row.permissions.includes(p);input.disabled=typeof getWriteHeaders!=='function';
+     const label=el('label');label.append(input,document.createTextNode(' '+labels[p]));card.append(label);controls.push([p,input]);
+    }
+    if(!controls.length){card.append(el('p','Toutes les consultations disponibles sont déjà incluses dans cette fonction.'));personalList.append(card);continue}
+    const save=el('button','Enregistrer les permissions'),status=el('p');status.setAttribute('role','status');save.type='button';save.disabled=typeof getWriteHeaders!=='function';
+    save.onclick=async()=>{
+     save.disabled=true;
+     try{
+      const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
+      const r=await fetch('/api/admin/staff/delegations',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({id:row.id,role:row.role,staff_revision:row.staff_revision,revision:row.revision,permissions:controls.filter(([,input])=>input.checked).map(([p])=>p)})});
+      const d=await r.json();if(!r.ok||!d.success){status.textContent=d.message||'Modification non confirmée. Actualisez la liste.';return}
+      row.revision=d.revision;status.textContent='Permissions enregistrées.';
+     }catch{status.textContent='Modification non confirmée. Actualisez la liste.'}
+     finally{save.disabled=false}
+    };
+    card.append(save,status);personalList.append(card);
+   }
+  }catch{personalList.replaceChildren(el('p','Permissions supplémentaires indisponibles.'))}
+ }
+ personal.ontoggle=()=>{if(personal.open)loadPersonal()};
  const list=el('div');list.className='zp-admin-list';section.append(list);if(!data.staff.length)list.append(el('p','Aucun utilisateur.'));
  for(const staff of data.staff){
  const form=el('form'),label=el('p',staff.display_name+' — '+staff.email),role=el('select'),active=el('input'),status=el('p'),save=el('button','Mettre à jour les accès');
