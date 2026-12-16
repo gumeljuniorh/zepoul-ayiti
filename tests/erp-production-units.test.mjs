@@ -44,3 +44,37 @@ test('daily feed entry sends exact grams and lot allocation, without adding eggs
   await new Promise(r=>setTimeout(r,30));
  }finally{globalThis.document=doc;globalThis.fetch=fetcher;dom.window.close()}
 });
+
+
+test('quote preparation survives Return and reload and retries the same create/issue identities',async()=>{
+ const {renderQuotes}=await import('../cloudflare-staging/quotes-admin.mjs');
+ const dom=new JSDOM('<main></main>',{url:'https://erp-staging.zepoulayiti.com/erp'}),doc=globalThis.document,fetcher=globalThis.fetch;
+ globalThis.document=dom.window.document;let draft=null,revision=0;const posts=[];
+ globalThis.fetch=async(url,options={})=>{
+  if(url==='/api/admin/quote-draft'){
+   if(options.method==='POST'){const d=JSON.parse(options.body);assert.equal(d.revision,revision);draft=JSON.parse(JSON.stringify(d.draft));revision++;}
+   return Response.json({success:true,revision,draft});
+  }
+  if(url.startsWith('/api/admin/customers'))return Response.json({success:true,rows:[{id:'c',name:'Client test'}],nextOffset:null});
+  if(options.method==='POST'){const d=JSON.parse(options.body);posts.push(d);if(posts.length===1)throw Error('simulated response loss');if(d.action==='issue')throw Error('simulated issue response loss');return Response.json({success:true,id:d.id});}
+  return Response.json({success:true,rows:[],defaultPriceCentimes:60000});
+ };
+ const until=async fn=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,10));}throw Error('UI state not reached');};
+ try{
+  const root=document.querySelector('main'),render=()=>renderQuotes(root,{canWrite:true,getWriteHeaders:async()=>({'x-erp-write':'1'})});
+  const click=label=>[...root.querySelectorAll('button')].find(b=>b.textContent===label).click();
+  await render();click('Nouveau devis');await until(()=>!root.querySelector('[name=customer_id]').disabled);
+  root.querySelector('[name=customer_id]').value='c';root.querySelector('[name=customer_id]').dispatchEvent(new dom.window.Event('change',{bubbles:true}));
+  root.querySelector('[name=caisses]').value='7';root.querySelector('[name=caisses]').dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+  await until(()=>draft?.caisses==='7'&&draft.customer_id==='c');click('Retour');await until(()=>!root.querySelector('[name=caisses]'));
+  await render();click('Reprendre le brouillon');await until(()=>!root.querySelector('[name=customer_id]').disabled);
+  assert.equal(root.querySelector('[name=caisses]').value,'7');assert.equal(root.querySelector('[name=customer_id]').value,'c');
+  const submit=()=>root.querySelector('[name=caisses]').closest('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+  submit();await until(()=>posts.length===1&&root.textContent.includes('simulated response loss'));
+  const saved=JSON.parse(JSON.stringify(draft));assert.equal(saved.pending.id,posts[0].id);
+  await render();click('Reprendre le brouillon');assert.equal(root.querySelector('[name=caisses]').disabled,true);submit();
+  await until(()=>posts.length===3&&root.textContent.includes('simulated issue response loss'));
+  assert.deepEqual(posts[0],posts[1]);assert.equal(posts[2].requestId,saved.pending.issueId);
+  assert.equal(posts[2].id,saved.pending.id);
+ }finally{globalThis.document=doc;globalThis.fetch=fetcher;dom.window.close()}
+});
