@@ -40,9 +40,9 @@ test('supplier form follows server grants, writes with MFA headers and reloads s
   return response({success:true,rows});
  };
  const headers=async()=>({'x-erp-write':'1'});
- await renderWorkspace(root,'suppliers',new Set(['commercial.read']),headers);
+ await renderWorkspace(root,'suppliers',new Set(['procurement.read']),headers);
  assert.equal(root.querySelector('button'),null);
- await renderWorkspace(root,'suppliers',new Set(['commercial.write']),headers);
+ await renderWorkspace(root,'suppliers',new Set(['procurement.read','procurement.write']),headers);
  root.querySelector('button').click();
  root.querySelector('[name=name]').value='Ferme';
  root.querySelector('[name=contact]').value='Contact';
@@ -87,7 +87,7 @@ test('supplier editor preserves optional profile and filters directory by status
  const {renderWorkspace}=await import('../cloudflare-staging/operations-ui.mjs');const dom=page(),root=document.querySelector('main'),calls=[];
  const row={id:'supplier-1',name:'Ferme',contact:'Contact',revision:1,archived:0,profile:{phone:'555-0100',currency:'DOP'}};
  globalThis.fetch=async(url,options={})=>{calls.push({url,options});return response({success:true,rows:[row],nextOffset:null})};
- await renderWorkspace(root,'suppliers',new Set(['commercial.read','commercial.write']),async()=>({'x-erp-write':'1'}));
+ await renderWorkspace(root,'suppliers',new Set(['procurement.read','procurement.write']),async()=>({'x-erp-write':'1'}));
  assert.match(root.textContent,/555-0100/);[...root.querySelectorAll('button')].find(b=>b.textContent==='Modifier').click();
  assert.equal(root.querySelector('[name=profile_phone]').value,'555-0100');assert.equal(root.querySelector('[name=profile_currency]').value,'DOP');
  root.querySelector('[name=profile_email]').value='test@example.com';root.querySelector('[name=profile_phone]').closest('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
