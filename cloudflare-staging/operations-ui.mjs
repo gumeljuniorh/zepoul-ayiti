@@ -55,15 +55,22 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  const res=key==='movements'?null:await fetch(focused?'/api/admin/order-cash?id='+encodeURIComponent(filters.focus):url(key)+filterQuery,{credentials:'same-origin',cache:'no-store'});
  const data=res?await res.json():{success:true,rows:[]};
  if((res&&!res.ok)||!data.success){status.textContent=data.message||'Accès refusé. Vérifiez votre session.';return}
+ let activeEditor=null,primaryAction=null;
  function action(parent,title,op,fields=[],row={}){
   const cashOp=op==='receipt'||op==='refund';
   if(cashOp?!permissions.has('payment.approve')||!getWriteHeaders:!writable)return;
   const open=element('button',title);open.type='button';if(key==='orders'&&['issue','confirm','receipt','refund'].includes(op))open.classList.add('erp-primary');parent.append(open);
+  if(focused&&['issue','confirm','receipt'].includes(op)&&!primaryAction)primaryAction=open;
   open.onclick=()=>{
+   if(activeEditor?.button===open){editor.hidden=false;activeEditor.form.scrollIntoView?.({block:'nearest'});return;}
+   if(activeEditor?.busy||activeEditor?.uncertain){status.textContent='Une opération reste à confirmer. Reprenez le même formulaire avant de continuer.';editor.hidden=false;return;}
+   if(activeEditor&&focused&&!editor.hidden){status.textContent='Utilisez Retour pour conserver le formulaire avant de choisir une autre opération.';return;}
    const form=element('form'),inputs={},profileInputs={},error=element('p');
    form.className='operation';error.setAttribute('role','alert');
    form.append(element('h3',title),element('p',row.display_reference||row.id||''));
    const requestId=crypto.randomUUID();
+   const state={button:open,form,busy:false,uncertain:false,body:null};
+   activeEditor=state;
    let pos=null,registerPanel=null;
    if(op==='receipt'){
     const mode=element('select'),tender=element('input'),ref=element('input'),received=element('input'),returned=element('input'),proof=element('input'),summary=element('p');
@@ -118,8 +125,12 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      label.append(check);form.append(label);
     }
    }
-   const save=element('button','Confirmer'),close=element('button','Fermer');
-   close.type='button';close.onclick=()=>editor.replaceChildren();
+   const save=element('button','Confirmer'),close=element('button',focused?'Retour au dossier':'Fermer');
+   close.type='button';close.onclick=()=>{
+    if(state.busy||state.uncertain){error.textContent='Confirmation incertaine. Réessayez avec les mêmes valeurs avant de quitter.';return;}
+    if(focused){editor.hidden=true;open.focus();status.textContent='Formulaire conservé sur cette page. Rouvrez la même opération pour reprendre.';}
+    else{editor.replaceChildren();activeEditor=null;}
+   };
    if(op==='refund'){
     const l=element('label','Je confirme que les fonds ont réellement été remboursés.'),check=element('input');
     check.type='checkbox';check.required=true;l.prepend(check);form.append(l);
@@ -127,11 +138,12 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     const proof=element('input'),proofLabel=element('label','Justificatif du débit réel sur le compte opérateur');proof.name='refund_proof';proof.maxLength=200;proofLabel.append(proof);form.append(proofLabel);inputs.proof_ref=proof;
     const refresh=()=>{const mobile=['103','104'].includes(inputs.cash.value);proofLabel.hidden=!mobile;proof.required=mobile;proof.disabled=!mobile;check.checked=false};inputs.cash.addEventListener('change',refresh);refresh();
    }
-   form.append(error,save,close);editor.replaceChildren(form);
+   form.append(error,save,close);editor.hidden=false;editor.replaceChildren(form);
+   if(focused)open.after(editor);
    form.querySelector('input,select,button').focus();
    form.onsubmit=async event=>{
     event.preventDefault();if(save.disabled)return;
-    save.disabled=close.disabled=true;error.textContent='';
+    save.disabled=close.disabled=true;state.busy=true;error.textContent='';
     const body={requestId,revision:row.revision??0,id:row.id??requestId};
     if(['configure','configure-individual'].includes(op))Object.assign(body,{role:row.role,disabled:Array.from(form.querySelectorAll('input[type=checkbox]:not(:checked)'),input=>input.value)});
     if(['archive','restore'].includes(op))Object.assign(body,{name:row.name,contact:row.contact});
@@ -160,10 +172,13 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
        executed:op==='refund',reason:body.reason||'Encaissement confirmé',day:new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date())});
       if(op==='refund'&&['103','104'].includes(body.cash)){body.reference=(body.cash==='103'?'MONCASH:':'NATCASH:')+body.reference.toUpperCase();body.verification_method='agent';}
      }
+     const serialized=JSON.stringify(body);
+     if(state.uncertain&&state.body!==serialized){error.textContent='La réponse précédente est incertaine. Rétablissez exactement les mêmes valeurs et réessayez.';return;}
      const headers=await getWriteHeaders();
-     const response=await fetch(cashOp?'/api/admin/order-cash':op==='confirm'?'/api/admin/orders/confirm':url(op),{method:'POST',credentials:'same-origin',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)});
+     state.body=serialized;state.uncertain=true;
+     const response=await fetch(cashOp?'/api/admin/order-cash':op==='confirm'?'/api/admin/orders/confirm':url(op),{method:'POST',credentials:'same-origin',headers:{...headers,'content-type':'application/json'},body:serialized});
      const result=await response.json();
-     if(!response.ok||!result.success){error.textContent=result.message||(cashOp?'Opération refusée. Vérifiez la référence, le règlement et les droits.':response.status===403?'Autorisation refusée.':'Opération refusée. Vérifiez le stock et la facture.');
+     if(!response.ok||!result.success){if([400,403,404,409,415,422].includes(response.status))state.uncertain=false;error.textContent=result.message||(cashOp?'Opération refusée. Vérifiez la référence, le règlement et les droits.':response.status===403?'Autorisation refusée.':'Opération refusée. Vérifiez le stock et la facture.');
       if(op==='receipt'&&body.cash_account==='101'&&['cash_register_closed','cash_register_not_open'].includes(result.error)&&permissions.has('finance.write')){
        if(!registerPanel?.isConnected){
         registerPanel=element('section');registerPanel.append(element('h3','Reprendre les encaissements'));editor.append(registerPanel);
@@ -171,6 +186,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
         try{const {renderCashRegister}=await import('./quotes-admin.mjs');await renderCashRegister(content,{getWriteHeaders,initialAction:result.error==='cash_register_closed'?'reopen':'open',onReady:()=>{panel.remove();registerPanel=null;error.textContent='Caisse ouverte. Vérifiez la réception réelle des fonds puis confirmez le paiement.';if(pos){pos.received.checked=false;pos.returned.checked=false;pos.received.focus();}save.disabled=false;}});if(panel.isConnected)panel.scrollIntoView?.({block:'nearest'});}catch{panel.append(element('p','Situation de caisse indisponible. Consultez Ventes → Caisse.'));}
        }
       }return}
+     state.uncertain=false;activeEditor=null;
      if(key==='orders'&&filters.openFolder&&op!=='delete-draft'){
       await filters.openFolder(row.id,'Enregistré · '+(result.id||row.id));
       if(op==='issue'&&permissions.has('invoice.read')&&result.invoice_authentication!=='pending')await previewInvoice(result.id,row.invoice_reference);
@@ -192,7 +208,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      }
      await renderWorkspace(root,key,permissions,getWriteHeaders,'Enregistré · '+(result.id||body.id),filters);
     }catch{error.textContent='Confirmation indisponible. Réessayez sans changer les valeurs.'}
-    finally{save.disabled=close.disabled=false}
+    finally{state.busy=false;save.disabled=close.disabled=false}
    };
   };
  }
@@ -314,6 +330,8 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
   if(key==='sales'&&!row.approved_at&&row.status==='fulfilled')action(card,'Comptabiliser la vente','recognize',[],row);
   if(key==='payments')action(card,'Encaisser','collect',['reference','amount','cash'],row);
  }
+ // Open the next eligible operation inside the selected dossier; no transaction is submitted automatically.
+ if(focused&&primaryAction)primaryAction.click();
 }
 
 const commercialApi='/api/admin/order-policies';
