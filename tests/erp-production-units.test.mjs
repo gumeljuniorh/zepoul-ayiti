@@ -135,7 +135,7 @@ test('procurement exposes purchase and receipt directly and preselects the suppl
  };
  const until=async fn=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,10));}throw Error('UI state not reached');};
  try{
-  const root=document.querySelector('main'),render=()=>renderFarmInputs(root,{permissions:new Set(['stock.read','finance.read','finance.write']),getWriteHeaders:async()=>({'x-erp-write':'1'}),tab:'orders'});await render();
+  const root=document.querySelector('main'),render=()=>renderFarmInputs(root,{permissions:new Set(['procurement.read','procurement.write']),getWriteHeaders:async()=>({'x-erp-write':'1'}),tab:'orders'});await render();
   let f=root.querySelector('form[data-action=purchase]');assert.ok(f);assert.equal(f.closest('[role=tabpanel]').hidden,false);assert.equal(f.closest('details'),null);
   const receipt=root.querySelector('form[data-action=receive]');assert.ok(receipt);assert.equal(receipt.closest('details').open,true);
   assert.equal(root.querySelector('form[data-action=payment]'),null);assert.equal(posts.length,0);
