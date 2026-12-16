@@ -3,18 +3,8 @@ import {renderEncashments} from './encashments-ui.mjs';
 const supplierFields=[['legal_name','Raison sociale',160],['phone','Téléphone',40],['whatsapp','WhatsApp',40],['email','Courriel',254],['country','Pays',80],['address','Adresse',250],['nif','NIF',60],['cip','CIP',60],['category','Catégorie',100],['payment_terms','Conditions de paiement',120],['currency','Devise',3],['notes','Observations',400]];
 const capabilities={'commercial.write':'Clients, fournisseurs et commandes','finance.write':'Ventes et dépenses','payment.approve':'Validation des encaissements','payment.record':'Déclarations de caisse individuelle','stock.write':'Production et pertes','handover.write':'Remises','documents.write':'Approbation de documents'};
 const roles={sales:'Ventes',accountant:'Comptabilité',production:'Production',administrator:'Administration'};
-export const workspaces={
- policy:['Droits par fonction','staff.manage','staff.manage'],
- 'individual-policy':['Droits individuels','staff.manage','staff.manage'],
- suppliers:['Fournisseurs','procurement.read','procurement.write'],
- orders:['Gestion des commandes et facturation','commercial.read','commercial.write'],
- movements:['Mouvements de stock','stock.read','stock.write'],
- sales:['Ventes','finance.read','finance.write'],
- expenses:['Dépenses réglées','finance.read','finance.write'],
- payments:['Trésorerie · Encaissements','finance.read','payment.approve'],
- ledger:['Journal comptable','finance.read'],
- documents:['Validation de documents','documents.read','documents.write']
-};
+import {workspaces} from './erp-workspaces.mjs';
+export {workspaces};
 const labels={role:'Fonction',display_name:'Collaborateur',disabled:'Droits suspendus',role_disabled:'Suspensions par fonction',effective_disabled:'Suspensions effectives',reason:'Motif (obligatoire)',id:'Référence',name:'Nom',contact:'Contact',revision:'Version',archived:'Archivé',customer_id:'Client',day:'Date',status:'État',eggs:'Œufs',price:'Prix unitaire (centimes)',pricing_unit:'Base tarifaire',merchandise_centimes:'Montant marchandises',unit_price_centimes:'Prix unitaire',invoice_id:'Facture',handover_mode:'Remise',delivery_fee_centimes:'Livraison',total_centimes:'Total',approved_at:'Validation',balance:'Solde',amount_centimes:'Montant',category:'Libellé',source_ref:'Justificatif',account_code:'Compte',debit:'Débit',credit:'Crédit',kind:'Type',eggs_delta:'Variation',document_kind:'Type',record_id:'Source',document_sha256:'Empreinte SHA-256',cash:'Trésorerie',amount:'Montant (centimes HTG)',account:'Compte de charge',reference:'Référence unique',hash:'Document PDF'};
 const translations={confirmed:'Confirmée',fulfilled:'Livrée',draft:'Brouillon',pickup:'Retrait',delivery:'Livraison',sale:'Vente',loss:'Perte',return:'Retour',adjustment:'Correction',invoice:'Facture',payment:'Paiement',production:'Production'};
 const choices={cash:{101:'Caisse',102:'Banque HTG'},account:{520:'Transport',521:'Administration',522:'Sécurité',523:'Énergie et eau',524:'Entretien',525:'Télécommunications',526:'Services professionnels',527:'Frais bancaires',529:'Intérêts'},kind:{invoice:'Facture',payment:'Paiement',pickup:'Retrait',delivery:'Livraison'}};
