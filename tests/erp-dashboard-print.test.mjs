@@ -20,6 +20,15 @@ test('dashboard remainder and print presentation in Chromium',async()=>{
  await page.goto('https://erp-staging.zepoulayiti.com/erp');
  const remainder=page.locator('dt').filter({hasText:'Œufs disponibles hors caisse complète'}).locator('xpath=following-sibling::dd[1]');
  await remainder.waitFor();
+ const hero=page.locator('.zp-pilotage-primary');
+ assert.match(await hero.locator('strong').textContent(),/^9 caisses \+ 24 œufs$/);
+ assert.match(await hero.locator('small').textContent(),/294 œufs/);
+ assert.equal(await page.locator('.zp-pilotage-current h3').textContent(),'Situation actuelle');
+ assert.equal(await page.locator('.zp-pilotage-period h3').textContent(),'Résultats de la période');
+ assert.equal(await page.locator('.erp-kpi-mark').count(),0,'No decorative marks');
+ const effectif=page.locator('.zp-pilotage-current article').filter({hasText:'Effectif du jour'});
+ assert.equal(await effectif.locator('strong').textContent(),'Non disponible');
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true,'No document-level horizontal overflow');
  assert.equal(await remainder.textContent(),'24');currentStock=295;await page.evaluate(()=>window.testDashboardRefresh());await page.waitForFunction(()=>Array.from(document.querySelectorAll('dt')).some(x=>x.textContent.includes('Œufs disponibles hors caisse complète')&&x.nextElementSibling.textContent==='25'));
  assert.equal(await page.locator('nav').isVisible(),true);
  await page.emulateMedia({media:'print'});
