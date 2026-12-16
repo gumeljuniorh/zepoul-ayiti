@@ -167,7 +167,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   const durable=action==='purchase';
   const fieldNames=['item_id','supplier_id','day','reference','lot','expiry','quantity','bag_kg','bag_count','unit_cost','cost','transport_cost','other_cost','settlement_account'];
   const snapshot=(body=null)=>({fields:Object.fromEntries(fieldNames.map(k=>[k,f.elements[k].value])),pending:body});
-  const lockPurchase=()=>{for(const n of f.querySelectorAll('input,select'))n.disabled=true;submit.textContent='Vérifier / reprendre la réception';};
+  const lockPurchase=()=>{for(const n of f.querySelectorAll('input,select'))n.disabled=true;f.noValidate=true;submit.textContent='Vérifier / reprendre la réception';};
   let draftStatus;
   if(durable){
    draftStatus=el('p','Brouillon d’achat');draftStatus.setAttribute('role','status');f.append(draftStatus);
