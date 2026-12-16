@@ -37,6 +37,7 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
   const today=dateHT(),row=data.records.find(x=>x.day===today),recorded=row?.active_hens!=null,feed=recorded&&Number.isSafeInteger(row.feed_grams)?row.feed_grams:null;
   const overview=node('section','');overview.className='zp-production-today';
   overview.append(node('h3','Aujourd’hui · '+dateFR(today)),stockCards([['Poules vivantes',Number.isSafeInteger(data.flock?.current?.after_count)?stockNum.format(data.flock.current.after_count):'À confirmer'],['Œufs commercialisables',Number.isSafeInteger(row?.saleable_eggs)?commercialCaisses(row.saleable_eggs):'Non saisi'],['Aliments consommés',feed===null?'Non saisi':new Intl.NumberFormat('fr-HT',{maximumFractionDigits:3}).format(feed/1000)+' kg'],['Suivi de l’élevage',recorded?'Enregistré':'À enregistrer']]));
+  const feedTarget=node('section','');feedTarget.className='zp-admin-card';overview.append(feedTarget);await renderFeedPlan(feedTarget,{getWriteHeaders,isDirector});
   if(recorded&&['exception','legacy'].includes(row.feed_trace_state)){const warning=node('p',row.feed_trace_state==='exception'?'Alimentation du jour : exception à contrôler. Coût complet non confirmé.':'Alimentation du jour : historique non rapproché.');warning.className='zp-visible-warning';root.append(warning);}
   const daily=node('section','');daily.className='zp-daily-entry';daily.append(node('h3','Opérations du jour'));root.append(overview,daily);
   if(typeof getWriteHeaders==='function'){
@@ -254,4 +255,29 @@ export async function renderInventoryHistory(root,{view='daily'}={}){
   }catch{if(run===generation){status.textContent='Historique indisponible ou période invalide (366 jours maximum).';if(daily)current.replaceChildren(node('p','Situation actuelle indisponible.'));}}
  }
  form.onsubmit=e=>{e.preventDefault();load(0)};prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);await Promise.all([load(),depotReady]);
+}
+
+async function renderFeedPlan(root,{getWriteHeaders,isDirector}){
+ const api='/api/admin/production?action=feed-plan',fmt=n=>new Intl.NumberFormat('fr-HT',{maximumFractionDigits:3}).format(n/1000)+' kg';
+ root.replaceChildren(node('h3','Ration alimentaire du jour'));
+ const status=node('p','');status.setAttribute('role','status');root.append(status);
+ try{
+  const r=await fetch(api,{credentials:'same-origin',cache:'no-store'}),d=await r.json();
+  if(!r.ok||!d.success||!Array.isArray(d.rows)||!Array.isArray(d.policies))throw Error();
+  root.append(stockCards([['Quantité à distribuer',Number.isSafeInteger(d.totalGrams)?fmt(d.totalGrams):'À configurer / effectif à confirmer'],['Quantité réellement distribuée',Number.isSafeInteger(d.actualGrams)?fmt(d.actualGrams):'Non saisie'],['Écart réel − cible',Number.isSafeInteger(d.actualGrams)&&Number.isSafeInteger(d.totalGrams)?fmt(d.actualGrams-d.totalGrams):'—']]));
+  if(d.rows.length)root.append(stockTable(['Poulailler','Poules vivantes','Ration g/poule','Cible quotidienne'],d.rows.filter(x=>x.hens>0||x.scope!=='all').map(x=>[x.name,x.hens,x.gramsPerHen??'À configurer',Number.isSafeInteger(x.grams)?fmt(x.grams):'—'])));
+  root.append(node('p','La ration est une prévision. Seule la distribution réellement confirmée dans le suivi quotidien déduit le stock.'));
+  if(!isDirector||typeof getWriteHeaders!=='function')return;
+  const edit=node('details','');edit.append(node('summary','Configurer les rations · Direction'));const form=node('form',''),scope=node('select',''),rate=node('input',''),confirm=node('input',''),save=node('button','Valider la ration'),feedback=node('p','');feedback.setAttribute('role','status');
+  for(const [id,name] of [['all','Ration générale'],...d.rows.filter(x=>x.scope!=='all').map(x=>[x.scope,x.name])]){const o=node('option',name);o.value=id;scope.append(o)}
+  rate.type='number';rate.min='1';rate.max='1000';rate.step='1';rate.required=true;confirm.type='checkbox';confirm.required=true;save.type='submit';
+  for(const [label,input] of [['Application',scope],['Grammes par poule et par jour',rate],['Je valide cette ration à compter d’aujourd’hui',confirm]]){const l=node('label',label);l.append(input);form.append(l)}
+  let pending=null;const policy=()=>d.policies.find(p=>p.scope===scope.value);const update=()=>{if(pending)return;rate.value=policy()?.grams_per_hen??'';confirm.checked=false};scope.onchange=update;update();
+  form.append(save,feedback);edit.append(form);root.append(edit);
+  form.onsubmit=async e=>{e.preventDefault();if(save.disabled||!confirm.checked)return;const v=Number(rate.value);if(!Number.isSafeInteger(v)||v<1||v>1000)return;
+   if(!pending)pending={id:crypto.randomUUID(),scope:scope.value,revision:policy()?.revision??0,gramsPerHen:v,confirmed:true};
+   if(pending.scope!==scope.value||pending.gramsPerHen!==v){feedback.textContent='Reprenez les mêmes valeurs ou actualisez pour vérifier la dernière opération.';return}
+   save.disabled=true;try{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const r=await fetch(api,{method:'POST',credentials:'same-origin',headers,body:JSON.stringify(pending)}),data=await r.json();if(!r.ok||!data.success)throw Error();await renderFeedPlan(root,{getWriteHeaders,isDirector});}catch{feedback.textContent='Validation non confirmée. Réessayez sans modifier les valeurs.';save.disabled=false;}
+  };
+ }catch{status.textContent='Ration non disponible. Aucun objectif automatique ne sera inventé.';}
 }
