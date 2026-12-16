@@ -19,7 +19,7 @@ test('configured TOTP submits the code with CSRF header and mounts only after su
  document.querySelector('input').value='123456';document.querySelector('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
  await waitFor(()=>document.querySelector('nav'));
  const sent=requests.find(r=>r.url==='/api/staging/step-up');assert.equal(sent.options.headers['x-erp-write'],'1');assert.equal(sent.options.credentials,'same-origin');assert.deepEqual(JSON.parse(sent.options.body),{code:'123456'});
- assert.ok(document.body.textContent.includes('Accueil'));document.querySelector('[data-report=customers]').click();await waitFor(()=>document.body.textContent.includes('Créer la fiche client'));assert.ok(document.body.textContent.includes('Créer la fiche client'));dom.window.close();
+ assert.ok(document.body.textContent.includes('Accueil'));document.querySelector('[data-report=section-sales]').click();await waitFor(()=>[...document.querySelectorAll('.erp-main-panel button')].some(b=>b.textContent==='Clients'));[...document.querySelectorAll('.erp-main-panel button')].find(b=>b.textContent==='Clients').click();await waitFor(()=>document.body.textContent.includes('Créer la fiche client'));assert.ok(document.body.textContent.includes('Créer la fiche client'));dom.window.close();
 });
 test('customer form creates then edits selected revision, preserving request identity on retry',async()=>{
  const dom=page(),root=document.querySelector('#erp'),requests=[];let rows=[],failOnce=false;
