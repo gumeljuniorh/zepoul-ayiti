@@ -1,4 +1,4 @@
-import {renderDepotSummary} from './farm-inputs.mjs';
+import {renderDepotSummary,renderProductionHealth} from './farm-inputs.mjs';
 import {commercialCaisses} from './handover-admin.mjs';
 import {previewInvoice} from './operations-ui.mjs';
 import {renderInvoiceAuthentication} from './verify-admin.mjs';
@@ -44,6 +44,7 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
    const care=node('section','');care.className='zp-admin-card zp-production-operation';care.append(node('h3','Consommation alimentaire et suivi quotidien'));daily.append(care);
    mountProductionForm(care,getWriteHeaders,reload,lots,data.records,inputs?.issues||[],data.flock?.current);
   }
+  renderProductionHealth(daily,inputs,{getWriteHeaders,reload});
   const depot=node('div','');renderDepotSummary(depot,inputs);for(const p of depot.querySelectorAll('details'))p.open=false;root.append(depot);
   if(Array.isArray(data.collections)&&data.collections.length){const section=node('details','');section.className='erp-report-detail';section.append(node('summary','Historique des collectes'));for(const c of data.collections)section.append(node('p',new Intl.DateTimeFormat('fr-HT',{dateStyle:'short',timeStyle:'short',timeZone:'America/Port-au-Prince'}).format(new Date(c.recorded_at))+' · '+commercialCaisses(c.eggs-(c.rejected||0))+' · Rejets : '+(c.rejected||0)+' · '+c.day+(c.house_name?' · '+c.house_name:'')));root.append(section);}
  }
