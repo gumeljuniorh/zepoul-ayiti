@@ -55,10 +55,29 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  const res=key==='movements'?null:await fetch(focused?'/api/admin/order-cash?id='+encodeURIComponent(filters.focus):url(key)+filterQuery,{credentials:'same-origin',cache:'no-store'});
  const data=res?await res.json():{success:true,rows:[]};
  if((res&&!res.ok)||!data.success){status.textContent=data.message||'Accès refusé. Vérifiez votre session.';return}
+ // Only a focused commercial dossier may prepare a durable receipt draft.
+ const draftApi=focused&&permissions.has('payment.approve')&&typeof getWriteHeaders==='function'?'/api/admin/payment-draft?order='+encodeURIComponent(filters.focus):null;
+ let paymentDraft=null,paymentRevision=0,paymentOutcome='draft',paymentReady=!draftApi,paymentConflict=false,paymentQueue=Promise.resolve();
+ if(draftApi){
+  try{const r=await fetch(draftApi,{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok||!d.success||!Number.isSafeInteger(d.revision)||!['draft','recorded','unconfirmed','conflict'].includes(d.outcome))throw Error();
+   paymentDraft=d.draft;paymentRevision=d.revision;paymentOutcome=d.outcome;paymentReady=true;
+  }catch{status.textContent='Brouillon de paiement indisponible. Actualisez le dossier avant tout encaissement.';}
+ }
+ const persistPayment=value=>{
+  if(!draftApi)return Promise.resolve();
+  const run=paymentQueue.then(async()=>{
+   if(!paymentReady||paymentConflict)throw Error('Brouillon indisponible ou modifié ailleurs. Actualisez le dossier.');
+   if(JSON.stringify(paymentDraft)===JSON.stringify(value))return;
+   const headers=await getWriteHeaders(),r=await fetch(draftApi,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({revision:paymentRevision,draft:value})}),d=await r.json();
+   if(!r.ok||!d.success||!Number.isSafeInteger(d.revision)){if(r.status===409)paymentConflict=true;throw Error('Brouillon non enregistré. Actualisez ou vérifiez le paiement en attente.');}
+   paymentRevision=d.revision;paymentDraft=value;paymentOutcome=d.outcome;
+  });paymentQueue=run.catch(()=>{});return run;
+ };
  let activeEditor=null,primaryAction=null;const cachedEditors=new Map();
  function action(parent,title,op,fields=[],row={}){
   const cashOp=op==='receipt'||op==='refund';
   if(cashOp?!permissions.has('payment.approve')||!getWriteHeaders:!writable)return;
+  if(op==='receipt'&&draftApi&&(!paymentReady||paymentOutcome==='conflict'||paymentOutcome==='recorded'))return;
   const open=element('button',title);open.type='button';if(key==='orders'&&['issue','confirm','receipt','refund'].includes(op))open.classList.add('erp-primary');parent.append(open);
   if(focused&&['issue','confirm','receipt'].includes(op)&&!primaryAction)primaryAction=open;
   open.onclick=()=>{
@@ -70,7 +89,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    const form=element('form'),inputs={},profileInputs={},error=element('p');
    form.className='operation';error.setAttribute('role','alert');
    form.append(element('h3',title),element('p',row.display_reference||row.id||''));
-   const requestId=crypto.randomUUID();
+   const requestId=op==='receipt'&&paymentDraft?.pending?JSON.parse(paymentDraft.pending).requestId:crypto.randomUUID();
    const state={button:open,form,busy:false,uncertain:false,completed:false,body:null};
    activeEditor=state;
    let pos=null,registerPanel=null;
@@ -86,7 +105,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      refLabel.hidden=!electronic;ref.required=electronic;ref.disabled=!electronic;proofLabel.hidden=!mobile;proof.required=mobile;proof.disabled=!mobile;returnedLabel.hidden=!change;returned.required=change>0;returned.disabled=!change;receivedLabel.hidden=false;received.disabled=false;tenderLabel.hidden=false;tender.disabled=false;
      summary.textContent=!valid||electronic&&t>row.balance?'Montant invalide.': 'À encaisser : '+htg(Math.min(t,row.balance))+' · Monnaie à rendre : '+htg(change)+' · Reste à payer : '+htg(Math.max(0,row.balance-t));
     };
-    for(const input of [mode,tender,ref,proof])input.addEventListener('input',()=>{received.checked=returned.checked=false;recalc()});mode.addEventListener('change',recalc);recalc();pos={mode,ref,proof,received,returned,parse};
+    for(const input of [mode,tender,ref,proof])input.addEventListener('input',()=>{received.checked=returned.checked=false;recalc()});mode.addEventListener('change',recalc);recalc();pos={mode,tender,ref,proof,received,returned,parse,recalc};
     fields=[];
    }
    for(const field of fields){
@@ -141,13 +160,30 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     const proof=element('input'),proofLabel=element('label','Justificatif du débit réel sur le compte opérateur');proof.name='refund_proof';proof.maxLength=200;proofLabel.append(proof);form.append(proofLabel);inputs.proof_ref=proof;
     const refresh=()=>{const mobile=['103','104'].includes(inputs.cash.value);proofLabel.hidden=!mobile;proof.required=mobile;proof.disabled=!mobile;check.checked=false};inputs.cash.addEventListener('change',refresh);refresh();
    }
+   let draftStatus=null,snapshotPayment=null;
+   if(pos&&draftApi){
+    draftStatus=element('p','Brouillon de paiement');draftStatus.setAttribute('role','status');form.append(draftStatus);
+    if(paymentDraft){pos.mode.value=paymentDraft.mode;pos.tender.value=paymentDraft.tender;pos.ref.value=paymentDraft.reference;pos.proof.value=paymentDraft.proof;pos.recalc();}
+    snapshotPayment=(pending=null)=>({mode:pos.mode.value,tender:pos.tender.value,reference:pos.ref.value,proof:pos.proof.value,pending});
+    const draftSave=()=>{draftStatus.textContent='Sauvegarde…';return persistPayment(snapshotPayment()).then(()=>{draftStatus.textContent='Brouillon enregistré.'},e=>{draftStatus.textContent=e.message;throw e;});};
+    if(paymentDraft?.pending){
+     state.uncertain=true;state.body=paymentDraft.pending;
+     for(const input of [pos.mode,pos.tender,pos.ref,pos.proof,pos.received,pos.returned])input.disabled=true;
+     save.textContent='Vérifier / reprendre le paiement';
+     draftStatus.textContent='Paiement déjà confirmé par l’agent, résultat non vérifié. Réessayez le même enregistrement, sans demander un nouveau paiement au client.';
+    }else{
+     for(const input of [pos.mode,pos.tender,pos.ref,pos.proof])input.addEventListener('input',()=>{if(!state.busy&&!state.uncertain)draftSave().catch(()=>{});});
+     close.onclick=async()=>{if(state.busy||state.uncertain||state.completed)return;close.disabled=true;try{await draftSave();editor.hidden=true;open.focus();status.textContent='Brouillon conservé. Reprenez le même dossier.';}catch(e){error.textContent=e.message;}finally{close.disabled=false;}};
+    }
+   }
    form.append(error,save,close);editor.hidden=false;editor.replaceChildren(form);
    if(focused)open.after(editor);
    form.querySelector('input,select,button').focus();
    form.onsubmit=async event=>{
     event.preventDefault();if(save.disabled)return;
     save.disabled=close.disabled=true;state.busy=true;error.textContent='';
-    const body={requestId,revision:row.revision??0,id:row.id??requestId};
+    const recovered=pos&&draftApi&&state.uncertain&&paymentDraft?.pending?paymentDraft.pending:null;
+    const body=recovered?JSON.parse(recovered):{requestId,revision:row.revision??0,id:row.id??requestId};
     if(['configure','configure-individual'].includes(op))Object.assign(body,{role:row.role,disabled:Array.from(form.querySelectorAll('input[type=checkbox]:not(:checked)'),input=>input.value)});
     if(['archive','restore'].includes(op))Object.assign(body,{name:row.name,contact:row.contact});
     if(op==='delete-draft')body.snapshot=Object.fromEntries(['customer_id','day','eggs','unit_price_centimes','pricing_unit','handover_mode','delivery_fee_centimes'].map(k=>[k,row[k]]));
@@ -164,24 +200,26 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      if(op==='spend'){const m=/^(\d{1,8})(?:[.,](\d{1,2}))?$/.exec(inputs.amount.value.trim());if(!m){error.textContent='Indiquez un montant en gourdes, avec deux décimales maximum.';return}body.amount=Number(m[1])*100+Number((m[2]||'').padEnd(2,'0'));if(!Number.isSafeInteger(body.amount)||body.amount<=0||body.amount>1e10){error.textContent='Montant invalide.';return}}
      if(key==='suppliers'&&op==='save'){const profile=Object.fromEntries(Object.entries(profileInputs).map(([k,input])=>[k,input.value.trim()]));if(row.id||Object.values(profile).some(Boolean))body.profile=profile;}
      if(op==='edit'&&row.pricing_unit==='caisse'){const m=/^(\d+)(?:\.(\d{1,2}))?$/.exec(inputs.price.value);if(!m||!Number.isSafeInteger(body.eggs)||body.eggs<=0){error.textContent='Quantité ou prix invalide.';return}body.eggs*=30;body.price=Number(m[1])*100+Number((m[2]||'').padEnd(2,'0'));body.pricing_unit='caisse'}
-     if(pos){
+     if(pos&&!recovered){
       const t=pos.parse(),cash=pos.mode.value==='cash',mobile=['moncash','natcash'].includes(pos.mode.value),electronic=!cash,balance=row.balance,change=cash?Math.max(0,t-balance):0;
       if(!['cash','bank','moncash','natcash'].includes(pos.mode.value)||!Number.isSafeInteger(t)||t<=0||t>1e12||!Number.isSafeInteger(balance)||balance<=0||electronic&&t>balance||!pos.received.checked||change>0&&!pos.returned.checked||electronic&&!pos.ref.value.trim()||mobile&&!pos.proof.value.trim()){error.textContent='Vérifiez le montant, le canal et la réception réelle des fonds.';return}
       Object.assign(body,{order_id:row.id,action:'receipt',payment_mode:pos.mode.value,expected_balance_centimes:balance,amount_centimes:Math.min(t,balance),cash_account:({cash:'101',bank:'102',moncash:'103',natcash:'104'})[pos.mode.value],reference:cash?'POS-CASH:'+requestId:pos.mode.value.toUpperCase()+':'+(mobile?pos.ref.value.trim().toUpperCase():pos.ref.value.trim()),...(mobile?{verification_method:'agent',proof_ref:pos.proof.value.trim()}:{}),received_confirmed:true,tendered_centimes:t,change_centimes:change,change_returned:pos.returned.checked,reason:'Encaissement confirmé',day:new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date())});
-     }else if(cashOp){
+     }else if(cashOp&&!recovered){
       const amount=Math.round(body.amount*100);
       if(!Number.isSafeInteger(amount)||amount<=0||amount>row.balance){error.textContent='Montant invalide.';return}
       Object.assign(body,{order_id:row.id,action:op,amount_centimes:amount,cash_account:body.cash,
        executed:op==='refund',reason:body.reason||'Encaissement confirmé',day:new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date())});
       if(op==='refund'&&['103','104'].includes(body.cash)){body.reference=(body.cash==='103'?'MONCASH:':'NATCASH:')+body.reference.toUpperCase();body.verification_method='agent';}
      }
-     const serialized=JSON.stringify(body);
+     const serialized=recovered||JSON.stringify(body);
      if(state.uncertain&&state.body!==serialized){error.textContent='La réponse précédente est incertaine. Rétablissez exactement les mêmes valeurs et réessayez.';return;}
+     if(snapshotPayment){await persistPayment(recovered?paymentDraft:snapshotPayment(serialized));draftStatus.textContent='Identifiant de paiement sauvegardé.';}
      const headers=await getWriteHeaders();
      state.body=serialized;state.uncertain=true;
+     if(snapshotPayment){for(const input of [pos.mode,pos.tender,pos.ref,pos.proof,pos.received,pos.returned])input.disabled=true;save.textContent='Vérifier / reprendre le paiement';}
      const response=await fetch(cashOp?'/api/admin/order-cash':op==='confirm'?'/api/admin/orders/confirm':url(op),{method:'POST',credentials:'same-origin',headers:{...headers,'content-type':'application/json'},body:serialized});
      const result=await response.json();
-     if(!response.ok||!result.success){if([400,403,404,409,415,422].includes(response.status))state.uncertain=false;error.textContent=result.message||(cashOp?'Opération refusée. Vérifiez la référence, le règlement et les droits.':response.status===403?'Autorisation refusée.':'Opération refusée. Vérifiez le stock et la facture.');
+     if(!response.ok||!result.success){if(!snapshotPayment&&[400,403,404,409,415,422].includes(response.status))state.uncertain=false;error.textContent=result.message||(cashOp?'Opération refusée. Vérifiez la référence, le règlement et les droits.':response.status===403?'Autorisation refusée.':'Opération refusée. Vérifiez le stock et la facture.');
       if(op==='receipt'&&body.cash_account==='101'&&['cash_register_closed','cash_register_not_open'].includes(result.error)&&permissions.has('finance.write')){
        if(!registerPanel?.isConnected){
         registerPanel=element('section');registerPanel.append(element('h3','Reprendre les encaissements'));editor.append(registerPanel);
@@ -190,6 +228,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
        }
       }return}
      state.uncertain=false;state.completed=true;cachedEditors.clear();
+     if(snapshotPayment){try{await persistPayment(null);}catch{status.textContent='Paiement enregistré. Brouillon à rapprocher lors de la prochaine ouverture.';}}
      if(key==='orders'&&filters.openFolder&&op!=='delete-draft'){
       await filters.openFolder(row.id,'Enregistré · '+(result.id||row.id));
       if(op==='issue'&&permissions.has('invoice.read')&&result.invoice_authentication!=='pending')await previewInvoice(result.id,row.invoice_reference);
@@ -312,6 +351,14 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    }else if(row.status==='draft')action(card,'Confirmer la commande','confirm',[],row);
    const fmt=n=>(n/100).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' HTG';
    
+   if(focused&&draftApi&&paymentOutcome==='recorded'&&paymentDraft?.pending){
+    const reconciled=element('section');reconciled.append(element('p','Le paiement précédent est enregistré. Aucun nouvel encaissement nécessaire pour cette opération.'));
+    const clear=element('button','Actualiser et terminer la reprise');clear.type='button';clear.onclick=async()=>{clear.disabled=true;try{await persistPayment(null);await filters.openFolder(row.id,'Paiement précédent rapproché.');}catch(e){status.textContent=e.message;clear.disabled=false;}};reconciled.append(clear);card.append(reconciled);
+   }
+   if(focused&&draftApi&&paymentOutcome==='conflict')card.append(element('p','Conflit de paiement à contrôler par la Direction. Ne pas encaisser de nouveau.'));
+   if(focused&&draftApi&&paymentOutcome==='unconfirmed'&&paymentDraft?.pending&&!(row.next_action==='collect'&&row.hold_state!=='expired')){
+    action(card,'Reprendre le paiement en attente','receipt',[],{...row,balance:row.balance_due});
+   }
    if(row.next_action==='collect'&&row.hold_state!=='expired'){
     card.append(element('p','Paiement intégral requis avant remise (livraison comprise).'));
     action(card,'Encaisser le paiement','receipt',['reference','amount','cash'],{...row,balance:row.balance_due});
