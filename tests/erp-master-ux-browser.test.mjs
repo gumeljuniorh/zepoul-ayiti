@@ -6,7 +6,7 @@ const require=createRequire(process.env.ZEPOUL_BROWSER_TEST_DEPS||'/tmp/zepoul-b
 const {chromium}=require('playwright-core');
 const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date());
 const screens={
- inventory:{module:'operational-admin',call:"renderOperational(root,'inventory')",fn:'renderOperational',heading:'Inventaire quotidien',required:['Disponible à la vente','Stock physique enregistré']},
+ inventory:{module:'operational-admin',call:"renderOperational(root,'inventory')",fn:'renderOperational',heading:'Inventaire général',required:['Disponible à la vente','Stock physique enregistré','Aliment pondeuse test','Médicament test']},
  depot:{module:'farm-inputs',call:"renderFarmInputs(root,{permissions:new Set(['stock.read'])})",fn:'renderFarmInputs',heading:'Stocks et approvisionnements',required:['Dépôt','Cheptel']},
  quotes:{module:'quotes-admin',call:"renderQuotes(root,{canWrite:true})",fn:'renderQuotes',heading:'Devis',required:['Nouveau devis','Rechercher les devis','Aucun devis.']},
  customers:{module:'commercial-admin',call:"renderCommercial(root,'customers',{getWriteHeaders:async()=>({})})",fn:'renderCommercial',heading:'Clients',required:['Nouveau client','Rechercher','Effacer la recherche']},
@@ -46,7 +46,7 @@ test('responsive presentation and critical controls in isolated Chromium fixture
    else if(p==='/api/admin/statements')data={...data,currency:'HTG',rows:[]};
    else if(p==='/api/admin/finance')data={...data,from:today.slice(0,7)+'-01',to:today,account:'all',accounts:[],financial:{revenue:0,charges:0,cogs:0},previous:{revenue:0,charges:0},controls:{unvalued_movements:0,pending_postings:0},cashTrends:[],trends:[],expenses:[]};
    else if(p==='/api/admin/production')data={...data,records:[{day:today,active_hens:3000,feed_grams:330000,feed_trace_state:'exception',eggs:2400,saleable_eggs:2400,rejected:0}],collections:[],flock:{current:{after_count:3000},houses:[],lots:[],locations:[],totals:{}}};
-   else if(p==='/api/admin/farm-inputs')data={...data,lots:[],issues:[],items:[],suppliers:[{id:'supplier-1',name:'Ferme test'}],payments:[],flock:{after_count:3000},flockWrite:true,flockCoverage:{unattributed:3000},testFeed:[{id:'test-1',day:today,feed_grams:330000,reviewed_at:'2026-12-15T12:00:00Z'}]};
+   else if(p==='/api/admin/farm-inputs')data={...data,lots:[],issues:[],items:[{id:'feed-test',name:'Aliment pondeuse test',category:'feed',unit:'kg',on_hand_milli:250000,expired_milli:0,threshold_milli:50000},{id:'medicine-test',name:'Médicament test',category:'medicine',unit:'dose',on_hand_milli:20000,expired_milli:0,threshold_milli:5000}],suppliers:[{id:'supplier-1',name:'Ferme test'}],payments:[],flock:{after_count:3000},flockWrite:true,flockCoverage:{unattributed:3000},testFeed:[{id:'test-1',day:today,feed_grams:330000,reviewed_at:'2026-12-15T12:00:00Z'}]};
    else if(p==='/api/admin/cash-register'&&u.searchParams.get('section')==='bank-requests')data={...data,day:today,rows:[],requests:[],sales:false};
    else if(p==='/api/admin/cash-register')data={...data,day:today,book_centimes:4050000,summary:{withdrawn:0,deposited:0,in_transit:0},rows:[],events:[],regularizations:[]};
    else if(p==='/api/admin/staff')data={...data,staff:[{id:'self',display_name:'Direction test',email:'director@example.test',role:'director',active:1},{id:'worker',display_name:'Production test',email:'worker@example.test',role:'production',active:0}]};
@@ -109,10 +109,17 @@ test('responsive presentation and critical controls in isolated Chromium fixture
     await page.locator(width<=760?'[data-mobile-report=home]':'[data-report=home]').click();
     await page.getByRole('heading',{name:'Accueil',exact:true}).waitFor();
     assert.equal(await page.locator('.dashboard-report').count(),0,'home is not a second dashboard');
-    assert.ok(await page.getByRole('heading',{name:'À traiter',exact:true}).isVisible());
-    assert.ok((await page.locator('.zp-task-home>.daily-actions button').count())<=4);
-    assert.ok(await page.getByRole('button',{name:'Consulter le tableau de bord'}).isVisible());
-    assert.ok(await page.locator('.erp-sidebar summary').filter({hasText:/^Caisse$/}).count());
+    assert.equal(await page.getByText('Actions rapides',{exact:true}).count(),0);
+    assert.equal(await page.locator('.zp-task-home form, .zp-task-home .daily-actions, .zp-task-home .daily-tasks').count(),0);
+    assert.ok(await page.locator('.zp-task-home').getByRole('button',{name:'Production',exact:true}).isVisible());
+    assert.ok(await page.locator('.zp-task-home').getByRole('button',{name:'Stocks et inventaire',exact:true}).isVisible());
+    assert.equal(await page.locator('.erp-sidebar details').count(),0);
+    await page.locator('.zp-task-home').getByRole('button',{name:'Stocks et inventaire',exact:true}).click();
+    await page.getByRole('heading',{name:'Stocks et inventaire',exact:true}).waitFor();
+    await page.locator('.erp-main-panel').getByRole('button',{name:'Inventaire',exact:true}).click();
+    await page.getByRole('heading',{name:'Inventaire général',exact:true}).waitFor();
+    await page.getByText('Aliment pondeuse test',{exact:true}).first().waitFor();
+    assert.ok(await page.getByText('Médicament test',{exact:true}).first().isVisible());
 
    }
    assert.deepEqual(errors,[],key+' runtime errors');assert.deepEqual(writes,key==='shell'?['/api/admin/production']:[],key+' unexpected write');
