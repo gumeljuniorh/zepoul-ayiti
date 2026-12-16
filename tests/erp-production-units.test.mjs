@@ -80,28 +80,37 @@ test('quote preparation survives Return and reload and retries the same create/i
 });
 
 
-test('focused order opens payment inline; Return restores entered values and ambiguous retries keep the same identity',async()=>{
+test('focused order persists payment, resumes after reload and reuses exact receipt identity',async()=>{
  const {renderWorkspace}=await import('../cloudflare-staging/operations-ui.mjs');
  const dom=new JSDOM('<main></main>',{url:'https://erp-staging.zepoulayiti.com/erp'}),doc=globalThis.document,fetcher=globalThis.fetch;
- globalThis.document=dom.window.document;const posts=[];let followed=0;
+ globalThis.document=dom.window.document;const posts=[];let followed=0,draft=null,revision=0,recorded=false;
  const row={id:crypto.randomUUID(),display_reference:'DEV-151226-001',customer_name:'Client test',status:'confirmed',invoice_id:'test-invoice',pricing_unit:'caisse',eggs:30,delivered_eggs:0,total_centimes:60000,advance_centimes:0,balance_due:60000,next_action:'collect'};
  globalThis.fetch=async(url,options={})=>{
-  if(options.method==='POST'){posts.push(JSON.parse(options.body));if(posts.length===1)throw Error('Simulated network interruption');return Response.json({success:true,id:posts.at(-1).requestId,invoice_payment_state:'pending'});}
+  if(url.startsWith('/api/admin/payment-draft?')){
+   if(options.method==='POST'){const value=JSON.parse(options.body);assert.equal(value.revision,revision);draft=JSON.parse(JSON.stringify(value.draft));revision++;}
+   return Response.json({success:true,revision,draft,outcome:draft?.pending?(recorded?'recorded':'unconfirmed'):'draft'});
+  }
+  if(options.method==='POST'){posts.push(JSON.parse(options.body));if(posts.length===1)throw Error('Simulated network interruption');recorded=true;return Response.json({success:true,id:posts.at(-1).requestId,invoice_payment_state:'pending'});}
   return Response.json({success:true,rows:[row],receipts:[],releases:[],returns:[],documents:[]});
  };
  const until=async fn=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,10));}throw Error('UI state not reached');};
  try{
-  const root=document.querySelector('main');await renderWorkspace(root,'orders',new Set(['commercial.read','commercial.write','payment.approve']),async()=>({'x-erp-write':'1'}),'',{focus:row.id,openFolder:async()=>{followed++;}});
+  const root=document.querySelector('main'),render=()=>renderWorkspace(root,'orders',new Set(['commercial.read','commercial.write','payment.approve']),async()=>({'x-erp-write':'1'}),'',{focus:row.id,openFolder:async()=>{followed++;}});
   const button=label=>[...root.querySelectorAll('button')].find(b=>b.textContent===label);
-  const tender=root.querySelector('[name=pos_tender]');assert.ok(tender);assert.equal(posts.length,0);
-  tender.value='700';tender.dispatchEvent(new dom.window.Event('input',{bubbles:true}));button('Retour au dossier').click();
-  assert.equal(tender.closest('form').parentElement.hidden,true);
+  await render();
+  let tender=root.querySelector('[name=pos_tender]');assert.ok(tender);assert.equal(posts.length,0);
+  tender.value='700';tender.dispatchEvent(new dom.window.Event('input',{bubbles:true}));await until(()=>draft?.tender==='700');
+  button('Retour au dossier').click();await until(()=>tender.closest('form').parentElement.hidden);
   button('Encaisser le paiement').click();assert.equal(tender.value,'700');assert.equal(tender.closest('form').parentElement.hidden,false);
-  const submit=()=>{root.querySelector('[name=pos_received]').checked=true;root.querySelector('[name=pos_change_returned]').checked=true;tender.closest('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));};
-  submit();await until(()=>root.textContent.includes('Confirmation indisponible'));assert.equal(posts.length,1);
-  button('Retour au dossier').click();assert.equal(tender.closest('form').parentElement.hidden,false);
-  tender.value='800';submit();await until(()=>root.textContent.includes('Rétablissez exactement'));assert.equal(posts.length,1);
-  tender.value='700';submit();await until(()=>followed===1);
-  assert.equal(posts.length,2);assert.deepEqual(posts[0],posts[1]);assert.equal(posts[0].amount_centimes,60000);assert.equal(posts[0].change_centimes,10000);
+  await render();tender=root.querySelector('[name=pos_tender]');assert.equal(tender.value,'700');assert.equal(root.querySelector('[name=pos_received]').checked,false);
+  root.querySelector('[name=pos_received]').checked=true;root.querySelector('[name=pos_change_returned]').checked=true;tender.closest('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
+  await until(()=>root.textContent.includes('Confirmation indisponible'));assert.equal(posts.length,1);assert.equal(JSON.parse(draft.pending).requestId,posts[0].requestId);
+  await render();tender=root.querySelector('[name=pos_tender]');assert.equal(tender.disabled,true);assert.equal(tender.value,'700');assert.equal(posts.length,1);
+  button('Vérifier / reprendre le paiement').click();await until(()=>followed===1);
+  assert.equal(posts.length,2);assert.deepEqual(posts[0],posts[1]);assert.equal(posts[0].amount_centimes,60000);assert.equal(posts[0].change_centimes,10000);assert.equal(draft,null);
+  // A committed receipt recovered after response loss must never create a second receipt.
+  draft={mode:'cash',tender:'700',reference:'',proof:'',pending:JSON.stringify(posts[0])};recorded=true;
+  await render();assert.equal(root.querySelector('[name=pos_tender]'),null);assert.ok(button('Actualiser et terminer la reprise'));button('Actualiser et terminer la reprise').click();
+  await until(()=>followed===2);assert.equal(posts.length,2);assert.equal(draft,null);
  }finally{globalThis.document=doc;globalThis.fetch=fetcher;dom.window.close()}
 });
