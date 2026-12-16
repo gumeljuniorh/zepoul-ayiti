@@ -69,36 +69,46 @@ export async function mountStaff(root,{getWriteHeaders,staffId}={}){
  }
  pendingPanel.ontoggle=()=>{if(pendingPanel.open)loadInvitations();};
  const personal=el('details');personal.className='erp-report-detail';const personalList=el('div');
- personal.append(el('summary','Permissions supplémentaires'),personalList);section.append(personal);
+ personal.append(el('summary','Accès supplémentaires par section'),personalList);section.append(personal);
  async function loadPersonal(){
   personalList.replaceChildren(el('p','Chargement…'));
   try{
    const r=await fetch('/api/admin/staff/delegations',{credentials:'same-origin',cache:'no-store'}),d=await r.json();
    if(!r.ok||!d.success||!Array.isArray(d.rows))throw Error();
-   const labels={'commercial.read':'Consulter les ventes et commandes','invoice.read':'Consulter les factures','stock.read':'Consulter les stocks et la production','finance.read':'Consulter la comptabilité et la trésorerie','documents.read':'Consulter les documents','handover.write':'Enregistrer les remises et livraisons autorisées'};
    personalList.replaceChildren();
    if(!d.rows.length)personalList.append(el('p','Aucun collaborateur actif à configurer.'));
    for(const row of d.rows){
     const card=el('article');card.className='zp-admin-card';
-    card.append(el('h3',row.display_name),el('p',roles[row.role]||row.role));
+    card.append(el('h3',row.display_name),el('p','Fonction principale : '+(roles[row.role]||row.role)));
     const deputy=el('input');deputy.type='checkbox';deputy.checked=row.deputy===true;deputy.disabled=typeof getWriteHeaders!=='function';
-    const deputyLabel=el('label');deputyLabel.append(deputy,document.createTextNode(' Directeur adjoint — responsabilités déléguées'));card.append(deputyLabel);
-    card.append(el('p','Le titre ne donne aucun droit supplémentaire par lui-même.'));
+    const deputyLabel=el('label');deputyLabel.append(deputy,document.createTextNode(' Directeur adjoint'));card.append(deputyLabel);
     const controls=[];
-    for(const p of row.available){
-     if(!Object.hasOwn(labels,p))continue;
-     const input=el('input');input.type='checkbox';input.checked=row.permissions.includes(p);input.disabled=typeof getWriteHeaders!=='function';
-     const label=el('label');label.append(input,document.createTextNode(' '+labels[p]));card.append(label);controls.push([p,input]);
+    card.append(el('p','Les accès de la fonction principale restent applicables. Production et stocks partagent la consultation du stock.'));
+    for(const section of row.sections||[]){
+     const select=el('select');select.setAttribute('aria-label',section.label);select.disabled=typeof getWriteHeaders!=='function'||!(section.read.length||section.operate.length);
+     const options=[['none','Aucun ajout']];
+     if(section.read.length)options.push(['read','Consultation']);
+     if(section.operate.length)options.push(['operate','Opérations']);
+     const current=[...section.read,...section.operate].filter(p=>row.permissions.includes(p));
+     let level='none';
+     if(current.length){
+      if(section.operate.length&&section.operate.every(p=>current.includes(p))&&section.read.every(p=>current.includes(p)))level='operate';
+      else if(section.read.length===current.length&&section.read.every(p=>current.includes(p)))level='read';
+      else{options.push(['keep','Conserver les droits existants']);level='keep';}
+     }
+     for(const [value,name] of options){const option=el('option',name);option.value=value;select.append(option);}
+     select.value=level;
+     const label=el('label',section.label+(section.base.length?' · accès de base':''));label.append(select);card.append(label);controls.push([section.id,select]);
     }
-    if(!controls.length)card.append(el('p','Aucun droit supplémentaire disponible pour cette fonction.'));
+    card.append(el('p','Personnel, paramètres, validation financière et opérations sensibles : autorisations distinctes.'));
     const save=el('button','Enregistrer les permissions'),status=el('p');status.setAttribute('role','status');save.type='button';save.disabled=typeof getWriteHeaders!=='function';
     save.onclick=async()=>{
      save.disabled=true;
      try{
       const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
-      const r=await fetch('/api/admin/staff/delegations',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({id:row.id,role:row.role,staff_revision:row.staff_revision,revision:row.revision,deputy:deputy.checked,permissions:controls.filter(([,input])=>input.checked).map(([p])=>p)})});
+      const r=await fetch('/api/admin/staff/delegations',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({id:row.id,role:row.role,staff_revision:row.staff_revision,revision:row.revision,deputy:deputy.checked,sections:Object.fromEntries(controls.map(([id,select])=>[id,select.value]))})});
       const d=await r.json();if(!r.ok||!d.success){status.textContent=d.message||'Modification non confirmée. Actualisez la liste.';return}
-      row.revision=d.revision;status.textContent='Permissions enregistrées.';
+      row.revision=d.revision;status.textContent='Permissions enregistrées. Actualisez la session du collaborateur.';
      }catch{status.textContent='Modification non confirmée. Actualisez la liste.'}
      finally{save.disabled=false}
     };
