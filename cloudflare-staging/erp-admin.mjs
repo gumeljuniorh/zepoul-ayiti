@@ -259,7 +259,7 @@ export async function mountERP(root,{getWriteHeaders}={}){
  for(const [,items] of groups)for(const [key,title,permission] of items){
   const allowed=permission==='director'?session.staff.role==='director':permission==='farm.procurement'?(permissions.has('finance.read')||permissions.has('procurement.read')):permission==='farm.depot'?(permissions.has('stock.read')||permissions.has('finance.read')||permissions.has('procurement.read')):permissions.has(permission);
   if(!allowed||key==='pricing'&&session.staff.role==='director'||key==='my-cashier'&&session.staff.role==='director')continue;
-  const labels={'orders':'Commande directe','manage-orders':'Suivi des commandes','cash-register':'Ouvrir / fermer','cash-lookup':'Encaisser une facture','manage-payments':'Encaissements','manage-movements':'Mouvements de stock','farm-inputs':'Achats et fournisseurs','manage-suppliers':'Fournisseurs','manage-ledger':'Journal comptable'};const b=action(labels[key]||title,()=>select(key));b.dataset.report=key;modules.set(key,b);buttons.push(b);
+  const labels={'inventory':'État des stocks','orders':'Commande directe','manage-orders':'Suivi des commandes','cash-register':'Ouvrir / fermer','cash-lookup':'Encaisser une facture','manage-payments':'Encaissements','manage-movements':'Mouvements de stock','farm-inputs':'Achats et fournisseurs','manage-suppliers':'Fournisseurs','manage-ledger':'Journal comptable'};const b=action(labels[key]||title,()=>select(key));b.dataset.report=key;modules.set(key,b);buttons.push(b);
  }
  root.replaceChildren(identity,nav,panel);
  if(!buttons.length){panel.textContent='Aucun module disponible pour votre fonction.';return}
