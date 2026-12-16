@@ -19,13 +19,17 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
  if(key==='inventory')return renderInventoryHistory(root);
  const [title,columns]=specs[key];root.replaceChildren(node('h2',title),node('p','Chargement…'));
  const paged=['orders','invoices'].includes(key);const query=paged&& (offset||Object.keys(filters).length)?'?'+new URLSearchParams({...filters,offset:String(offset)}):'';
- const response=await fetch('/api/admin/'+key+query,{credentials:'same-origin',cache:'no-store'});
+ // These independent read requests must not wait for the first response to arrive.
+ const responsePromise=fetch('/api/admin/'+key+query,{credentials:'same-origin',cache:'no-store'});
+ const auxiliaryPath=key==='production'?'/api/admin/farm-inputs':key==='orders'&&typeof getWriteHeaders==='function'?'/api/admin/quotes?tariff=1':null;
+ const auxiliary=auxiliaryPath?fetch(auxiliaryPath,{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null):Promise.resolve(null);
+ const response=await responsePromise;
  if(!response.ok)throw Error('access or service unavailable');
  const data=await response.json();if(data.success!==true||!Array.isArray(data.records))throw Error('invalid response');
  root.replaceChildren(node('h2',title));
- if(key==='orders'&&typeof getWriteHeaders==='function'){const price=await fetch('/api/admin/quotes?tariff=1',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);if(Number.isSafeInteger(price?.defaultPriceCentimes)&&price.defaultPriceCentimes>0){const entry=node('section','');entry.className='zp-daily-entry';entry.append(node('h3','Nouvelle commande'));root.append(entry);mountOrderForm(entry,getWriteHeaders,()=>renderOperational(root,key,{getWriteHeaders,canReadInvoice,invoiceAuthHeaders}),price.defaultPriceCentimes);}else root.append(node('p','Tarif par caisse non configuré ou indisponible. Contactez la Direction.'));}
+ if(key==='orders'&&typeof getWriteHeaders==='function'){const price=await auxiliary;if(Number.isSafeInteger(price?.defaultPriceCentimes)&&price.defaultPriceCentimes>0){const entry=node('section','');entry.className='zp-daily-entry';entry.append(node('h3','Nouvelle commande'));root.append(entry);mountOrderForm(entry,getWriteHeaders,()=>renderOperational(root,key,{getWriteHeaders,canReadInvoice,invoiceAuthHeaders}),price.defaultPriceCentimes);}else root.append(node('p','Tarif par caisse non configuré ou indisponible. Contactez la Direction.'));}
  if(key==='production'){
-  const inputs=await fetch('/api/admin/farm-inputs',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+  const inputs=await auxiliary;
   const lots=inputs?.lots?.filter?.(x=>x.category==='feed'&&['kg','g'].includes(x.unit)&&x.available_milli>0)??[];
   if(!inputs?.success)root.append(node('p','Stock d’aliments indisponible. Aucune déduction automatique sans lot.'));
   const reload=()=>renderOperational(root,key,{getWriteHeaders,isDirector});
