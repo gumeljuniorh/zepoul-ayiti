@@ -221,21 +221,8 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      if(snapshotPayment){try{await persistPayment(null);}catch{status.textContent='Paiement enregistré. Brouillon à rapprocher lors de la prochaine ouverture.';}}
      if(key==='orders'&&filters.openFolder&&op!=='delete-draft'){
       await filters.openFolder(row.id,'Enregistré · '+(result.id||row.id));
-      if(op==='issue'&&permissions.has('invoice.read')&&result.invoice_authentication!=='pending')await previewInvoice(result.id,row.invoice_reference);
+      // PDF authentication remains server-side. Only open a document on an explicit user request.
       if(op==='refund'&&filters.onDocument)await showPaper(result.id);
-      if(op==='receipt'&&result.invoice_payment_state){
-       if(permissions.has('invoice.read')&&result.invoice_id&&result.invoice_payment_state==='valid'){try{await previewInvoice(result.invoice_id,row.invoice_reference)}catch{root.append(element('p','Paiement enregistré. Ouvrez la facture actualisée depuis le dossier.'));}}
-       else root.append(element('p','Paiement enregistré. La facture actualisée est en attente d’authentification ou de consultation autorisée.'));
-      }else if(op==='receipt'&&permissions.has('payment.approve')){
-       try{
-        const {openPdfPreview}=await import('../verification/pdf-preview.mjs');
-        await openPdfPreview(document.body,async()=>{
-         const r=await fetch('/api/admin/native-document-source?kind=receipt&record='+encodeURIComponent(result.id),{cache:'no-store',credentials:'same-origin'});
-         if(!r.ok)throw Error('Reçu indisponible');
-         return new Uint8Array(await r.arrayBuffer());
-        },'recu-provisoire.pdf');
-       }catch{const el=document.querySelector('[data-record-id]');el?.append(element('p','Paiement enregistré. Reprendre le reçu depuis le dossier.'))}
-      }
       return;
      }
      await renderWorkspace(root,key,permissions,getWriteHeaders,'Enregistré · '+(result.id||body.id),filters);
@@ -283,10 +270,16 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    list.before(history);
   }
  }
+ const orderCards=[];
+ if(key==='orders'&&!focused&&filters.openFolder){
+  const filter=element('div'),search=element('input'),state=element('select'),message=element('p');filter.className='zp-stock-filters';search.type='search';search.placeholder='Client ou référence';search.setAttribute('aria-label','Rechercher une commande');state.setAttribute('aria-label','État de la commande');
+  for(const [v,t] of [['all','Toutes les commandes'],['pickup','Payées · À retirer'],['delivery','Payées · À livrer'],['collect','À encaisser']]){const o=element('option',t);o.value=v;state.append(o);}
+  const apply=()=>{let n=0;for(const {card,row} of orderCards){const match=(state.value==='all'||row.next_action===state.value)&&[row.customer_name,row.display_reference,row.quote_reference,row.invoice_reference,row.id].some(v=>String(v??'').toLowerCase().includes(search.value.trim().toLowerCase()));card.hidden=!match;if(match)n++;}message.textContent=n+' commande(s)';};search.oninput=state.onchange=apply;filter.append(search,state,message);list.before(filter);message.textContent=data.rows.length+' commande(s)';
+ }
  if(!data.rows.length)list.append(element('p','Aucun enregistrement.'));
  for(const row of data.rows){
   const card=element('article'),details=element('dl');if(row.id)card.dataset.recordId=row.id;
-  if(key==='orders'){card.classList.add('zp-order-card');const summary=element('div');summary.className='erp-order-summary';const ref=row.display_reference||row.quote_reference||row.id;summary.append(element('h3',row.customer_name||'Client indisponible'),element('p',ref+' · '+(row.invoice_reference||'Facture à émettre')));const state=element('p',row.status==='cancelled'?'Annulée':row.status==='fulfilled'?'Retrait / livraison effectué':row.status==='confirmed'&&row.balance_due===0?'Vente réglée · remise à effectuer':row.invoice_id?'Facture émise · paiement à vérifier':'À facturer');state.className='erp-order-state';summary.append(state);card.append(summary,orderAmounts(row));const panel=element('details');panel.className='erp-report-detail';panel.append(element('summary','Détails du dossier'),details);card.append(panel);if(row.status==='confirmed')card.append(element('p','Confirmée'));}else card.append(details);list.append(card);
+  if(key==='orders'){card.classList.add('zp-order-card');const summary=element('div');summary.className='erp-order-summary';const ref=row.display_reference||row.quote_reference||row.id;summary.append(element('h3',row.customer_name||'Client indisponible'),element('p',ref+' · '+(row.invoice_reference||'Facture à émettre')));const state=element('p',row.status==='cancelled'?'Annulée':row.status==='fulfilled'?'Retrait / livraison effectué':row.next_action==='pickup'?'Payée · En attente de retrait':row.next_action==='delivery'?'Payée · En attente de livraison':row.status==='confirmed'&&row.balance_due===0?'Vente réglée · remise à effectuer':row.invoice_id?'Facture émise · paiement à vérifier':'À facturer');state.className='erp-order-state';summary.append(state);card.append(summary,orderAmounts(row));const panel=element('details');panel.className='erp-report-detail';panel.append(element('summary','Détails du dossier'),details);card.append(panel);if(row.status==='confirmed')card.append(element('p','Confirmée'));}else card.append(details);list.append(card);
   for(const [field,v] of Object.entries(row)){
    if(labels[field])details.append(element('dt',key==='orders'&&field==='eggs'?'Quantité commandée':field==='unit_price_centimes'&&row.pricing_unit==='caisse'?'Prix par caisse':labels[field]),element('dd',field==='customer_id'?(row.customer_name||'Client indisponible'):field==='id'&&key==='orders'?(row.display_reference||v):field==='invoice_id'?(row.invoice_reference||v||'—'):field==='pricing_unit'?(v==='caisse'?'Caisse':'Œuf (historique)'):key==='orders'&&field==='eggs'?commercialCaisses(v):value(field,v)));
   }
@@ -299,10 +292,11 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
   }
   if(key==='suppliers'&&row.archived)action(card,'Restaurer','restore',[],row);
   if(key==='orders'){
-   lifecycle(card,row,data,filters,getWriteHeaders);
    if(!focused&&filters.openFolder){
-    const open=element('button','Ouvrir le dossier');open.className='erp-primary';open.type='button';open.onclick=()=>filters.openFolder(row.id);card.append(open);
+    orderCards.push({card,row});
+    const open=element('button','Ouvrir le dossier');open.className='erp-primary';open.type='button';open.onclick=()=>filters.openFolder(row.id);card.append(open);continue;
    }
+   lifecycle(card,row,data,filters,getWriteHeaders);
    const timeline=focused?element('details'):null;if(timeline){timeline.className='erp-report-detail';timeline.append(element('summary','Historique des paiements et remises'));}
    if(focused){
     // The compact dossier heading above remains the single primary heading.
@@ -315,25 +309,24 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     if(row.next_action==='settled')card.append(element('p','Vente comptabilisée · solde nul'),element('p','Dossier terminé · remise enregistrée.'));
     if(row.next_action==='recognize')card.append(element('p','Validation comptable en attente'));
     if(row.next_action==='cancelled')card.append(element('p','Commande annulée · aucun remboursement en attente'));
+    const docs=element('details');docs.className='erp-report-detail';docs.append(element('summary','Documents et historique d’authentification'));
     for(const doc of data.documents||[]){
      const name=({receipt:'Reçu',invoice:'Facture',delivery_note:'Bon de remise'})[doc.kind];
-     if(doc.original){
-      const label=({valid:'Original authentifié',revoked:'Original révoqué',expired:'Validité expirée',superseded:'Original remplacé'})[doc.document_state]||'État à vérifier';
-      card.append(element('p',name+' · '+(doc.display_reference||'')+' · '+label+' · '+doc.original));
-      if(doc.document_state==='valid'){
-       if(doc.kind==='invoice'&&row.invoice_id===doc.rid&&permissions.has('invoice.read'))invoiceActions(card,row.invoice_id,row.invoice_reference);else if(filters.onDocument)nativeActions(card,doc.kind,doc.rid,doc.display_reference,name);
-      }else if(filters.onDocument){const a=element('a','Consulter l’archive historique · '+label);a.href=nativeUrl(doc.kind,doc.rid)+'&historical=1&reference='+encodeURIComponent(doc.original)+'&download=1';card.append(a,element('p','Ne pas utiliser comme document authentifié valide.'));}
-     }
-     else if(filters.onDocument){
-      card.append(element('p',name+' · '+(doc.display_reference||'')+' · Source provisoire non authentifiée'));if(doc.kind!=='invoice')nativeActions(card,doc.kind,doc.rid,doc.display_reference,name);
-      if(doc.kind!=='invoice'||(!filters.invoiceAuthHeaders&&!row.invoice_authentication)){const b=element('button',name+' · Vérifier la pièce '+(doc.display_reference||doc.rid));
-      b.onclick=()=>filters.onDocument({kind:doc.kind,id:doc.rid});card.append(b);}
-     }
+     const label=doc.original?(({valid:'Original authentifié',revoked:'Original révoqué',expired:'Validité expirée',superseded:'Original remplacé'})[doc.document_state]||'État à vérifier'):'Source provisoire non authentifiée';
+     docs.append(element('p',name+' · '+(doc.display_reference||'')+' · '+label+(doc.original?' · '+doc.original:'')));
+     if(doc.original&&doc.document_state==='valid'&&doc.kind!=='invoice'&&filters.onDocument)nativeActions(docs,doc.kind,doc.rid,doc.display_reference,name);
+     else if(doc.original&&doc.document_state!=='valid'&&filters.onDocument){const a=element('a','Consulter l’archive historique · '+label);a.href=nativeUrl(doc.kind,doc.rid)+'&historical=1&reference='+encodeURIComponent(doc.original)+'&download=1';docs.append(a,element('p','Ne pas utiliser comme document authentifié valide.'));}
+     else if(!doc.original&&filters.onDocument&&doc.kind!=='invoice'){nativeActions(docs,doc.kind,doc.rid,doc.display_reference,name);const b=element('button','Vérifier la pièce · '+name);b.onclick=()=>filters.onDocument({kind:doc.kind,id:doc.rid});docs.append(b);}
     }
-   }
-   if(row.invoice_id&&row.invoice_authentication==='pending')card.append(element('p','Facture : authentification en attente. Actualisez.'));
-   if(row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')&&(!row.invoice_authentication||row.invoice_authentication==='valid')&&!(focused&&(data.documents||[]).some(d=>d.kind==='invoice'&&d.rid===row.invoice_id&&d.original)))invoiceActions(card,row.invoice_id,row.invoice_reference);
-   if(row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')&&filters.invoiceAuthHeaders&&!row.invoice_authentication&&!(focused&&(data.documents||[]).some(d=>d.kind==='invoice'&&d.rid===row.invoice_id&&d.original))){const auth=element('button','Authentifier la facture'),panel=element('div');auth.type='button';auth.onclick=async()=>{auth.disabled=true;try{const {renderInvoiceAuthentication}=await import('./verify-admin.mjs');await renderInvoiceAuthentication(panel,{id:row.invoice_id,reference:row.invoice_reference,getWriteHeaders:filters.invoiceAuthHeaders})}catch(e){panel.textContent=e.message;auth.disabled=false}};card.append(auth,panel);}
+    if(row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')){
+     const current=(data.documents||[]).find(d=>d.kind==='invoice'&&d.rid===row.invoice_id);
+     const state=row.invoice_authentication||current?.document_state;
+     if(!state||state==='valid')invoiceActions(card,row.invoice_id,row.invoice_reference);
+     else card.append(element('p',state==='pending'?'Facture : authentification automatique en cours. Actualisez le dossier.':'Facture indisponible : consultez la Direction.'));
+     if(filters.invoiceAuthHeaders&&!state){const auth=element('button','Authentifier la facture'),panel=element('div');auth.type='button';auth.onclick=async()=>{auth.disabled=true;try{const {renderInvoiceAuthentication}=await import('./verify-admin.mjs');await renderInvoiceAuthentication(panel,{id:row.invoice_id,reference:row.invoice_reference,getWriteHeaders:filters.invoiceAuthHeaders})}catch(e){panel.textContent=e.message;auth.disabled=false}};docs.append(auth,panel);}
+    }
+    if(docs.children.length>1)card.append(docs);
+   }else if(row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')&&(!row.invoice_authentication||row.invoice_authentication==='valid'))invoiceActions(card,row.invoice_id,row.invoice_reference);
    if(row.status==='draft'&&!row.invoice_id){
     if(!row.quote_id)action(card,'Modifier','edit',['eggs','price'],row);
     action(card,'Émettre la facture','issue',[],row);
@@ -358,7 +351,8 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     action(card,'Valider le remboursement','refund',['reference','amount','cash','reason'],{...row,balance:row.advance_centimes-row.retained});
    }
    if(['pickup','delivery'].includes(row.next_action)){
-    card.append(element('p','Commande intégralement payée'),element('p',row.next_action==='pickup'?'Vente réglée — le client présente la facture au retrait. La signature sur la facture confirme la remise physique.':'Vente réglée — livraison à confirmer.'));
+    card.append(element('p',row.next_action==='pickup'?'Payée · En attente de retrait':'Payée · En attente de livraison'),element('p','Quantité restant réservée : '+commercialCaisses(row.eggs-row.delivered_eggs)),element('p',row.next_action==='pickup'?'Le client peut revenir plus tard. Ne confirmez la remise qu’au retrait physique.':'Confirmez uniquement la livraison réelle.'));
+    if(focused&&typeof filters.onReturnToOrders==='function'){const later=element('button',row.next_action==='pickup'?'Retrait ultérieur · Retour aux ventes':'Livraison ultérieure · Retour aux ventes');later.type='button';later.onclick=()=>filters.onReturnToOrders();card.append(later);}
     if(permissions.has('handover.write')&&filters.openFolder&&getWriteHeaders){
      const go=element('button',row.next_action==='pickup'?'Préparer la remise au client':'Préparer la livraison'),panel=element('section');go.type='button';go.className='erp-primary';
      go.onclick=async()=>{go.disabled=true;try{const {mountHandover}=await import('./handover-admin.mjs');mountHandover(panel,{getWriteHeaders,order:row,onDone:()=>filters.openFolder(row.id,'Remise enregistrée')});}catch{panel.textContent='Formulaire de remise indisponible. Réessayez.';go.disabled=false}};card.append(go,panel);
