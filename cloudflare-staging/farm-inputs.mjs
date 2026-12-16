@@ -55,7 +55,7 @@ export function renderProductionHealth(root,data,{getWriteHeaders,reload}={}){
     const n=scaled(hens.value,0),q=scaled(quantity.value,3);
     if(!p||!f||n<1||n>f.living||q<1||q>p.available_milli||!reason.value.trim()||(next.value&&next.value<=day()))throw Error('Vérifiez les quantités, le lot et la date du contrôle.');
     const payload={action:'health',day:day(),lot_id:p.id,purchase_id:f.id==='unassigned'?null:f.id,hens:n,quantity_milli:q,kind:p.category==='vaccine'?'vaccination':'treatment',reason:reason.value.trim(),next_day:next.value||null,confirmed:true},fingerprint=JSON.stringify(payload);
-    if(pending&&pending.fingerprint!==fingerprint)throw Error('Une opération précédente reste à vérifier. Rétablissez les mêmes valeurs.');
+    if(pending&&!recovered&&pending.fingerprint!==fingerprint)throw Error('Une opération précédente reste à vérifier. Rétablissez les mêmes valeurs.');
     pending??={fingerprint,body:JSON.stringify({...payload,id:crypto.randomUUID()})};
     save.disabled=true;const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
     const r=await fetch('/api/admin/farm-inputs',{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:pending.body}),d=await r.json();
@@ -74,6 +74,19 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  const financial=permissions.has('finance.read'),stockWrite=permissions.has('stock.write')&&typeof getWriteHeaders==='function',financeWrite=permissions.has('finance.write')&&typeof getWriteHeaders==='function';
  const status=el('p');status.setAttribute('role','status');root.classList.add('zp-stock-workspace','zp-stock-depot');root.replaceChildren(el('h2','Stocks et approvisionnements'),status);status.textContent='Chargement…';
  const api='/api/admin/farm-inputs';const r=await fetch(api,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Stock indisponible');const d=await r.json();if(!d.success)throw Error('Stock indisponible');status.textContent=notice;
+ const draftApi='/api/admin/purchase-draft';
+ let purchaseDraft=null,purchaseRevision=0,purchaseOutcome='draft',purchaseReady=false,purchaseConflict=false,purchaseQueue=Promise.resolve();
+ if(financeWrite){try{const r=await fetch(draftApi,{credentials:'same-origin',cache:'no-store'}),v=await r.json();if(!r.ok||!v.success||!Number.isSafeInteger(v.revision)||!['draft','unconfirmed','recorded','conflict'].includes(v.outcome))throw Error();purchaseDraft=v.draft;purchaseRevision=v.revision;purchaseOutcome=v.outcome;purchaseReady=true;}catch{status.textContent='Brouillon d’achat indisponible. Actualisez avant toute nouvelle réception.';}}
+ const persistPurchase=value=>{
+  const run=purchaseQueue.then(async()=>{
+   if(!purchaseReady||purchaseConflict)throw Error('Brouillon indisponible ou modifié ailleurs. Actualisez.');
+   if(JSON.stringify(purchaseDraft)===JSON.stringify(value))return;
+   const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
+   const r=await fetch(draftApi,{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:JSON.stringify({revision:purchaseRevision,draft:value})}),v=await r.json();
+   if(!r.ok||!v.success||!Number.isSafeInteger(v.revision)){if(r.status===409)purchaseConflict=true;throw Error('Brouillon non enregistré. Vérifiez le dossier avant de poursuivre.');}
+   purchaseRevision=v.revision;purchaseDraft=value;purchaseOutcome=v.outcome;
+  });purchaseQueue=run.catch(()=>{});return run;
+ };
  const funds=Object.fromEntries((d.funding||[]).map(r=>[r.code,r.balance_centimes]));
  const balances=financial?el('details'):null;if(balances){balances.className='erp-report-detail';balances.append(el('summary','Soldes comptabilisés'),el('p','Caisse : '+money(funds['101'])+' · Banque HTG : '+money(funds['102'])),el('p','Vérifier le solde réel et le rapprochement avant toute dépense.'));}
  const workspace=el('div'),tabs=el('div');workspace.className='zp-stock-tabs-content';tabs.className='erp-accounting-tabs';tabs.setAttribute('role','tablist');root.append(tabs,workspace);if(balances)root.append(balances);
@@ -150,19 +163,50 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    inputs.po_quantity.oninput=inputs.po_price.oninput=calc;
   }
   if(['purchase','payment','advance'].includes(action)){const hint=el('p');hint.setAttribute('role','status');f.append(hint);const account=inputs.settlement_account||inputs.cash_account||inputs.advance_cash,amount=inputs.cost||inputs.amount||inputs.advance_amount;const update=()=>{if(account.value==='201'){hint.textContent='À crédit : aucune sortie immédiate de trésorerie.';return}const balance=funds[account.value];if(!Number.isSafeInteger(balance)){hint.textContent='Solde comptabilisé indisponible.';return}try{const n=action==='purchase'?acquisitionCost(scaled(amount.value,2),optionalMoney(inputs.transport_cost.value),optionalMoney(inputs.other_cost.value)).cost_centimes:scaled(amount.value,2);hint.textContent='Solde comptabilisé : '+money(balance)+(n>balance?' · Attention : montant supérieur au solde. Vérifiez le financement.':' · Après paiement : '+money(balance-n));}catch{hint.textContent='Solde comptabilisé : '+money(balance)}};f.addEventListener('input',update);f.addEventListener('change',update);update()}
-  const submit=el('button','Enregistrer'),result=el('p');submit.type='submit';result.setAttribute('role','status');f.dataset.action=action;f.append(submit,result);if(['purchase','payment'].includes(action))purchaseForms.append(section);else if(['item','packaging','issue'].includes(action))forms.append(section);let pending=null;
-  f.addEventListener('submit',async e=>{e.preventDefault();if(submit.disabled)return;try{
-   if(!f.checkValidity()){f.reportValidity();return;}
-   const values=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value.trim()]));const payload={action,...convert(values)},fingerprint=JSON.stringify(payload);
+  const submit=el('button','Enregistrer'),result=el('p');submit.type='submit';result.setAttribute('role','status');f.dataset.action=action;f.append(submit,result);if(['purchase','payment'].includes(action))purchaseForms.append(section);else if(['item','packaging','issue'].includes(action))forms.append(section);let pending=null,completed=false,restoring=false;
+  const durable=action==='purchase';
+  const fieldNames=['item_id','supplier_id','day','reference','lot','expiry','quantity','bag_kg','bag_count','unit_cost','cost','transport_cost','other_cost','settlement_account'];
+  const snapshot=(body=null)=>({fields:Object.fromEntries(fieldNames.map(k=>[k,f.elements[k].value])),pending:body});
+  const lockPurchase=()=>{for(const n of f.querySelectorAll('input,select'))n.disabled=true;submit.textContent='Vérifier / reprendre la réception';};
+  let draftStatus;
+  if(durable){
+   draftStatus=el('p','Brouillon d’achat');draftStatus.setAttribute('role','status');f.append(draftStatus);
+   if(!purchaseReady||purchaseOutcome==='conflict'){submit.disabled=true;draftStatus.textContent='Brouillon indisponible ou conflit. Actualisez ou contactez la Direction.';}
+   else if(purchaseOutcome==='recorded'&&purchaseDraft?.pending){
+    lockPurchase();submit.disabled=true;draftStatus.textContent='Achat précédent enregistré. Ne saisissez pas une seconde réception.';
+    const recover=el('button','Terminer la reprise');recover.type='button';recover.onclick=async()=>{recover.disabled=true;try{const p=JSON.parse(purchaseDraft.pending);await persistPurchase(null);await renderFarmInputs(root,{permissions,getWriteHeaders,tab:'orders',notice:'Achat précédent rapproché.',next:p.settlement_account==='201'?{action:'payment',lot:p.id}:null});}catch(e){draftStatus.textContent=e.message;recover.disabled=false;}};f.append(recover);
+   }else{
+    if(purchaseDraft){
+     restoring=true;
+     for(const k of fieldNames)f.elements[k].value=purchaseDraft.fields[k]??'';
+     f.elements.item_id.dispatchEvent(new Event('change',{bubbles:true}));
+     f.elements.unit_cost.dispatchEvent(new Event('input',{bubbles:true}));
+     restoring=false;
+    }
+    if(purchaseDraft?.pending){
+     pending={body:purchaseDraft.pending};lockPurchase();
+     draftStatus.textContent='Réception confirmée par l’agent, résultat à vérifier. Reprenez le même enregistrement sans réception supplémentaire.';
+    }else{
+     const saveDraft=()=>{if(restoring||pending||completed||submit.disabled)return;f.elements.received.checked=false;draftStatus.textContent='Sauvegarde…';persistPurchase(snapshot()).then(()=>{draftStatus.textContent='Brouillon enregistré.'},e=>{draftStatus.textContent=e.message});};
+     for(const k of fieldNames){f.elements[k].addEventListener('input',saveDraft);f.elements[k].addEventListener('change',saveDraft);}
+     draftStatus.textContent=purchaseDraft?'Brouillon repris. Confirmez la réception réelle.':'Aucun brouillon.';
+    }
+   }
+  }
+  f.addEventListener('submit',async e=>{e.preventDefault();if(submit.disabled||completed)return;try{
+   const recovered=durable&&pending?.body;
+   if(!recovered&&!f.checkValidity()){f.reportValidity();return;}
+   const values=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value.trim()]));const payload=recovered?JSON.parse(recovered):{action,...convert(values)},fingerprint=JSON.stringify(payload);
    if(pending&&pending.fingerprint!==fingerprint){result.textContent='La réponse précédente est incertaine. Rétablissez les mêmes valeurs et réessayez avant toute nouvelle opération.';return;}
    if(!pending)pending={fingerprint,body:JSON.stringify({...payload,id:crypto.randomUUID()})};submit.disabled=true;result.textContent='Enregistrement…';
+   if(durable){await persistPurchase(recovered&&purchaseDraft?.pending?purchaseDraft:snapshot(pending.body));lockPurchase();draftStatus.textContent='Identifiant de réception sauvegardé.';}
    const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const response=await fetch(api,{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:pending.body});
-   const saved=await response.json();if(!response.ok||!saved.success){if([400,403,404,409,415,422].includes(response.status))pending=null;throw Error(saved.message||(response.status===403?'Accès refusé.':'Opération refusée : vérifiez les données, les doublons, le stock ou la période.'));}
-   const id=saved.id||JSON.parse(pending.body).id;pending=null;result.textContent='Opération enregistrée.';
+   const saved=await response.json();if(!response.ok||!saved.success){if(!durable&&[400,403,404,409,415,422].includes(response.status))pending=null;throw Error(saved.message||(response.status===403?'Accès refusé.':'Opération refusée : vérifiez les données, les doublons, le stock ou la période.'));}
+   const id=saved.id||JSON.parse(pending.body).id;completed=true;pending=null;result.textContent='Opération enregistrée.';if(durable){try{await persistPurchase(null);}catch{result.textContent='Achat enregistré. Brouillon à rapprocher à la prochaine ouverture.';}}
    const follow=action==='flock-po'||action==='flock-advance'?{action:'flock-order',id:action==='flock-po'?id:payload.po}:action==='purchase'&&payload.settlement_account==='201'?{action:'payment',lot:id}:action==='flock-purchase'&&payload.settlement_account==='201'?{action:'flock-payment',lot:id}:['po','advance','receive'].includes(action)?{action:'order',id:action==='po'?id:payload.po}:null;
    const message=action==='purchase'||action==='flock-purchase'?'Réception enregistrée. Stock et comptabilité mis à jour.':action==='payment'||action==='flock-payment'?'Règlement enregistré. Dette et trésorerie mises à jour.':'Opération enregistrée.';
    try{await renderFarmInputs(root,{permissions,getWriteHeaders,tab:active,notice:message,next:follow});}catch{root.replaceChildren(el('h2','Stock et approvisionnement'),el('p',message+' Actualisation indisponible. Ne ressaisissez pas cette opération.'));const retry=el('button','Actualiser les données');retry.type='button';retry.onclick=()=>renderFarmInputs(root,{permissions,getWriteHeaders,tab:active,notice:message,next:follow}).catch(()=>{retry.textContent='Réessayer l’actualisation'});root.append(retry);}
-  }catch(error){result.textContent=error.message||'Enregistrement indisponible.'}finally{submit.disabled=false}});
+  }catch(error){result.textContent=error.message||'Enregistrement indisponible.'}finally{submit.disabled=completed||durable&&(!purchaseReady||purchaseConflict)}});
   return section;
  }
  const flockSection=el('section');flockSection.className='zp-daily-entry';flockSection.append(el('h3','Achats de poules'));if(!d.flock)flockSection.append(el('p','Effectif initial à confirmer dans Production avant réception.'));
