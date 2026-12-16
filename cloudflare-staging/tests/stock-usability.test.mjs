@@ -107,7 +107,7 @@ test('production and input stock reads start together without waiting for produc
   throw Error('unexpected request');
  });
  const rendering=render(root,'production');
- try{assert.deepEqual(calls,['/api/admin/production','/api/admin/farm-inputs?view=production']);}
+ try{assert.deepEqual(calls,['/api/admin/production','/api/admin/farm-inputs?view=production','/api/admin/production?action=feed-plan']);}
  finally{release(Response.json({success:true,records:[],collections:[],flock:{current:{after_count:3000},totals:{}}}));await rendering;}
  assert.ok(walk(root).some(n=>n.textContent==='Aliments consommés'));
 });
