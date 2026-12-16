@@ -83,12 +83,12 @@ export async function mountStaff(root,{getWriteHeaders,staffId}={}){
     const deputy=el('input');deputy.type='checkbox';deputy.checked=row.deputy===true;deputy.disabled=typeof getWriteHeaders!=='function';
     const deputyLabel=el('label');deputyLabel.append(deputy,document.createTextNode(' Directeur adjoint'));card.append(deputyLabel);
     const controls=[];
-    card.append(el('p','Les accès de la fonction principale restent applicables. Production et stocks partagent la consultation du stock.'));
+    card.append(el('p','Choisissez les droits de chaque section indépendamment de la fonction principale, qui reste inchangée. Production et stocks partagent la consultation du stock.'));
     for(const section of row.sections||[]){
      const select=el('select');select.setAttribute('aria-label',section.label);select.disabled=typeof getWriteHeaders!=='function'||!(section.read.length||section.operate.length);
-     const options=[['none','Aucun ajout']];
+     const options=[['none','Aucun accès supplémentaire']];
      if(section.read.length)options.push(['read','Consultation']);
-     if(section.operate.length)options.push(['operate','Opérations']);
+     if(section.operate.length)options.push(['operate','Accès complet']);
      const current=[...section.read,...section.operate].filter(p=>row.permissions.includes(p));
      let level='none';
      if(current.length){
@@ -100,7 +100,7 @@ export async function mountStaff(root,{getWriteHeaders,staffId}={}){
      select.value=level;
      const label=el('label',section.label+(section.base.length?' · accès de base':''));label.append(select);card.append(label);controls.push([section.id,select]);
     }
-    card.append(el('p','Personnel, paramètres, validation financière et opérations sensibles : autorisations distinctes.'));
+    card.append(el('p','Accès complet : opérations courantes de la section, sous réserve des contrôles et validations obligatoires. Personnel, paramètres généraux et tarif commercial : autorisations distinctes.'));
     const save=el('button','Enregistrer les permissions'),status=el('p');status.setAttribute('role','status');save.type='button';save.disabled=typeof getWriteHeaders!=='function';
     save.onclick=async()=>{
      save.disabled=true;
