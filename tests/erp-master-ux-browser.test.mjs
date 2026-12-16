@@ -76,19 +76,15 @@ test('responsive presentation and critical controls in isolated Chromium fixture
     assert.ok(await page.locator('[name=phone]').isVisible());
    }
    if(key==='production'){
-    assert.ok(await page.evaluate(()=>document.querySelector('.zp-daily-entry').compareDocumentPosition(document.querySelector('.zp-production-today'))&Node.DOCUMENT_POSITION_FOLLOWING));
-    await page.getByText('Enregistrer une collecte',{exact:true}).click();
-    await page.locator('[name=collection_caisses]').fill('3');
-    await page.getByText('Consommation alimentaire et suivi quotidien',{exact:true}).click();
+    assert.ok(await page.evaluate(()=>document.querySelector('.zp-production-today').compareDocumentPosition(document.querySelector('.zp-daily-entry'))&Node.DOCUMENT_POSITION_FOLLOWING));
+    assert.ok(await page.locator('[name=collection_caisses]').isVisible());
     assert.ok(await page.locator('[name=feed_kg]').isVisible());
-    assert.ok(await page.getByText('Aliments consommés (kg)',{exact:true}).isVisible());
+    assert.ok(await page.getByText('Mortalité et mouvements du cheptel',{exact:true}).isVisible());
     assert.equal(await page.locator('[name=feed_kg]').getAttribute('step'),'0.001');
-    assert.equal(await page.locator('[name=collection_caisses]').isVisible(),false);
-    assert.equal(await page.locator('details[name=zepoul-production-operation][open]').count(),1);
-    await page.getByText('Enregistrer une collecte',{exact:true}).click();
+    await page.locator('[name=collection_caisses]').fill('3');
+    await page.locator('[name=feed_kg]').fill('12.5');
     assert.equal(await page.locator('[name=collection_caisses]').inputValue(),'3');
-    assert.equal(await page.locator('[name=feed_kg]').isVisible(),false);
-    assert.equal(await page.locator('details[name=zepoul-production-operation][open]').count(),1);
+    assert.equal(await page.locator('details[name=zepoul-production-operation]').count(),0);
     assert.ok(await page.getByText('Alimentation du jour : exception à contrôler. Coût complet non confirmé.',{exact:true}).isVisible());
    }
    if(key==='cash'){
@@ -100,7 +96,7 @@ test('responsive presentation and critical controls in isolated Chromium fixture
    if(key==='depot')assert.equal(await page.getByRole('tab',{name:'Approvisionnement'}).count(),0,'stock-only role must not access procurement');
    if(key==='shell'){
     const nav=page.locator('.zp-stock-nav');assert.equal(await nav.count(),1);
-    await page.getByText('Enregistrer une collecte',{exact:true}).first().click();
+    assert.ok(await page.locator('[name=collection_caisses]').isVisible());
     await page.locator('[name=collection_caisses]').fill('1');
     await page.locator('form').filter({has:page.locator('[name=collection_caisses]')}).getByRole('button',{name:'Enregistrer la collecte'}).click();
     await page.waitForFunction(()=>document.querySelector('[name=collection_caisses]')?.value==='0');
