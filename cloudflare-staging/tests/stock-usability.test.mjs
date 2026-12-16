@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
+import {workspaces} from '../erp-workspaces.mjs';
 class Node{
  constructor(tag){this.tag=tag;this.children=[];this.dataset={};this.style={};this.value='';this.textContent='';this.listeners={};this.classList={add:()=>{}};}
  append(...nodes){for(const n of nodes){n.remove();n.parentElement=this;this.children.push(n)}}
@@ -17,7 +18,7 @@ class Node{
  insertCell(){const n=new Node('td');this.append(n);return n}
 }
 const walk=n=>[n,...n.children.flatMap(walk)];
-const source=(name,entry,fetch)=>runInNewContext(readFileSync(new URL('../'+name,import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replace(/^export /gm,'')+'\n'+entry,{document:{createElement:tag=>new Node(tag)},fetch,Response,URLSearchParams,Intl,Date,console,commercialCaisses:n=>String(n),renderDepotSummary:root=>root.append(new Node('details')),renderProductionHealth:root=>root.append(new Node('section')),reservationSettings:async()=>{},renderOfficialMarks:async()=>{},composeAuthenticatedPdf:()=>{throw Error('unexpected composition')}});
+const source=(name,entry,fetch)=>runInNewContext(readFileSync(new URL('../'+name,import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replace(/^export /gm,'')+'\n'+entry,{workspaces,document:{createElement:tag=>new Node(tag)},fetch,Response,URLSearchParams,Intl,Date,console,commercialCaisses:n=>String(n),renderDepotSummary:root=>root.append(new Node('details')),renderProductionHealth:root=>root.append(new Node('section')),reservationSettings:async()=>{},renderOfficialMarks:async()=>{},composeAuthenticatedPdf:()=>{throw Error('unexpected composition')}});
 test('inventory prioritizes current availability independently of the period; no write on navigation',async()=>{
  const root=new Node('div'),calls=[];
  const data={success:true,from:'2026-12-01',to:'2026-12-15',current:{physical_eggs:900,reserved_eggs:300,available_eggs:600},records:[{day:'2026-12-15',opening:800,entries:100,exits:0,closing:900,collected:100,rejected:0}]};
