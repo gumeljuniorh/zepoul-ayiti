@@ -55,7 +55,7 @@ export function renderProductionHealth(root,data,{getWriteHeaders,reload}={}){
     const n=scaled(hens.value,0),q=scaled(quantity.value,3);
     if(!p||!f||n<1||n>f.living||q<1||q>p.available_milli||!reason.value.trim()||(next.value&&next.value<=day()))throw Error('Vérifiez les quantités, le lot et la date du contrôle.');
     const payload={action:'health',day:day(),lot_id:p.id,purchase_id:f.id==='unassigned'?null:f.id,hens:n,quantity_milli:q,kind:p.category==='vaccine'?'vaccination':'treatment',reason:reason.value.trim(),next_day:next.value||null,confirmed:true},fingerprint=JSON.stringify(payload);
-    if(pending&&!recovered&&pending.fingerprint!==fingerprint)throw Error('Une opération précédente reste à vérifier. Rétablissez les mêmes valeurs.');
+    if(pending&&pending.fingerprint!==fingerprint)throw Error('Une opération précédente reste à vérifier. Rétablissez les mêmes valeurs.');
     pending??={fingerprint,body:JSON.stringify({...payload,id:crypto.randomUUID()})};
     save.disabled=true;const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
     const r=await fetch('/api/admin/farm-inputs',{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:pending.body}),d=await r.json();
