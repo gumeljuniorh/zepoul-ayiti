@@ -327,3 +327,53 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
 #erp .zp-stock-depot [role=tabpanel]>.zp-daily-entry>details[open]{margin-bottom:14px}
 #erp .zp-stock-depot .zp-stock-current{margin-top:20px}
 }
+
+
+/* Institutional operational summary — shared by dashboard, egg stock and depot.
+   Screen-only: printed accounting reports retain their existing presentation. */
+@media screen{
+#erp .zp-pilotage-current,#erp .zp-pilotage-period{min-width:0;margin:20px 0}
+#erp .zp-pilotage-current>h3,#erp .zp-pilotage-period>h3{font-size:1.1rem;margin:0 0 4px;color:var(--navy)}
+#erp .zp-pilotage-current>p,#erp .zp-pilotage-period>p{margin:0 0 12px;color:var(--muted);font-size:.84rem;line-height:1.5}
+#erp .zp-pilotage-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0;min-width:0}
+#erp .zp-pilotage-grid.zp-pilotage-grid-period{grid-template-columns:repeat(4,minmax(0,1fr))}
+#erp .zp-pilotage-metric{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px;background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:16px;box-shadow:none}
+#erp .zp-pilotage-metric>p{margin:0;color:var(--muted);font-size:.83rem;font-weight:550;line-height:1.4}
+#erp .zp-pilotage-metric>strong{display:block;font-size:clamp(1.05rem,1.7vw,1.65rem);font-variant-numeric:tabular-nums;line-height:1.25;letter-spacing:-.025em;color:var(--ink);overflow-wrap:anywhere}
+#erp .zp-pilotage-metric>small{display:block;color:var(--muted);font-size:.78rem;line-height:1.4;overflow-wrap:anywhere}
+#erp .zp-pilotage-metric>button{background:transparent;color:var(--navy);border:0;border-bottom:1px solid var(--rule);border-radius:0;min-height:40px;padding:6px 0;margin-top:auto;max-width:100%;white-space:normal;text-align:left;font-size:.8rem;font-weight:600}
+#erp .zp-pilotage-metric>button:hover{border-bottom-color:var(--navy)}
+#erp .zp-pilotage-primary{grid-column:1/-1;background:var(--navy-dark);border:1px solid var(--navy-dark);border-top:3px solid var(--gold);padding:18px 20px;color:white}
+#erp .zp-pilotage-primary>p,#erp .zp-pilotage-primary>small{color:#dce4ec}
+#erp .zp-pilotage-primary>strong{font-size:clamp(1.65rem,3vw,2.6rem);color:white;letter-spacing:-.035em}
+#erp .zp-pilotage-primary>button{color:white;border-bottom-color:#8394a5}
+#erp .zp-depot-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+#erp .zp-depot-preview{border:1px solid var(--rule);border-radius:8px;background:var(--surface);padding:0 14px;margin:12px 0}
+#erp .zp-depot-preview h4{margin:12px 0 4px;color:var(--navy);font-size:.93rem}
+#erp .zp-depot-preview article{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:12px;align-items:start;padding:12px 0;border-bottom:1px solid var(--rule)}
+#erp .zp-depot-preview article:last-child{border:0}
+#erp .zp-depot-preview article>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+#erp .zp-depot-preview article>div:last-child{text-align:right;max-width:140px}
+#erp .zp-depot-preview strong{font-size:.9rem;font-variant-numeric:tabular-nums}
+#erp .zp-depot-preview small{color:var(--muted);font-size:.75rem;line-height:1.4}
+#erp .zp-depot-preview .zp-stock-attention{color:#8a4b0b;font-weight:650}
+#erp .zp-dashboard-controls>h3{font-size:.98rem;margin:0 0 8px;color:var(--ink)}
+#erp .dashboard-report>section>dl{margin-top:12px}
+}
+@media screen and (min-width:1000px){
+#erp .zp-inventory-summary{grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr))}
+#erp .zp-inventory-summary .zp-pilotage-primary{grid-column:auto}
+}
+@media screen and (max-width:760px){
+#erp .zp-pilotage-grid.zp-pilotage-grid-period{grid-template-columns:repeat(2,minmax(0,1fr))}
+#erp .zp-pilotage-metric{padding:12px}
+#erp .zp-pilotage-primary{padding:16px}
+#erp .zp-depot-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+#erp .zp-depot-metrics article:first-child{grid-column:1/-1}
+}
+@media print{
+.zp-pilotage-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6pt}
+.zp-pilotage-metric{border:1pt solid #ddd;padding:6pt;break-inside:avoid}
+.zp-pilotage-metric>p,.zp-pilotage-metric>small{display:block;margin:0 0 3pt;font-size:8pt}
+.zp-pilotage-metric>strong{display:block;font-size:12pt}
+}
