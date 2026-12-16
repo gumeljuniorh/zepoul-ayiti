@@ -120,7 +120,7 @@ test('procurement exposes purchase and receipt directly and preselects the suppl
  const {renderFarmInputs}=await import('../cloudflare-staging/farm-inputs.mjs');
  const dom=new JSDOM('<main></main>',{url:'https://erp-staging.zepoulayiti.com/erp'}),doc=globalThis.document,fetcher=globalThis.fetch,event=globalThis.Event;
  globalThis.document=dom.window.document;globalThis.Event=dom.window.Event;
- const posts=[];let lots=[],draft=null,revision=0,recorded=false;
+ const posts=[];let lots=[],draft=null,revision=0,recorded=false,replenishmentReads=0;
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date());
  const item={id:'feed',name:'Aliment pondeuse',category:'feed',unit:'kg',on_hand_milli:0,expired_milli:0,threshold_milli:50000};
  globalThis.fetch=async(url,options={})=>{
@@ -130,7 +130,7 @@ test('procurement exposes purchase and receipt directly and preselects the suppl
    lots=[{id:d.id,item_name:item.name,supplier_name:'Ferme test',reference:d.reference,day:today,lot:'A',unit:'kg',quantity_milli:d.quantity_milli,available_milli:d.quantity_milli,grams_per_bag:d.grams_per_bag,goods_centimes:d.goods_centimes,transport_centimes:d.transport_centimes,other_centimes:d.other_centimes,cost_centimes:d.cost_centimes,payable_centimes:d.cost_centimes}];
    return Response.json({success:true,id:d.id});
   }
-  if(url.includes('view=replenishment'))return Response.json({success:true,readOnly:true,asOf:today,rows:[]});
+  if(url.includes('view=replenishment')){replenishmentReads++;return Response.json({success:true,readOnly:true,asOf:today,rows:[]});}
   return Response.json({success:true,items:[item],lots,suppliers:[{id:'s',name:'Ferme test'}],issues:[],payments:[],orders:[{id:'po',supplier:'Ferme test',reference:'PO-1',item:item.name,unit:'kg',stage:'receive',quantity:100000,received:0,remaining:100000,total:100000,charged:0,unapplied:0,advanced:0,applied:0,payable:0,due:today}],funding:[]});
  };
  const until=async fn=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,10));}throw Error('UI state not reached');};
@@ -138,7 +138,8 @@ test('procurement exposes purchase and receipt directly and preselects the suppl
   const root=document.querySelector('main'),render=()=>renderFarmInputs(root,{permissions:new Set(['procurement.read','procurement.write']),getWriteHeaders:async()=>({'x-erp-write':'1'}),tab:'orders'});await render();
   let f=root.querySelector('form[data-action=purchase]');assert.ok(f);assert.equal(f.closest('[role=tabpanel]').hidden,false);assert.equal(f.closest('details'),null);
   const receipt=root.querySelector('form[data-action=receive]');assert.ok(receipt);assert.equal(receipt.closest('details').open,true);
-  assert.equal(root.querySelector('form[data-action=payment]'),null);assert.equal(posts.length,0);
+  assert.equal(root.querySelector('form[data-action=payment]'),null);assert.equal(posts.length,0);assert.equal(replenishmentReads,0);
+   const proposals=[...root.querySelectorAll('details')].find(x=>x.querySelector('summary')?.textContent==='Propositions de réapprovisionnement');assert.ok(proposals);proposals.open=true;await until(()=>replenishmentReads===1&&proposals.textContent.includes('Aucun article au seuil configuré.'));proposals.open=false;
   const set=(name,value)=>{f.elements[name].value=value;f.elements[name].dispatchEvent(new dom.window.Event('input',{bubbles:true}));f.elements[name].dispatchEvent(new dom.window.Event('change',{bubbles:true}));};
   set('item_id','feed');set('supplier_id','s');set('reference','ACH-1');set('lot','A');set('bag_kg','50');set('bag_count','2');set('unit_cost','20');set('transport_cost','300');set('other_cost','100');set('settlement_account','201');
   assert.equal(f.elements.quantity.value,'100');assert.equal(f.elements.cost.value,'2000.00');await until(()=>draft?.fields.settlement_account==='201'&&draft.fields.cost==='2000.00');
