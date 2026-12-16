@@ -120,12 +120,13 @@ test('procurement exposes purchase and receipt directly and preselects the suppl
  const {renderFarmInputs}=await import('../cloudflare-staging/farm-inputs.mjs');
  const dom=new JSDOM('<main></main>',{url:'https://erp-staging.zepoulayiti.com/erp'}),doc=globalThis.document,fetcher=globalThis.fetch,event=globalThis.Event;
  globalThis.document=dom.window.document;globalThis.Event=dom.window.Event;
- const posts=[];let lots=[];
+ const posts=[];let lots=[],draft=null,revision=0,recorded=false;
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date());
  const item={id:'feed',name:'Aliment pondeuse',category:'feed',unit:'kg',on_hand_milli:0,expired_milli:0,threshold_milli:50000};
  globalThis.fetch=async(url,options={})=>{
+  if(url==='/api/admin/purchase-draft'){if(options.method==='POST'){const body=JSON.parse(options.body);assert.equal(body.revision,revision);draft=JSON.parse(JSON.stringify(body.draft));revision++;}return Response.json({success:true,revision,draft,outcome:draft?.pending?(recorded?'recorded':'unconfirmed'):'draft'});}
   if(options.method==='POST'){
-   const d=JSON.parse(options.body);posts.push(d);
+   const d=JSON.parse(options.body);posts.push(d);if(posts.length===1)throw Error('Interrupted response');recorded=true;
    lots=[{id:d.id,item_name:item.name,supplier_name:'Ferme test',reference:d.reference,day:today,lot:'A',unit:'kg',quantity_milli:d.quantity_milli,available_milli:d.quantity_milli,grams_per_bag:d.grams_per_bag,goods_centimes:d.goods_centimes,transport_centimes:d.transport_centimes,other_centimes:d.other_centimes,cost_centimes:d.cost_centimes,payable_centimes:d.cost_centimes}];
    return Response.json({success:true,id:d.id});
   }
@@ -134,16 +135,19 @@ test('procurement exposes purchase and receipt directly and preselects the suppl
  };
  const until=async fn=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,10));}throw Error('UI state not reached');};
  try{
-  const root=document.querySelector('main');await renderFarmInputs(root,{permissions:new Set(['stock.read','finance.read','finance.write']),getWriteHeaders:async()=>({'x-erp-write':'1'}),tab:'orders'});
-  const f=root.querySelector('form[data-action=purchase]');assert.ok(f);assert.equal(f.closest('[role=tabpanel]').hidden,false);assert.equal(f.closest('details'),null);
+  const root=document.querySelector('main'),render=()=>renderFarmInputs(root,{permissions:new Set(['stock.read','finance.read','finance.write']),getWriteHeaders:async()=>({'x-erp-write':'1'}),tab:'orders'});await render();
+  let f=root.querySelector('form[data-action=purchase]');assert.ok(f);assert.equal(f.closest('[role=tabpanel]').hidden,false);assert.equal(f.closest('details'),null);
   const receipt=root.querySelector('form[data-action=receive]');assert.ok(receipt);assert.equal(receipt.closest('details').open,true);
   assert.equal(root.querySelector('form[data-action=payment]'),null);assert.equal(posts.length,0);
   const set=(name,value)=>{f.elements[name].value=value;f.elements[name].dispatchEvent(new dom.window.Event('input',{bubbles:true}));f.elements[name].dispatchEvent(new dom.window.Event('change',{bubbles:true}));};
   set('item_id','feed');set('supplier_id','s');set('reference','ACH-1');set('lot','A');set('bag_kg','50');set('bag_count','2');set('unit_cost','20');set('transport_cost','300');set('other_cost','100');set('settlement_account','201');
-  assert.equal(f.elements.quantity.value,'100');assert.equal(f.elements.cost.value,'2000.00');f.elements.received.checked=true;
+  assert.equal(f.elements.quantity.value,'100');assert.equal(f.elements.cost.value,'2000.00');await until(()=>draft?.fields.settlement_account==='201'&&draft.fields.cost==='2000.00');
+  await render();f=root.querySelector('form[data-action=purchase]');assert.equal(f.elements.quantity.value,'100');assert.equal(f.elements.unit_cost.value,'20');assert.equal(f.elements.received.checked,false);f.elements.received.checked=true;
   f.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
-  await until(()=>root.querySelector('form[data-action=payment]')?.elements.lot_id.value===posts[0]?.id&&posts.length===1);
+  await until(()=>posts.length===1&&root.textContent.includes('Interrupted response'));assert.equal(JSON.parse(draft.pending).id,posts[0].id);
+  await render();f=root.querySelector('form[data-action=purchase]');assert.equal(f.elements.quantity.disabled,true);assert.equal(posts.length,1);f.querySelector('button[type=submit]').click();
+  await until(()=>root.querySelector('form[data-action=payment]')?.elements.lot_id.value===posts[0]?.id&&posts.length===2);assert.deepEqual(posts[0],posts[1]);assert.equal(draft,null);
   assert.equal(posts[0].quantity_milli,100000);assert.equal(posts[0].cost_centimes,240000);assert.equal(posts[0].goods_centimes,200000);assert.equal(posts[0].transport_centimes,30000);assert.equal(posts[0].other_centimes,10000);
-  const payment=root.querySelector('form[data-action=payment]');assert.equal(payment.elements.amount.value,'2400.00');assert.equal(payment.closest('[role=tabpanel]').hidden,false);assert.equal(posts.length,1);
+  const payment=root.querySelector('form[data-action=payment]');assert.equal(payment.elements.amount.value,'2400.00');assert.equal(payment.closest('[role=tabpanel]').hidden,false);assert.equal(posts.length,2);
  }finally{globalThis.document=doc;globalThis.fetch=fetcher;globalThis.Event=event;dom.window.close()}
 });
