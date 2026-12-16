@@ -83,7 +83,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  for(const [key,label] of Object.entries(labels)){const button=el('button',label),panel=el('section');button.type='button';button.setAttribute('role','tab');panel.setAttribute('role','tabpanel');button.onclick=()=>activate(key);tabs.append(button);workspace.append(panel);groups[key]={button,panel};}
  activate(active);
  const depot=groups.depot.panel,flock=groups.flock.panel,procurement=groups.orders.panel,history=groups.history.panel;
- const forms=el('div');forms.className='zp-stock-actions';depot.append(el('h3','Opérations du dépôt'),forms);
+ const forms=el('div'),purchaseForms=el('div');forms.className=purchaseForms.className='zp-stock-actions';depot.append(el('h3','Opérations du dépôt'),forms);procurement.append(el('h3','Achats et règlements fournisseurs'),purchaseForms);
  const reveal=node=>{for(let p=node;p&&p!==root;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;};
 
  const opts=(rows,fn)=>Object.fromEntries(rows.map(x=>[x.id,fn(x)]));
@@ -91,7 +91,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  const lotOptions=opts(d.lots.filter(x=>x.available_milli>0),x=>x.item_name+' · '+(x.lot||x.reference)+' · '+qty(x.available_milli)+' '+units[x.unit]+(x.expiry?' · expire '+x.expiry:''));
  const debts=opts(d.lots.filter(x=>x.payable_centimes>0),x=>x.supplier_name+' · '+x.reference+' · '+x.item_name+' · '+money(x.payable_centimes));
  function form(title,action,fields,convert,receiveUnit){
-  const section=el('details'),f=el('form'),inputs={};section.className='zp-stock-form zp-focus-operation';section.setAttribute('name','zepoul-depot-operation');section.append(el('summary',title),f);
+  const direct=['purchase','payment','po','receive','advance'].includes(action),section=el(direct?'section':'details'),f=el('form'),inputs={};section.className=direct?'zp-admin-card zp-stock-form':'zp-stock-form zp-focus-operation';section.append(el(direct?'h4':'summary',title),f);
   for(const [name,label,type,options,optional=false,initial=''] of fields){const l=el('label',label),input=el(type==='select'?'select':'input');input.name=name;input.required=!optional;
    if(type==='select'){const blank=el('option','Sélectionner…');blank.value='';input.append(blank);for(const [value,caption] of Object.entries(options||{})){const o=el('option',caption);o.value=value;input.append(o)}}else{input.type=type;input.maxLength=200;if(type==='text'&&options==='decimal')input.inputMode='decimal'}
    input.value=initial;l.append(input);f.append(l);inputs[name]=input;
@@ -150,7 +150,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    inputs.po_quantity.oninput=inputs.po_price.oninput=calc;
   }
   if(['purchase','payment','advance'].includes(action)){const hint=el('p');hint.setAttribute('role','status');f.append(hint);const account=inputs.settlement_account||inputs.cash_account||inputs.advance_cash,amount=inputs.cost||inputs.amount||inputs.advance_amount;const update=()=>{if(account.value==='201'){hint.textContent='À crédit : aucune sortie immédiate de trésorerie.';return}const balance=funds[account.value];if(!Number.isSafeInteger(balance)){hint.textContent='Solde comptabilisé indisponible.';return}try{const n=action==='purchase'?acquisitionCost(scaled(amount.value,2),optionalMoney(inputs.transport_cost.value),optionalMoney(inputs.other_cost.value)).cost_centimes:scaled(amount.value,2);hint.textContent='Solde comptabilisé : '+money(balance)+(n>balance?' · Attention : montant supérieur au solde. Vérifiez le financement.':' · Après paiement : '+money(balance-n));}catch{hint.textContent='Solde comptabilisé : '+money(balance)}};f.addEventListener('input',update);f.addEventListener('change',update);update()}
-  const submit=el('button','Enregistrer'),result=el('p');submit.type='submit';result.setAttribute('role','status');f.dataset.action=action;f.append(submit,result);if(['item','purchase','packaging','issue','payment'].includes(action))forms.append(section);let pending=null;
+  const submit=el('button','Enregistrer'),result=el('p');submit.type='submit';result.setAttribute('role','status');f.dataset.action=action;f.append(submit,result);if(['purchase','payment'].includes(action))purchaseForms.append(section);else if(['item','packaging','issue'].includes(action))forms.append(section);let pending=null;
   f.addEventListener('submit',async e=>{e.preventDefault();if(submit.disabled)return;try{
    if(!f.checkValidity()){f.reportValidity();return;}
    const values=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value.trim()]));const payload={action,...convert(values)},fingerprint=JSON.stringify(payload);
@@ -256,10 +256,10 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  if(financeWrite)form('Saisir un achat fournisseur','purchase',[['item_id','Article','select',itemOptions],['supplier_id','Fournisseur','select',opts(d.suppliers,x=>x.name)],['day','Date d’achat','date',null,false,day()],['reference','Référence facture / reçu','text'],['lot','Numéro de lot','text',null,true],['expiry','Date d’expiration (obligatoire pour médicaments et vaccins)','date',null,true],['quantity','Quantité (unité de l’article)','text','decimal'],['bag_kg','Poids réel d’un sac (kg, facultatif)','text','decimal',true],['cost','Montant des marchandises hors frais (HTG)','text','decimal'],['transport_cost','Transport facturé avec l’achat (HTG)','text','decimal',true,'0'],['other_cost','Autres frais directs facturés (HTG)','text','decimal',true,'0'],['settlement_account','Mode de paiement','select',{'101':'Caisse','102':'Banque HTG','201':'À crédit'}]],v=>({item_id:v.item_id,supplier_id:v.supplier_id,day:v.day,reference:v.reference,lot:v.lot,expiry:v.expiry||null,quantity_milli:scaled(v.quantity,3),...(v.bag_kg?{grams_per_bag:scaled(v.bag_kg,3)}:{}),...breakdown(v),settlement_account:v.settlement_account,received:true}));
  if(stockWrite&&d.lots.some(x=>['kg','g'].includes(x.unit)&&!x.grams_per_bag))form('Renseigner le poids des sacs existants','packaging',[['lot_id','Lot','select',opts(d.lots.filter(x=>['kg','g'].includes(x.unit)&&!x.grams_per_bag),x=>x.item_name+' · '+x.reference)],['bag_kg','Kg par sac','text','decimal']],v=>({lot_id:v.lot_id,grams_per_bag:scaled(v.bag_kg,3)}));
  if(stockWrite)form('Consommation ou perte','issue',[['lot_id','Lot disponible','select',lotOptions],['day','Date de sortie','date',null,false,day()],['quantity','Quantité','text','decimal'],['kind','Motif de mouvement','select',{consumption:'Consommation production',loss:'Perte / destruction'}],['reason','Justification / destination','text']],v=>({lot_id:v.lot_id,day:v.day,quantity_milli:scaled(v.quantity,3),kind:v.kind,reason:v.reason}));
- if(financeWrite)form('Régler une dette fournisseur','payment',[['lot_id','Achat à régler','select',debts],['day','Date du paiement','date',null,false,day()],['amount','Montant payé (HTG)','text','decimal'],['cash_account','Compte de paiement','select',{'101':'Caisse','102':'Banque HTG'}],['reference','Référence paiement','text']],v=>({lot_id:v.lot_id,day:v.day,amount_centimes:scaled(v.amount,2),cash_account:v.cash_account,reference:v.reference}));
+ if(financeWrite&&Object.keys(debts).length)form('Régler une dette fournisseur','payment',[['lot_id','Achat à régler','select',debts],['day','Date du paiement','date',null,false,day()],['amount','Montant payé (HTG)','text','decimal'],['cash_account','Compte de paiement','select',{'101':'Caisse','102':'Banque HTG'}],['reference','Référence paiement','text']],v=>({lot_id:v.lot_id,day:v.day,amount_centimes:scaled(v.amount,2),cash_account:v.cash_account,reference:v.reference}));
  if(!financial){groups.orders.button.hidden=true;if(active==='orders')activate('depot');}
  if(financial){
-  const orders=d.orders||[],panel=el('details');panel.open=true;panel.append(el('summary','Bons de commande et réceptions · '+orders.filter(p=>p.stage!=='closed').length+' en cours'));
+  const orders=d.orders||[],panel=el('section');panel.append(el('h3','Bons de commande et réceptions · '+orders.filter(p=>p.stage!=='closed').length+' en cours'));
   procurement.append(panel);
   if(financeWrite){
    panel.append(form('Nouveau bon de commande','po',[
@@ -282,7 +282,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    }
   }catch{proposals.append(el('p','Propositions indisponibles. Vérifier les stocks et commandes.'))}
   for(const p of orders){
-   const item=el('details');item.dataset.orderId=p.id;panel.append(item);
+   const item=el('details');item.open=p.stage!=='closed';item.dataset.orderId=p.id;panel.append(item);
    item.append(el('summary',p.supplier+' · '+(p.display_reference||p.reference)+' · '+({closed:'Clôturé',receive:'À recevoir',payment:'À régler',overdue:'En retard'})[p.stage]),
     el('p',p.item+' · '+qty(p.received)+' / '+qty(p.quantity)+' '+units[p.unit]+' reçus · Montant commandé '+money(p.total)),
     el('p','Avances '+money(p.advanced)+' · Imputées '+money(p.applied)+' · À payer '+money(p.payable)+' · Échéance '+p.due));
@@ -291,8 +291,8 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
     item.append(el('p',lot.day+' · '+lot.reference+' · '+qty(lot.quantity_milli)+' '+units[p.unit]+' · '+money(lot.cost_centimes)));
     if(lot.payable_centimes&&financeWrite){
      const settle=el('button','Régler '+lot.reference);settle.type='button';item.append(settle);
-     settle.onclick=()=>{const payment=Array.from(forms.querySelectorAll('form')).find(x=>x.elements.cash_account);
-      if(payment){activate('depot');reveal(payment);const lotField=payment.elements.lot_id;lotField.value=lot.id;lotField.dispatchEvent(new Event('change'));payment.elements.amount.focus()}};
+     settle.onclick=()=>{const payment=Array.from(purchaseForms.querySelectorAll('form')).find(x=>x.elements.cash_account);
+      if(payment){activate('orders');reveal(payment);const lotField=payment.elements.lot_id;lotField.value=lot.id;lotField.dispatchEvent(new Event('change'));payment.elements.amount.focus()}};
     }
    }
    if(financeWrite&&p.remaining>0){
@@ -323,9 +323,9 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  if(financial)history.append(table('Paiements fournisseurs',['Fournisseur','Article','Date','Montant','Référence'],d.payments.map(x=>[x.supplier_name,x.item_name,x.day,money(x.amount_centimes),x.reference])));
  // Only suggest the next step. Do not create a payment or receipt until the user confirms.
  if(next?.action==='flock-order'){activate('flock');reveal(orderPanel);for(const name of ['fpo_advance','fpo_receive']){const field=orderPanel.querySelector('[name='+name+']');if(field&&[...field.options].some(x=>x.value===next.id)){field.value=next.id;field.dispatchEvent(new Event('change'));}}}
- if(next?.action==='order'){activate('orders');const order=[...procurement.querySelectorAll('[data-order-id]')].find(x=>x.dataset.orderId===next.id);if(order)reveal(order);}
+ if(next?.action==='order'){activate('orders');const order=[...procurement.querySelectorAll('[data-order-id]')].find(x=>x.dataset.orderId===next.id);if(order){reveal(order);order.open=true;order.scrollIntoView?.({block:'nearest'});}}
  if(next?.action==='payment'||next?.action==='flock-payment'){
   const isHen=next.action==='flock-payment',target=[...root.querySelectorAll('form[data-action]')].find(x=>x.dataset.action===next.action),field=target?.elements[isHen?'hen_purchase':'lot_id'];
-  if(field&&[...field.options].some(x=>x.value===next.lot)){activate(isHen?'flock':'depot');const nextButton=el('button','Régler le solde fournisseur');nextButton.type='button';nextButton.onclick=()=>{reveal(target);field.value=next.lot;field.dispatchEvent(new Event('change'));target.elements[isHen?'hen_payment':'amount'].focus();};status.after(nextButton);}
+  if(field&&[...field.options].some(x=>x.value===next.lot)){activate(isHen?'flock':'orders');reveal(target);field.value=next.lot;field.dispatchEvent(new Event('change'));target.elements[isHen?'hen_payment':'amount'].focus();}
  }
 }
