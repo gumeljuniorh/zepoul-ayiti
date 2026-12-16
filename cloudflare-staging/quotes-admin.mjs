@@ -180,12 +180,12 @@ async function bankRequestPanel(root,getWriteHeaders,onChange){
  }
  refresh.onclick=load;await load();
 }
-export async function renderCashRegister(root,{getWriteHeaders,onReady,initialAction}={}){
- const title=el('h2','Caisse · Ouverture et dépôts'),status=el('p'),summary=el('div'),editor=el('div'),history=el('div'),filter=el('form'),from=el('input'),to=el('input'),apply=el('button','Afficher la période'),prev=button('Précédent'),next=button('Suivant'),refresh=button('Actualiser');
+export async function renderCashRegister(root,{getWriteHeaders,onReady,initialAction,auditTransit=false}={}){
+ const title=el('h2',auditTransit?'Dépôts bancaires à confirmer':'Caisse · Ouverture et dépôts'),status=el('p'),summary=el('div'),editor=el('div'),history=el('div'),filter=el('form'),from=el('input'),to=el('input'),apply=el('button','Afficher la période'),prev=button('Précédent'),next=button('Suivant'),refresh=button('Actualiser');
  from.type=to.type='date';apply.type='submit';status.setAttribute('role','status');
  root.classList.add('zp-cash-workspace');summary.className='zp-cash-summary';editor.className='zp-quote-editor';history.className='zp-cash-history';filter.className='zp-stock-filters';
  const deposits=el('section');deposits.className='zp-cash-deposits';const pages=el('div');pages.className='zp-stock-pagination';pages.append(prev,next);
- filter.append(label('Du',from),label('Au',to),apply);deposits.append(el('h3','Historique des dépôts bancaires'),filter,history,pages);
+ filter.append(label('Du',from),label('Au',to),apply);deposits.append(el('h3',auditTransit?'Dépôts non confirmés · toutes dates':'Historique des dépôts bancaires'),filter,history,pages);filter.hidden=auditTransit;
  const actions=el('div');actions.className='zp-cash-actions';root.replaceChildren(title,status,actions,editor,summary,refresh,deposits);
  if(typeof getWriteHeaders==='function')void bankRequestPanel(root,getWriteHeaders,()=>refresh.click());
  const api='/api/admin/cash-register';let generation=0,data=null,offset=0;
@@ -224,13 +224,13 @@ export async function renderCashRegister(root,{getWriteHeaders,onReady,initialAc
    if(action==='confirm-bank'){payload.transfer_id=row.id;payload.evidence_ref=proof.value.trim();}
    if(action==='reopen'||action==='close'&&data.reopened)payload.previous_event_id=action==='reopen'?data.close.id:data.open.id;
    const fingerprint=JSON.stringify(payload);if(pending?.fingerprint!==fingerprint)pending={fingerprint,requestId:crypto.randomUUID()};save.disabled=true;cancel.disabled=true;
-   try{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const r=await fetch(api,{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...payload,requestId:pending.requestId})}),d=await r.json();if(!r.ok||!d.success)throw Error(d.message||(r.status===409?'Opération en conflit : solde modifié, caisse non ouverte, doublon ou preuve non admissible. Actualisez avant de poursuivre.':'Opération non confirmée.'));editor.replaceChildren();await load(offset);if(['open','reopen'].includes(action)&&data?.open&&!data.close&&onReady)await onReady();}
+   try{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const r=await fetch(api,{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...payload,requestId:pending.requestId})}),d=await r.json();if(!r.ok||!d.success)throw Error(d.message||(r.status===409?'Opération en conflit : solde modifié, caisse non ouverte, doublon ou preuve non admissible. Actualisez avant de poursuivre.':'Opération non confirmée.'));editor.replaceChildren();await load(auditTransit?0:offset);if(['open','reopen'].includes(action)&&data?.open&&!data.close&&onReady)await onReady();}
    catch(error){msg.textContent=error.message||'Confirmation indisponible. Réessayez avec les mêmes valeurs.'}finally{save.disabled=cancel.disabled=false}
   };
  }
  async function load(n=0){
   const run=++generation;status.textContent='Chargement…';prev.disabled=next.disabled=true;data=null;
-  const p=new URLSearchParams({offset:String(n)});if(from.value)p.set('from',from.value);if(to.value)p.set('to',to.value);
+  const p=new URLSearchParams({offset:String(n)});if(auditTransit)p.set('state','in_transit');if(from.value)p.set('from',from.value);if(to.value)p.set('to',to.value);
   try{const r=await fetch(api+'?'+p,{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(run!==generation)return;if(!r.ok||!d.success)throw Error();
    data=d;offset=n;from.value||=d.day.slice(0,7)+'-01';to.value||=d.day;status.textContent='Journée : '+d.day+' · Haïti';
    const cashState=d.unclosedDay?'Clôture précédente manquante':d.close?'Caisse clôturée':d.open?'Caisse ouverte':'Caisse non ouverte';
@@ -242,9 +242,9 @@ export async function renderCashRegister(root,{getWriteHeaders,onReady,initialAc
    if(d.unclosedDay){actions.append(el('p','Clôture précédente manquante ('+d.unclosedDay+').'));const m=d.regularization;if(m?.allowed&&typeof getWriteHeaders==='function'){const b=button('Régulariser la clôture du '+m.day);b.className='erp-primary';b.onclick=regularize;actions.append(b,el('p','Solde comptable historique : '+money(m.expected_centimes)));}else actions.append(el('p',m?.locked?'Période verrouillée : revue comptable requise.':m?.personal_open||m?.pending?'Clôturez et rapprochez les caisses individuelles avant la régularisation.':m?.later_event?'Un événement ultérieur existe : revue comptable requise.':'Régularisation réservée à la Direction autorisée.'));}
    if(d.regularizations?.length){const audit=el('details');audit.append(el('summary','Historique des régularisations'));for(const r of d.regularizations)audit.append(el('p',r.day+' · '+(r.counted_centimes===null?'Comptage non disponible':'Comptage documenté : '+money(r.counted_centimes))+' · Solde comptable : '+money(r.expected_centimes)+' · '+r.reason+' · '+r.actor_name+' · Enregistré : '+r.recorded_at+(r.evidence_ref?' · Justificatif : '+r.evidence_ref:'')));summary.append(audit);}
    const controls=el('div');controls.className='zp-cash-actions';if(typeof getWriteHeaders==='function'){if(!d.open&&!d.unclosedDay){const b=button('Ouvrir la caisse');b.className='erp-primary';b.onclick=()=>command('open');controls.append(b)}if(d.canReopen&&d.close){const b=button('Réouvrir la caisse');b.className='erp-primary';b.onclick=()=>command('reopen');controls.append(b)}if(d.open&&!d.close){for(const [name,op] of [['Clôturer la caisse','close'],['Retrait de caisse — dépôt bancaire','withdraw-bank']]){const b=button(name);b.onclick=()=>command(op);controls.append(b)}}}actions.append(controls);if(d.events?.length){const detail=el('details'),heading=el('summary','Historique des ouvertures et clôtures');detail.append(heading);for(const e of d.events)detail.append(el('p',({open:'Ouverture',close:'Clôture',reopen:'Réouverture'})[e.kind]+' · '+e.day+' · '+money(e.counted_centimes)+(e.reason?' · '+e.reason:'')));summary.append(detail);}
-   history.replaceChildren(el('h4','Dépôts et fonds en transit'),el('p','Retraits : '+money(d.summary.withdrawn)+' · Dépôts confirmés : '+money(d.summary.deposited)+' · Transit en fin de période : '+money(d.summary.in_transit)));
+   history.replaceChildren(el('h4',auditTransit?'Dossiers non confirmés':'Dépôts et fonds en transit'),el('p',auditTransit?'Contrôlez chaque crédit bancaire réel avant confirmation.':'Retraits : '+money(d.summary.withdrawn)+' · Dépôts confirmés : '+money(d.summary.deposited)+' · Transit en fin de période : '+money(d.summary.in_transit)));
    for(const row of d.rows){const card=el('article');card.append(el('p',row.day+' · '+row.destination+' · '+money(row.amount_centimes)+' · '+(row.state==='confirmed'?'Crédit confirmé '+row.confirmation_day:'En transit')),el('p','Justificatif : '+row.evidence_ref));if(row.state==='in_transit'&&typeof getWriteHeaders==='function'){const b=button('Confirmer le dépôt bancaire');b.onclick=()=>command('confirm-bank',row);card.append(b)}history.append(card)}
-   if(!d.rows.length)history.append(el('p','Aucun dépôt pour cette période.'));
+   if(!d.rows.length)history.append(el('p',auditTransit?'Aucun dépôt en transit dans cette page.':'Aucun dépôt pour cette période.'));
    prev.disabled=n===0;next.disabled=d.nextOffset==null;
   }catch{if(run===generation){status.textContent='Situation de caisse indisponible. Aucune opération confirmée.';actions.replaceChildren();summary.replaceChildren();history.replaceChildren();}}
  }
