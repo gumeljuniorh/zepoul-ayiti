@@ -34,18 +34,16 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
   const overview=node('section','');overview.className='zp-production-today';
   overview.append(node('h3','Aujourd’hui · '+dateFR(today)),stockCards([['Poules vivantes',Number.isSafeInteger(data.flock?.current?.after_count)?stockNum.format(data.flock.current.after_count):'À confirmer'],['Œufs commercialisables',Number.isSafeInteger(row?.saleable_eggs)?commercialCaisses(row.saleable_eggs):'Non saisi'],['Aliments consommés',feed===null?'Non saisi':new Intl.NumberFormat('fr-HT',{maximumFractionDigits:3}).format(feed/1000)+' kg'],['Suivi de l’élevage',recorded?'Enregistré':'À enregistrer']]));
   if(recorded&&['exception','legacy'].includes(row.feed_trace_state)){const warning=node('p',row.feed_trace_state==='exception'?'Alimentation du jour : exception à contrôler. Coût complet non confirmé.':'Alimentation du jour : historique non rapproché.');warning.className='zp-visible-warning';root.append(warning);}
-  const daily=node('section','');daily.className='zp-daily-entry';daily.append(node('h3','Opérations du jour'));root.append(daily);
+  const daily=node('section','');daily.className='zp-daily-entry';daily.append(node('h3','Opérations du jour'));root.append(overview,daily);
   if(typeof getWriteHeaders==='function'){
-   const collect=node('section',''),care=node('section','');collect.className=care.className='zp-admin-card zp-production-operation';
-   collect.append(node('h3','Enregistrer une collecte'));care.append(node('h3','Consommation alimentaire et suivi quotidien'));
-   daily.append(collect,care);
+   const collect=node('section','');collect.className='zp-admin-card zp-production-operation';collect.append(node('h3','Enregistrer une collecte'));daily.append(collect);
    mountCollectionForm(collect,getWriteHeaders,reload,data.records,data.flock?.houses||[]);
-   mountProductionForm(care,getWriteHeaders,reload,lots,data.records,inputs?.issues||[],data.flock?.current);
   }
   mountFlock(daily,data.flock,data.records,getWriteHeaders,reload,isDirector);
-  const flockPanel=daily.querySelector('.zp-flock-workspace'),carePanel=daily.querySelectorAll('.zp-production-operation')[1];
-  if(flockPanel&&carePanel&&carePanel.parentElement===daily)daily.insertBefore(flockPanel,carePanel);
-  root.insertBefore(overview,daily);
+  if(typeof getWriteHeaders==='function'){
+   const care=node('section','');care.className='zp-admin-card zp-production-operation';care.append(node('h3','Consommation alimentaire et suivi quotidien'));daily.append(care);
+   mountProductionForm(care,getWriteHeaders,reload,lots,data.records,inputs?.issues||[],data.flock?.current);
+  }
   const depot=node('div','');renderDepotSummary(depot,inputs);for(const p of depot.querySelectorAll('details'))p.open=false;root.append(depot);
   if(Array.isArray(data.collections)&&data.collections.length){const section=node('details','');section.className='erp-report-detail';section.append(node('summary','Historique des collectes'));for(const c of data.collections)section.append(node('p',new Intl.DateTimeFormat('fr-HT',{dateStyle:'short',timeStyle:'short',timeZone:'America/Port-au-Prince'}).format(new Date(c.recorded_at))+' · '+commercialCaisses(c.eggs-(c.rejected||0))+' · Rejets : '+(c.rejected||0)+' · '+c.day+(c.house_name?' · '+c.house_name:'')));root.append(section);}
  }
@@ -187,7 +185,7 @@ export async function renderInventoryHistory(root,{view='daily'}={}){
  for(const [label,input] of [['Du',from],['Au',to]]){const l=node('label',label);l.append(input);form.append(l)}
  if(!daily){for(const [value,label] of Object.entries({all:'Tous les mouvements',production:'Production',sale:'Retrait / livraison',loss:'Pertes',return:'Retours',adjustment:'Ajustements'})){const option=node('option',label);option.value=value;kind.append(option)}search.type='search';search.maxLength=128;for(const [label,input] of [['Type',kind],['Référence',search]]){const l=node('label',label);l.append(input);form.append(l)}}
  form.append(apply);const presets=node('div','');presets.className='daily-actions';for(const [label,days] of [['Aujourd’hui',0],['7 jours',6],['Ce mois',null]]){const b=node('button',label);b.type='button';b.onclick=()=>{to.value=dateHT();const d=new Date(to.value+'T12:00:00Z');if(days!==null)d.setUTCDate(d.getUTCDate()-days);from.value=days===null?to.value.slice(0,7)+'-01':d.toISOString().slice(0,10);load(0)};presets.append(b)}
- const title=node('h2',daily?'Inventaire général':'Historique des mouvements d’œufs'),intro=node('p',daily?'Consultez les œufs et tous les articles du dépôt au même endroit.':'Retrouvez chaque mouvement enregistré : production, remise, perte, retour ou ajustement.');root.classList.add('zp-stock-workspace');current.className='zp-stock-current';const period=node('section','');period.className='zp-stock-period';period.append(node('h3',daily?'Historique des œufs · période de consultation':'Période de consultation'),presets,form,status,content);form.classList.add('zp-stock-filters');const depot=node('section','');root.replaceChildren(title,intro,...(daily?[current,depot]:[]),period);if(daily){depot.append(node('p','Chargement du dépôt…'));fetch('/api/admin/farm-inputs',{credentials:'same-origin',cache:'no-store'}).then(async r=>r.ok?r.json():null).catch(()=>null).then(d=>{depot.replaceChildren();renderDepotSummary(depot,d,{expanded:true});});}if(!daily){const pagination=node('div','');pagination.className='zp-stock-pagination';pagination.append(prev,next);root.append(pagination);}
+ const title=node('h2',daily?'Inventaire général':'Historique des mouvements d’œufs'),intro=node('p',daily?'Consultez les œufs et tous les articles du dépôt au même endroit.':'Retrouvez chaque mouvement enregistré : production, remise, perte, retour ou ajustement.');root.classList.add('zp-stock-workspace');current.className='zp-stock-current';const period=node('section','');period.className='zp-stock-period';period.append(node('h3',daily?'Historique des œufs · période de consultation':'Période de consultation'),presets,form,status,content);form.classList.add('zp-stock-filters');const depot=node('section','');root.replaceChildren(title,intro,...(daily?[current,depot]:[]),period);const depotReady=daily?(async()=>{depot.append(node('p','Chargement du dépôt…'));const d=await fetch('/api/admin/farm-inputs',{credentials:'same-origin',cache:'no-store'}).then(async r=>r.ok?r.json():null).catch(()=>null);depot.replaceChildren();renderDepotSummary(depot,d,{expanded:true});})():Promise.resolve();if(!daily){const pagination=node('div','');pagination.className='zp-stock-pagination';pagination.append(prev,next);root.append(pagination);}
  let generation=0,offset=0;
  async function load(n=0){
   const run=++generation;prev.disabled=next.disabled=true;status.textContent='Chargement…';content.replaceChildren();if(daily)current.replaceChildren(node('p','Actualisation de la situation actuelle…'));
@@ -203,5 +201,5 @@ export async function renderInventoryHistory(root,{view='daily'}={}){
     if(!d.records.length)content.append(node('p','Aucun mouvement enregistré.'));prev.disabled=n===0;next.disabled=d.nextOffset==null;}
   }catch{if(run===generation){status.textContent='Historique indisponible ou période invalide (366 jours maximum).';if(daily)current.replaceChildren(node('p','Situation actuelle indisponible.'));}}
  }
- form.onsubmit=e=>{e.preventDefault();load(0)};prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);await load();
+ form.onsubmit=e=>{e.preventDefault();load(0)};prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);await Promise.all([load(),depotReady]);
 }
