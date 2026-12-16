@@ -6,7 +6,7 @@ const require=createRequire(process.env.ZEPOUL_ERP_TEST_DEPS||'/tmp/zepoul-erp-u
 const {JSDOM}=require('jsdom');
 test('one collection form submits crates, loose saleable eggs and rejects; husbandry cannot add eggs',async()=>{
  const dom=new JSDOM('<main></main>',{url:'https://erp-staging.zepoulayiti.com/erp'});const originalDocument=globalThis.document,originalFetch=globalThis.fetch;globalThis.document=dom.window.document;
- const requests=[];globalThis.fetch=async(url,options={})=>{if(options.method==='POST'){requests.push(JSON.parse(options.body));return Response.json({success:true})}return Response.json({success:true,records:[]})};
+ let draft=null,revision=0;const requests=[];globalThis.fetch=async(url,options={})=>{if(url==='/api/admin/collection-draft'){if(options.method==='POST'){const d=JSON.parse(options.body);assert.equal(d.revision,revision);draft=d.draft;revision++;}return Response.json({success:true,revision,draft});}if(options.method==='POST'){requests.push(JSON.parse(options.body));return Response.json({success:true})}return Response.json({success:true,records:[]})};
  try{const root=document.querySelector('main');const render=()=>renderOperational(root,'production',{getWriteHeaders:async()=>({'x-erp-write':'1'})});await render();
  assert.equal(root.querySelectorAll('[name=collection_caisses]').length,1);assert.equal(root.querySelector('[name=eggs]'),null);assert.equal(root.querySelector('[name=production_unit]'),null);
  const submit=el=>el.closest('form').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
@@ -26,8 +26,9 @@ test('feed kilograms convert exactly to canonical integer grams, reject blanks a
 });
 test('daily feed entry sends exact grams and lot allocation, without adding eggs',async()=>{
  const dom=new JSDOM('<main></main>',{url:'https://erp-staging.zepoulayiti.com/erp'}),doc=globalThis.document,fetcher=globalThis.fetch;
- globalThis.document=dom.window.document;const posts=[];
+ globalThis.document=dom.window.document;const posts=[];let draft=null,revision=0;
  globalThis.fetch=async(url,options={})=>{
+  if(url==='/api/admin/collection-draft'){if(options.method==='POST'){const d=JSON.parse(options.body);assert.equal(d.revision,revision);draft=d.draft;revision++;}return Response.json({success:true,revision,draft});}
   if(options.method==='POST'){posts.push(JSON.parse(options.body));return Response.json({success:true})}
   if(url.includes('farm-inputs'))return Response.json({success:true,items:[],issues:[],lots:[{id:'feed-1',category:'feed',unit:'kg',available_milli:1000000,item_name:'Aliment',lot:'A'}]});
   return Response.json({success:true,records:[]});
