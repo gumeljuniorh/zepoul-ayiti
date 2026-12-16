@@ -51,6 +51,7 @@ test('responsive presentation and critical controls in isolated Chromium fixture
    else if(p==='/api/admin/order-policies'&&u.searchParams.get('summary')==='cost')data={...data,records:[]};
    else if(p==='/api/admin/statements')data={...data,currency:'HTG',rows:[]};
    else if(p==='/api/admin/finance')data={...data,from:today.slice(0,7)+'-01',to:today,account:'all',accounts:[],financial:{revenue:0,charges:0,cogs:0},previous:{revenue:0,charges:0},controls:{unvalued_movements:0,pending_postings:0},cashTrends:[],trends:[],expenses:[]};
+   else if(p==='/api/admin/production'&&u.searchParams.get('action')==='feed-plan')data={...data,totalGrams:330000,actualGrams:330000,policies:[{scope:'all',revision:1,grams_per_hen:110}],rows:[{scope:'all',name:'Non affecté',hens:3000,gramsPerHen:110,grams:330000}]};
    else if(p==='/api/admin/production')data={...data,records:[{day:today,active_hens:3000,feed_grams:330000,feed_trace_state:'exception',eggs:2400,saleable_eggs:2400,rejected:0}],collections:[],flock:{current:{after_count:3000},houses:[],lots:[],locations:[],totals:{}}};
    else if(p==='/api/admin/farm-inputs')data={...data,lots:[],issues:[],items:[{id:'feed-test',name:'Aliment pondeuse test',category:'feed',unit:'kg',on_hand_milli:250000,expired_milli:0,threshold_milli:50000},{id:'medicine-test',name:'Médicament test',category:'medicine',unit:'dose',on_hand_milli:20000,expired_milli:0,threshold_milli:5000}],suppliers:[{id:'supplier-1',name:'Ferme test'}],payments:[],flock:{after_count:3000},flockWrite:true,flockCoverage:{unattributed:3000},testFeed:[{id:'test-1',day:today,feed_grams:330000,reviewed_at:'2026-12-15T12:00:00Z'}]};
    else if(p==='/api/admin/cash-register'&&u.searchParams.get('section')==='bank-requests')data={...data,day:today,rows:[],requests:[],sales:false};
@@ -85,6 +86,8 @@ test('responsive presentation and critical controls in isolated Chromium fixture
     assert.ok(await page.evaluate(()=>document.querySelector('.zp-production-today').compareDocumentPosition(document.querySelector('.zp-daily-entry'))&Node.DOCUMENT_POSITION_FOLLOWING));
     assert.ok(await page.locator('[name=collection_caisses]').isVisible());
     assert.ok(await page.locator('[name=feed_kg]').isVisible());
+    assert.ok(await page.getByRole('heading',{name:'Ration alimentaire du jour'}).isVisible());
+    assert.ok(await page.getByText('Quantité à distribuer',{exact:true}).isVisible());
     assert.ok(await page.getByText('Mortalité et mouvements du cheptel',{exact:true}).isVisible());
     assert.ok(await page.getByRole('heading',{name:'Santé animale · traitements et vaccinations',exact:true}).isVisible());
     assert.equal(await page.locator('[name=feed_kg]').getAttribute('step'),'0.001');
