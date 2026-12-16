@@ -281,3 +281,39 @@ async function renderFeedPlan(root,{getWriteHeaders,isDirector}){
   };
  }catch{status.textContent='Ration non disponible. Aucun objectif automatique ne sera inventé.';}
 }
+
+export async function renderPhysicalCounts(root,{getWriteHeaders,isDirector=false}={}){
+ const api='/api/admin/inventory?action=physical-count',format=(n,u)=>new Intl.NumberFormat('fr-HT',{maximumFractionDigits:3}).format(u==='egg'?n:n/1000)+' '+(u==='egg'?'œufs':u);
+ root.replaceChildren(node('h2','Inventaire physique'),node('p','Comptez réellement les articles. Les écarts sont conservés et soumis au contrôle; aucune quantité de stock n’est corrigée automatiquement.'));
+ const status=node('p','Chargement…');status.setAttribute('role','status');root.append(status);
+ try{
+  const r=await fetch(api,{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok||!d.success||!Array.isArray(d.targets)||!Array.isArray(d.counts))throw Error();
+  status.textContent=d.moreTargets||d.moreCounts?'Liste limitée aux 500 articles/lots et 100 derniers comptages.':'';
+  async function send(payload){const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const r=await fetch(api,{method:'POST',credentials:'same-origin',headers,body:JSON.stringify(payload)}),data=await r.json();if(!r.ok||!data.success)throw Error(r.status===409?'Stock modifié ou opération en conflit. Actualisez et recomptez si nécessaire.':'Enregistrement non confirmé.');}
+  if(typeof getWriteHeaders==='function'&&d.targets.length){
+   const form=node('form',''),target=node('select',''),qty=node('input',''),reason=node('input',''),confirm=node('input',''),expected=node('p',''),save=node('button','Enregistrer le comptage'),feedback=node('p','');feedback.setAttribute('role','status');qty.type='number';qty.min='0';qty.required=true;reason.maxLength=500;confirm.type='checkbox';confirm.required=true;save.type='submit';
+   for(const t of d.targets){const o=node('option',t.name);o.value=t.target_id;target.append(o)}
+   const selected=()=>d.targets.find(t=>t.target_id===target.value);
+   const update=()=>{const t=selected();expected.textContent='Stock enregistré au chargement : '+format(t.quantity,t.unit)+' · Saisir en '+(t.unit==='egg'?'œufs':t.unit);qty.step=t.unit==='egg'?'1':'0.001';qty.value='';confirm.checked=false;};target.onchange=update;update();
+   for(const [label,input] of [['Article / lot',target],['Quantité comptée',qty],['Motif ou constat (obligatoire si écart)',reason],['Je confirme le comptage physique réel',confirm]]){const l=node('label',label);l.append(input);form.append(l);if(input===target)form.append(expected)}
+   form.append(save,feedback);root.append(form);let pending=null;
+   form.onsubmit=async e=>{e.preventDefault();if(save.disabled||!confirm.checked)return;const t=selected(),counted=t.unit==='egg'?Number(qty.value):feedGrams(qty.value);if(!Number.isSafeInteger(counted)||counted<0||qty.value===''||counted!==t.quantity&&!reason.value.trim()){feedback.textContent='Vérifiez la quantité et indiquez le motif de tout écart.';return}
+    const body={action:'count',targetId:t.target_id,expected:t.quantity,movementVersion:t.movement_version,counted,reason:reason.value.trim(),confirmed:true};
+    if(pending&&JSON.stringify(body)!==pending.fingerprint){feedback.textContent='Reprenez les mêmes valeurs ou actualisez pour vérifier la dernière opération.';return}
+    if(!pending)pending={fingerprint:JSON.stringify(body),payload:{...body,id:crypto.randomUUID()}};
+    save.disabled=true;try{await send(pending.payload);await renderPhysicalCounts(root,{getWriteHeaders,isDirector});}catch(e){feedback.textContent=e.message;save.disabled=false;}
+   };
+  }
+  const history=node('section','');history.append(node('h3','Comptages enregistrés'));root.append(history);
+  if(!d.counts.length)history.append(node('p','Aucun comptage enregistré.'));
+  for(const c of d.counts){
+   const card=node('article','');card.className='zp-admin-card';card.append(node('h4',c.name),node('p',c.recorded_at+' · Agent : '+c.actor),node('p','Théorique : '+format(c.expected,c.unit)+' · Compté : '+format(c.counted,c.unit)+' · Écart : '+format(c.difference,c.unit)),node('p',c.reason||'Aucun écart.'));
+   if(c.reviewed_at)card.append(node('p','Revue Direction : '+c.review_note+' · '+c.reviewed_at+' (ne vaut pas régularisation du stock).'));
+   else if(c.difference!==0){card.append(node('p','Écart à contrôler'));if(isDirector&&typeof getWriteHeaders==='function'){
+    const form=node('form',''),note=node('input',''),l=node('label','Conclusion de la revue'),save=node('button','Enregistrer la revue'),feedback=node('p','');note.required=true;note.maxLength=500;save.type='submit';l.append(note);form.append(l,save,feedback);card.append(form);let pending=null;
+    form.onsubmit=async e=>{e.preventDefault();if(save.disabled||!note.value.trim())return;if(!pending)pending={action:'review',id:crypto.randomUUID(),countId:c.id,note:note.value.trim(),confirmed:true};if(pending.note!==note.value.trim()){feedback.textContent='Reprenez la même conclusion ou actualisez.';return}save.disabled=true;try{await send(pending);await renderPhysicalCounts(root,{getWriteHeaders,isDirector});}catch(e){feedback.textContent=e.message;save.disabled=false;}};
+   }}
+   history.append(card);
+  }
+ }catch{status.textContent='Comptages indisponibles. Aucun mouvement de stock enregistré.';}
+}
