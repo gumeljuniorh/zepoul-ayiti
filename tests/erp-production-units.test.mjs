@@ -184,3 +184,27 @@ test('inline supplier registration preserves purchase fields and safely retries 
   await until(()=>draft?.fields.supplier_id===creates[0].id);assert.equal(draft.fields.quantity,'75');assert.equal(draft.fields.reference,'ACH-TEST');
  }finally{globalThis.document=doc;globalThis.fetch=fetcher;globalThis.Event=event;dom.window.close();}
 });
+
+
+test('paid pickup remains reserved and can return to sales without a payment or physical handover; document history stays optional',async()=>{
+ const {renderWorkspace}=await import('../cloudflare-staging/operations-ui.mjs');
+ const dom=new JSDOM('<main></main>',{url:'https://erp-staging.zepoulayiti.com/erp'}),doc=globalThis.document,fetcher=globalThis.fetch;
+ globalThis.document=dom.window.document;
+ const row={id:crypto.randomUUID(),display_reference:'DEV-161226-001',invoice_reference:'DEV-161226-001',customer_name:'Client retrait',status:'confirmed',invoice_id:'invoice-1',invoice_authentication:'valid',pricing_unit:'caisse',eggs:600,delivered_eggs:0,total_centimes:1200000,advance_centimes:1200000,balance_due:0,next_action:'pickup',hold_state:'protected'};
+ const other={...row,id:crypto.randomUUID(),customer_name:'Client impayé',next_action:'collect',advance_centimes:0,balance_due:1200000,hold_state:undefined};
+ let returned=0;const requests=[];
+ globalThis.fetch=async(url,opts={})=>{requests.push([url,opts.method||'GET']);return Response.json({success:true,rows:url.includes('order-cash?id=')?[row]:[row,other],receipts:[],releases:[],returns:[],documents:[{kind:'invoice',rid:'invoice-1',original:'registered',document_state:'valid'},{kind:'receipt',rid:'legacy',original:'old',document_state:'valid'}]});};
+ try{
+  const root=document.querySelector('main'),p=new Set(['commercial.read','invoice.read','handover.write']),openFolder=()=>{},onReturnToOrders=()=>returned++;
+  await renderWorkspace(root,'orders',p,async()=>({}),'',{focus:row.id,openFolder,onReturnToOrders});
+  assert.ok(root.textContent.includes('Payée · En attente de retrait'));assert.ok(root.textContent.includes('Quantité restant réservée'));
+  assert.equal([...root.querySelectorAll('button')].filter(b=>b.textContent==='Aperçu de la facture').length,1);
+  assert.equal([...root.querySelectorAll('details')].find(d=>d.querySelector('summary')?.textContent==='Documents et historique d’authentification').open,false);
+  [...root.querySelectorAll('button')].find(b=>b.textContent==='Retrait ultérieur · Retour aux ventes').click();
+  assert.equal(returned,1);assert.ok(requests.every(([,method])=>method==='GET'));
+  await renderWorkspace(root,'orders',p,async()=>({}),'',{openFolder,onReturnToOrders});
+  const filter=root.querySelector('select[aria-label="État de la commande"]');filter.value='pickup';filter.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(root.querySelector('[data-record-id="'+row.id+'"]').hidden,false);assert.equal(root.querySelector('[data-record-id="'+other.id+'"]').hidden,true);
+  assert.ok(requests.every(([,method])=>method==='GET'));
+ }finally{globalThis.document=doc;globalThis.fetch=fetcher;dom.window.close()}
+});
