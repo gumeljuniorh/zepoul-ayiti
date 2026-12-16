@@ -80,6 +80,7 @@ test('responsive presentation and critical controls in isolated Chromium fixture
     assert.ok(await page.locator('[name=collection_caisses]').isVisible());
     assert.ok(await page.locator('[name=feed_kg]').isVisible());
     assert.ok(await page.getByText('Mortalité et mouvements du cheptel',{exact:true}).isVisible());
+    assert.ok(await page.getByRole('heading',{name:'Santé animale · traitements et vaccinations',exact:true}).isVisible());
     assert.equal(await page.locator('[name=feed_kg]').getAttribute('step'),'0.001');
     await page.locator('[name=collection_caisses]').fill('3');
     await page.locator('[name=feed_kg]').fill('12.5');
