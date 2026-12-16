@@ -3,7 +3,7 @@ import {renderOfficialMarks} from './official-marks-admin.mjs';
 const el=(tag,text='')=>{const e=document.createElement(tag);e.textContent=text;return e};
 const label=(text,input)=>{const l=el('label',text);l.append(input);return l};
 const api='/api/admin/settings';
-export async function renderSettings(root,{getWriteHeaders}={}){
+export async function renderSettings(root,{getWriteHeaders,isDirector=true}={}){
  const status=el('p','Chargement…');status.setAttribute('role','status');root.classList.add('zp-admin-workspace');root.replaceChildren(el('h2','Paramètres'),el('p','STAGING · Historique inchangé.'),status);
  try{
  const r=await fetch(api,{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok||!d.success||!d.defaults)throw Error();
@@ -21,12 +21,14 @@ export async function renderSettings(root,{getWriteHeaders}={}){
  form.onsubmit=async e=>{e.preventDefault();if(save.disabled)return;const match=/^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(price.value.trim()),p=price.value===''?null:match?Number(match[1])*100+Number((match[2]||'').padEnd(2,'0')):NaN;
  if(p!==null&&(!Number.isSafeInteger(p)||p<=0)||!reason.value.trim()){message.textContent='Vérifiez le prix exact et le motif.';return}
  const data={revision:settings.revision,verifyMonths:Number(months.value),quotePriceCentimes:p,reason:reason.value.trim()},signature=JSON.stringify(data);if(pending?.signature!==signature)pending={signature,id:crypto.randomUUID()};save.disabled=true;
- try{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const res=await fetch(api,{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...data,requestId:pending.id})}),result=await res.json();if(!res.ok||!result.success)throw Error(res.status===409?'Version modifiée. Rouvrez les paramètres avant de réessayer.':'Enregistrement non confirmé.');await renderSettings(root,{getWriteHeaders});root.prepend(el('p','Paramètres enregistrés.'))}catch(e){message.textContent=e.message}finally{save.disabled=false}
+ try{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const res=await fetch(api,{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...data,requestId:pending.id})}),result=await res.json();if(!res.ok||!result.success)throw Error(res.status===409?'Version modifiée. Rouvrez les paramètres avant de réessayer.':'Enregistrement non confirmé.');await renderSettings(root,{getWriteHeaders,isDirector});root.prepend(el('p','Paramètres enregistrés.'))}catch(e){message.textContent=e.message}finally{save.disabled=false}
  };
  const panel=(title)=>{const d=el('details'),content=el('div');d.className='erp-report-detail';d.append(el('summary',title),content);root.append(d);return content};
- await reservationSettings(panel('Réservations et retours'),getWriteHeaders,()=>renderSettings(root,{getWriteHeaders}));
+ if(isDirector){
+ await reservationSettings(panel('Réservations et retours'),getWriteHeaders,()=>renderSettings(root,{getWriteHeaders,isDirector}));
  await renderOfficialMarks(panel('Signature et cachet institutionnels'),{getWriteHeaders});
  if(root.isConnected)await renderPriceDelegation(panel('Délégation du tarif commercial'),getWriteHeaders);
+ }
  }catch{status.textContent='Paramètres indisponibles ou accès non autorisé.'}
 }
 
