@@ -100,6 +100,57 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  const reveal=node=>{for(let p=node;p&&p!==root;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;};
 
  const opts=(rows,fn)=>Object.fromEntries(rows.map(x=>[x.id,fn(x)]));
+ // One official supplier register shared by every purchase form.
+ const supplierPickers=[];
+ const supplierKey=value=>String(value??'').normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('fr');
+ function supplierPicker(form,select,label){
+  const controls=el('div'),search=el('input'),create=el('button','Ajouter un fournisseur'),editor=el('div'),contact=el('input'),save=el('button','Enregistrer le fournisseur'),cancel=el('button','Annuler'),feedback=el('p');
+  search.type='search';search.placeholder='Saisir ou rechercher le nom';search.maxLength=128;search.setAttribute('aria-label','Rechercher un fournisseur');
+  create.type=save.type=cancel.type='button';contact.type='text';contact.maxLength=128;contact.placeholder='Contact du fournisseur';contact.setAttribute('aria-label','Contact du fournisseur');
+  feedback.setAttribute('role','status');editor.hidden=true;editor.append(contact,save,cancel);controls.append(search,create,editor,feedback);label.after(controls);
+  let pendingSupplier=null,busy=false;
+  const refresh=(filter=true)=>{
+   const selected=select.value,term=filter?supplierKey(search.value):'';
+   const blank=el('option','Sélectionner…');blank.value='';const options=[blank];
+   for(const row of d.suppliers){if(row.id!==selected&&term&&!supplierKey(row.name).includes(term))continue;const o=el('option',row.name);o.value=row.id;options.push(o);}
+   select.replaceChildren(...options);select.value=selected;
+  };
+  const accept=row=>{
+   if(!d.suppliers.some(s=>s.id===row.id)){d.suppliers.push({id:row.id,name:row.name});d.suppliers.sort((a,b)=>a.name.localeCompare(b.name,'fr'));}
+   for(const picker of supplierPickers)picker();
+   search.value='';refresh(false);select.value=row.id;select.dispatchEvent(new Event('change',{bubbles:true}));
+   pendingSupplier=null;editor.hidden=true;contact.value='';feedback.textContent='Fournisseur sélectionné : '+row.name;
+  };
+  supplierPickers.push(refresh);
+  search.addEventListener('input',()=>{if(select.disabled||pendingSupplier)return;refresh();});
+  create.onclick=()=>{if(select.disabled||busy)return;editor.hidden=false;contact.focus();};
+  cancel.onclick=()=>{if(busy||pendingSupplier)return;editor.hidden=true;contact.value='';feedback.textContent='';};
+  save.onclick=async()=>{
+   if(select.disabled||busy)return;
+   const name=search.value.trim(),person=contact.value.trim();
+   if(!pendingSupplier&&(!name||name.length>128)){feedback.textContent='Saisissez le nom du fournisseur.';search.focus();return;}
+   busy=true;save.disabled=true;create.disabled=true;cancel.disabled=true;search.disabled=true;contact.disabled=true;
+   try{
+    if(!pendingSupplier){
+     const local=d.suppliers.filter(s=>supplierKey(s.name)===supplierKey(name));
+     if(local.length===1){accept(local[0]);return;}
+     if(local.length>1){feedback.textContent='Plusieurs fournisseurs correspondent. Sélectionnez la fiche existante.';return;}
+     const r=await fetch('/api/admin/operations?action=suppliers&state=all&q='+encodeURIComponent(name),{credentials:'same-origin',cache:'no-store'}),v=await r.json();
+     if(!r.ok||v.success!==true||!Array.isArray(v.rows))throw Error('Recherche des fournisseurs indisponible. Aucun fournisseur créé.');
+     const matches=v.rows.filter(s=>supplierKey(s.name)===supplierKey(name));
+     if(matches.length===1&&!matches[0].archived){accept(matches[0]);return;}
+     if(matches.length||v.nextOffset!=null){feedback.textContent='Fiche existante, archivée ou recherche incomplète. Vérifiez le registre Fournisseurs avant de créer.';return;}
+     if(!person||person.length>128){feedback.textContent='Renseignez le contact du fournisseur.';return;}
+     const id=crypto.randomUUID();pendingSupplier={id,name,body:JSON.stringify({requestId:id,id,revision:0,name,contact:person})};
+    }
+    const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
+    const r=await fetch('/api/admin/operations?action=save',{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:pendingSupplier.body}),v=await r.json();
+    if(!r.ok||v.success!==true||v.id!==pendingSupplier.id)throw Error('Création non confirmée. Réessayez avec la même demande.');
+    accept(pendingSupplier);
+   }catch(e){feedback.textContent=e.message||'Création non confirmée.';}
+   finally{busy=false;save.disabled=false;create.disabled=!!pendingSupplier;cancel.disabled=!!pendingSupplier;search.disabled=!!pendingSupplier;contact.disabled=!!pendingSupplier;save.textContent=pendingSupplier?'Vérifier / reprendre la création':'Enregistrer le fournisseur';}
+  };
+ }
  const itemOptions=opts(d.items,x=>x.name+' · '+units[x.unit]);
  const lotOptions=opts(d.lots.filter(x=>x.available_milli>0),x=>x.item_name+' · '+(x.lot||x.reference)+' · '+qty(x.available_milli)+' '+units[x.unit]+(x.expiry?' · expire '+x.expiry:''));
  const debts=opts(d.lots.filter(x=>x.payable_centimes>0),x=>x.supplier_name+' · '+x.reference+' · '+x.item_name+' · '+money(x.payable_centimes));
@@ -108,6 +159,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   for(const [name,label,type,options,optional=false,initial=''] of fields){const l=el('label',label),input=el(type==='select'?'select':'input');input.name=name;input.required=!optional;
    if(type==='select'){const blank=el('option','Sélectionner…');blank.value='';input.append(blank);for(const [value,caption] of Object.entries(options||{})){const o=el('option',caption);o.value=value;input.append(o)}}else{input.type=type;input.maxLength=200;if(type==='text'&&options==='decimal')input.inputMode='decimal'}
    input.value=initial;l.append(input);f.append(l);inputs[name]=input;
+   if(procurementWrite&&['supplier_id','hen_supplier','fpo_supplier','po_supplier'].includes(name))supplierPicker(f,input,l);
   }
   if(['purchase','receive'].includes(action)){
    const quantity=inputs.quantity||inputs.delivered,weight=inputs.bag_kg||inputs.delivery_bag_kg,bagLabel=el('label','Nombre de sacs (facultatif)'),count=el('input'),hint=el('p');
