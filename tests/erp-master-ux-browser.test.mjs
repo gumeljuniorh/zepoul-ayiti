@@ -28,13 +28,14 @@ test('responsive presentation and critical controls in isolated Chromium fixture
  try{
  for(const width of [390,768,1280])for(const [key,screen] of Object.entries(screens)){
   const page=await browser.newPage({viewport:{width,height:900}}),errors=[],writes=[];
-  page.on('pageerror',e=>errors.push(e.message));
+  page.on('pageerror',e=>errors.push(e.message));let draft=null,revision=0;
   await page.route('**/*',async route=>{
    const u=new URL(route.request().url()),p=u.pathname;
    if(u.hostname!=='erp-fixture.test')return route.abort();
    if(p==='/erp')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="fr"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/erp-shell.css"></head><body><header class="top"><h1>ZEPOUL AYITI</h1><a>Déconnexion</a></header><main id="erp"><section class="erp-main-panel"><div id="screen"></div></section></main><script type="module">import {'+screen.fn+'} from "/'+screen.module+'.mjs";const root=document.querySelector('+JSON.stringify(key==='shell'?'#erp':'#screen')+');await '+screen.call+';root.dataset.ready="yes";</script></body></html>'});
    if(/^\/[a-z0-9-]+\.(mjs|css)$/.test(p))return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(new URL('../cloudflare-staging'+p,import.meta.url))});
    if(/^\/verification\/[a-z0-9-]+\.mjs$/.test(p))return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('..'+p,import.meta.url))});
+   if(p==='/api/admin/collection-draft'){if(route.request().method()==='POST'){const body=route.request().postDataJSON();if(body.revision!==revision)return route.fulfill({status:409,json:{success:false}});draft=body.draft;revision++;}return route.fulfill({json:{success:true,revision,draft}});}
    if(route.request().method()!=='GET'){writes.push(p);if(key==='shell'&&p==='/api/admin/production'&&route.request().postDataJSON().action==='collection')return route.fulfill({json:{success:true}});return route.abort();}
    let data={success:true};
    if(p==='/api/admin/me')data={...data,staff:{id:'self',role:'director',display_name:'Direction test'},permissions:['stock.read','stock.write','production.write','finance.write','finance.read']};
@@ -99,6 +100,9 @@ test('responsive presentation and critical controls in isolated Chromium fixture
     const nav=page.locator('.zp-stock-nav');assert.equal(await nav.count(),1);
     assert.ok(await page.locator('[name=collection_caisses]').isVisible());
     await page.locator('[name=collection_caisses]').fill('1');
+    await page.getByText('Brouillon enregistré.',{exact:true}).waitFor();
+    await page.reload();await page.locator('#erp[data-ready=yes]').waitFor();
+    assert.equal(await page.locator('[name=collection_caisses]').inputValue(),'1');
     await page.locator('form').filter({has:page.locator('[name=collection_caisses]')}).getByRole('button',{name:'Enregistrer la collecte'}).click();
     await page.waitForFunction(()=>document.querySelector('[name=collection_caisses]')?.value==='0');
     assert.equal(await nav.count(),1);assert.ok(await nav.getByRole('button',{name:'Achats de poules'}).isVisible());
