@@ -152,3 +152,35 @@ test('procurement exposes purchase and receipt directly and preselects the suppl
   const payment=root.querySelector('form[data-action=payment]');assert.equal(payment.elements.amount.value,'2400.00');assert.equal(payment.closest('[role=tabpanel]').hidden,false);assert.equal(posts.length,2);
  }finally{globalThis.document=doc;globalThis.fetch=fetcher;globalThis.Event=event;dom.window.close()}
 });
+
+
+test('inline supplier registration preserves purchase fields and safely retries the same supplier creation',async()=>{
+ const {renderFarmInputs}=await import('../cloudflare-staging/farm-inputs.mjs');
+ const dom=new JSDOM('<main></main>',{url:'https://erp-staging.zepoulayiti.com/erp'}),doc=globalThis.document,fetcher=globalThis.fetch,event=globalThis.Event;
+ globalThis.document=dom.window.document;globalThis.Event=dom.window.Event;
+ const existing={id:'s1',name:'Ferme existante'},suppliers=[existing],creates=[],drafts=[];let revision=0,draft=null;
+ const item={id:'feed',name:'Aliment',category:'feed',unit:'kg',on_hand_milli:0,expired_milli:0,threshold_milli:0};
+ globalThis.fetch=async(url,options={})=>{
+  if(url==='/api/admin/purchase-draft'){if(options.method==='POST'){const d=JSON.parse(options.body);assert.equal(d.revision,revision);draft=d.draft;drafts.push(draft);revision++;}return Response.json({success:true,revision,draft,outcome:'draft'});}
+  if(url.startsWith('/api/admin/operations?action=suppliers'))return Response.json({success:true,rows:suppliers.filter(s=>s.name.toLowerCase().includes(new URL(url,'https://erp.test').searchParams.get('q').toLowerCase())),nextOffset:null});
+  if(url==='/api/admin/operations?action=save'){const p=JSON.parse(options.body);creates.push(p);assert.equal(new Headers(options.headers).get('x-erp-write'),'1');if(creates.length===1){suppliers.push({id:p.id,name:p.name});throw Error('Réponse interrompue');}return Response.json({success:true,id:p.id,replayed:true});}
+  if(options.method==='POST')throw Error('Unexpected purchase submission');
+  return Response.json({success:true,items:[item],lots:[],suppliers:structuredClone(suppliers),issues:[],payments:[],orders:[],funding:[]});
+ };
+ const until=async fn=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,10));}throw Error('Supplier UI state not reached');};
+ try{
+  const root=document.querySelector('main');await renderFarmInputs(root,{permissions:new Set(['procurement.read','procurement.write']),getWriteHeaders:async()=>({'x-erp-write':'1'}),tab:'orders'});
+  const form=root.querySelector('form[data-action=purchase]'),button=label=>[...form.querySelectorAll('button')].find(b=>b.textContent===label);
+  const set=(name,value)=>{form.elements[name].value=value;form.elements[name].dispatchEvent(new Event('change',{bubbles:true}));};
+  set('item_id','feed');set('quantity','75');set('reference','ACH-TEST');set('cost','1200');
+  const search=form.querySelector('[aria-label="Rechercher un fournisseur"]'),contact=form.querySelector('[aria-label="Contact du fournisseur"]');
+  search.value='Ferme existante';button('Ajouter un fournisseur').click();button('Enregistrer le fournisseur').click();
+  await until(()=>form.elements.supplier_id.value==='s1');assert.equal(creates.length,0);
+  search.value='Nouveau fournisseur';button('Ajouter un fournisseur').click();contact.value='Contact test';button('Enregistrer le fournisseur').click();
+  await until(()=>button('Vérifier / reprendre la création'));assert.equal(creates.length,1);
+  button('Vérifier / reprendre la création').click();await until(()=>form.elements.supplier_id.value===creates[0].id);
+  assert.deepEqual(creates[0],creates[1]);assert.equal(suppliers.length,2);
+  assert.equal(form.elements.quantity.value,'75');assert.equal(form.elements.reference.value,'ACH-TEST');assert.equal(form.elements.cost.value,'1200');
+  await until(()=>draft?.fields.supplier_id===creates[0].id);assert.equal(draft.fields.quantity,'75');assert.equal(draft.fields.reference,'ACH-TEST');
+ }finally{globalThis.document=doc;globalThis.fetch=fetcher;globalThis.Event=event;dom.window.close();}
+});
