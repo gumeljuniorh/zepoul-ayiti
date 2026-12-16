@@ -312,19 +312,29 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    ],v=>({supplier_id:v.po_supplier,item_id:v.po_item,day:v.po_day,due:v.po_due,quantity:scaled(v.po_quantity,3),price:scaled(v.po_price,2)})));
   }
   const proposals=el('details');proposals.append(el('summary','Propositions de réapprovisionnement'));
-  try{
+  let proposalsLoaded=false,proposalsLoading=false;
+  const proposalBody=el('div');proposals.append(proposalBody);
+  proposals.ontoggle=async()=>{
+   if(!proposals.open||proposalsLoaded||proposalsLoading||!proposals.isConnected)return;
+   proposalsLoading=true;proposalBody.replaceChildren(el('p','Chargement…'));
+   try{
    const response=await fetch(api+'?view=replenishment',{credentials:'same-origin',cache:'no-store'}),plan=await response.json();
    if(!response.ok||plan.success!==true||plan.readOnly!==true||plan.asOf!==day()||!Array.isArray(plan.rows))throw Error();
-   proposals.append(el('p','Lots expirés exclus. Réceptions attendues non garanties. Vérifier les retards. Aucun achat automatique.'));
-   if(plan.more)proposals.append(el('p','Affichage limité aux 100 premiers articles concernés.'));
-   if(!plan.rows.length)proposals.append(el('p','Aucun article au seuil configuré.'));
+   if(!proposals.isConnected)return;
+   proposalBody.replaceChildren();
+   proposalBody.append(el('p','Lots expirés exclus. Réceptions attendues non garanties. Vérifier les retards. Aucun achat automatique.'));
+   if(plan.more)proposalBody.append(el('p','Affichage limité aux 100 premiers articles concernés.'));
+   if(!plan.rows.length)proposalBody.append(el('p','Aucun article au seuil configuré.'));
    for(const x of plan.rows){
     const card=el('article');card.append(el('h4',x.name+' · '+units[x.unit]),el('p','Disponible '+qty(x.usable_milli)+' · Seuil '+qty(x.threshold_milli)+' · Attendu '+qty(x.expected_milli)+' · En retard '+qty(x.overdue_milli)),el('p','Complément indicatif à examiner : '+qty(x.suggested_milli)+' '+units[x.unit]));
     const orderForm=panel.querySelector('form:has([name=po_item])');
     if(procurementWrite&&orderForm&&Object.hasOwn(itemOptions,x.id)&&Number.isSafeInteger(x.suggested_milli)&&x.suggested_milli>0&&x.suggested_milli<=1000000000){const b=el('button','Établir le bon de commande');b.type='button';b.onclick=()=>{panel.open=true;reveal(orderForm);orderForm.elements.po_item.value=x.id;orderForm.elements.po_quantity.value=String(x.suggested_milli/1000);orderForm.elements.po_quantity.dispatchEvent(new Event('input'));orderForm.elements.po_supplier.focus()};card.append(b)}
-    proposals.append(card);
+    proposalBody.append(card);
    }
-  }catch{proposals.append(el('p','Propositions indisponibles. Vérifier les stocks et commandes.'))}
+   proposalsLoaded=true;
+   }catch{if(proposals.isConnected)proposalBody.replaceChildren(el('p','Propositions indisponibles. Fermez puis rouvrez cette section pour réessayer.'))}
+   finally{proposalsLoading=false;}
+  };
   for(const p of orders){
    const item=el('details');item.open=p.stage!=='closed';item.dataset.orderId=p.id;panel.append(item);
    item.append(el('summary',p.supplier+' · '+(p.display_reference||p.reference)+' · '+({closed:'Clôturé',receive:'À recevoir',payment:'À régler',overdue:'En retard'})[p.stage]),
