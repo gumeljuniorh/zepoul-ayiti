@@ -27,13 +27,13 @@ test('responsive presentation and critical controls in isolated Chromium fixture
  const browser=await chromium.launch({executablePath:process.env.ZEPOUL_CHROME,args:['--no-sandbox']});
  try{
  for(const width of [390,768,1280])for(const [key,screen] of Object.entries(screens)){
-  const page=await browser.newPage({viewport:{width,height:900}}),errors=[],writes=[],reads=[];
+  const page=await browser.newPage({viewport:{width,height:900}}),errors=[],writes=[],reads=[],loadedModules=[];
   page.on('pageerror',e=>errors.push(e.message));let draft=null,revision=0;
   await page.route('**/*',async route=>{
    const u=new URL(route.request().url()),p=u.pathname;
    if(u.hostname!=='erp-fixture.test')return route.abort();
    if(p==='/erp')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="fr"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/erp-shell.css"></head><body><header class="top"><h1>ZEPOUL AYITI</h1><a>Déconnexion</a></header><main id="erp"><section class="erp-main-panel"><div id="screen"></div></section></main><script type="module">import {'+screen.fn+'} from "/'+screen.module+'.mjs";const root=document.querySelector('+JSON.stringify(key==='shell'?'#erp':'#screen')+');await '+screen.call+';root.dataset.ready="yes";</script></body></html>'});
-   if(/^\/[a-z0-9-]+\.(mjs|css)$/.test(p))return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(new URL('../cloudflare-staging'+p,import.meta.url))});
+   if(/^\/[a-z0-9-]+\.(mjs|css)$/.test(p)){if(p.endsWith('.mjs'))loadedModules.push(p);return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(new URL('../cloudflare-staging'+p,import.meta.url))});}
    if(/^\/verification\/[a-z0-9-]+\.mjs$/.test(p))return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('..'+p,import.meta.url))});
    if(p==='/api/admin/collection-draft'){if(route.request().method()==='POST'){const body=route.request().postDataJSON();if(body.revision!==revision)return route.fulfill({status:409,json:{success:false}});draft=body.draft;revision++;}return route.fulfill({json:{success:true,revision,draft}});}
    if(route.request().method()!=='GET'){writes.push(p);if(key==='shell'&&p==='/api/admin/production'&&route.request().postDataJSON().action==='collection')return route.fulfill({json:{success:true}});return route.abort();}
@@ -102,6 +102,7 @@ test('responsive presentation and critical controls in isolated Chromium fixture
    if(key==='staff'){await page.getByText('Modifier les accès',{exact:true}).click();assert.ok(await page.getByRole('button',{name:'Mettre à jour les accès'}).last().isVisible());}
    if(key==='depot')assert.equal(await page.getByRole('tab',{name:'Approvisionnement'}).count(),0,'stock-only role must not access procurement');
    if(key==='shell'){
+    for(const name of ['/accounting-workspace.mjs','/dashboard.mjs','/staff-admin.mjs','/quotes-admin.mjs','/settings-admin.mjs'])assert.ok(!loadedModules.includes(name),'opening Production must not load unrelated '+name);
     const nav=page.locator('.zp-stock-nav');assert.equal(await nav.count(),1);
     assert.ok(await page.locator('[name=collection_caisses]').isVisible());
     await page.locator('[name=collection_caisses]').fill('1');
