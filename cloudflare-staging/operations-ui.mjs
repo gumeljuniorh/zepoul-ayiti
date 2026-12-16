@@ -6,7 +6,7 @@ const roles={sales:'Ventes',accountant:'Comptabilité',production:'Production',a
 export const workspaces={
  policy:['Droits par fonction','staff.manage','staff.manage'],
  'individual-policy':['Droits individuels','staff.manage','staff.manage'],
- suppliers:['Fournisseurs','commercial.read','commercial.write'],
+ suppliers:['Fournisseurs','procurement.read','procurement.write'],
  orders:['Gestion des commandes et facturation','commercial.read','commercial.write'],
  movements:['Mouvements de stock','stock.read','stock.write'],
  sales:['Ventes','finance.read','finance.write'],
