@@ -94,3 +94,19 @@ test('settings current tariff and validity are visible while edit form remains c
  const edit=labels.find(n=>n.textContent==='Modifier le tarif et la durée de vérification');assert.ok(edit);assert.notEqual(edit.parentElement.open,true);
  assert.ok(labels.find(n=>n.textContent==='Appliquer les paramètres').disabled);assert.deepEqual(calls,['GET']);
 });
+
+
+test('production and input stock reads start together without waiting for production response',async()=>{
+ const root=new Node('div'),calls=[];let release;
+ const production=new Promise(resolve=>{release=resolve});
+ const render=source('operational-admin.mjs','renderOperational',async(url,options)=>{
+  calls.push(url);assert.equal(options.method||'GET','GET');
+  if(url==='/api/admin/production')return production;
+  if(url==='/api/admin/farm-inputs')return Response.json({success:true,items:[],lots:[],issues:[]});
+  throw Error('unexpected request');
+ });
+ const rendering=render(root,'production');
+ try{assert.deepEqual(calls,['/api/admin/production','/api/admin/farm-inputs']);}
+ finally{release(Response.json({success:true,records:[],collections:[],flock:{current:{after_count:3000},totals:{}}}));await rendering;}
+ assert.ok(walk(root).some(n=>n.textContent==='Aliments consommés'));
+});
