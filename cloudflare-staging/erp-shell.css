@@ -332,8 +332,8 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
 /* Institutional operational summary — shared by dashboard, egg stock and depot.
    Screen-only: printed accounting reports retain their existing presentation. */
 @media screen{
-#erp .zp-pilotage-current,#erp .zp-pilotage-period{min-width:0;margin:20px 0}
-#erp .zp-pilotage-current>h3,#erp .zp-pilotage-period>h3{font-size:1.1rem;margin:0 0 4px;color:var(--navy)}
+#erp .zp-pilotage-current,#erp .zp-pilotage-period,#erp .zp-pilotage-depot{min-width:0;margin:20px 0}
+#erp .zp-pilotage-current>h3,#erp .zp-pilotage-period>h3,#erp .zp-pilotage-depot>h3{font-size:1.1rem;margin:0 0 4px;color:var(--navy)}
 #erp .zp-pilotage-current>p,#erp .zp-pilotage-period>p{margin:0 0 12px;color:var(--muted);font-size:.84rem;line-height:1.5}
 #erp .zp-pilotage-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0;min-width:0}
 #erp .zp-pilotage-grid.zp-pilotage-grid-period{grid-template-columns:repeat(4,minmax(0,1fr))}
