@@ -20,9 +20,41 @@ export async function mountStaff(root,{getWriteHeaders,staffId}={}){
  const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
  const res=await fetch('/api/admin/staff/invitations',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({display_name:name.value,email:email.value,role:functionSelect.value})});
  const result=await res.json();if(!res.ok||result.success!==true)throw Error('invite');
- message.textContent=result.email_sent===true?'Invitation envoyée.':'Invitation enregistrée — e-mail non envoyé.';invite.reset();
+ message.textContent=result.email_sent===true?'Invitation enregistrée · e-mail accepté par le service d’envoi.':'Invitation enregistrée · e-mail non confirmé. Utilisez les invitations en attente pour réessayer.';invite.reset();if(pendingPanel.open)await loadInvitations();
  }catch{message.textContent='Création non confirmée. Vérifiez avant de réessayer.';}finally{submit.disabled=false;}
  });const invitation=el('details');invitation.className='zp-stock-form';invitation.append(el('summary','Inviter un collaborateur'),invite);section.append(invitation);
+ const pendingPanel=el('details');pendingPanel.className='erp-report-detail';const pendingList=el('div');pendingPanel.append(el('summary','Invitations en attente'),pendingList);section.append(pendingPanel);
+ async function loadInvitations(){
+  pendingList.replaceChildren(el('p','Chargement…'));
+  try{
+   const response=await fetch('/api/admin/staff/invitations',{credentials:'same-origin',cache:'no-store'}),data=await response.json();
+   if(!response.ok||!data.success||!Array.isArray(data.invitations))throw Error();
+   pendingList.replaceChildren();
+   if(!data.invitations.length)pendingList.append(el('p','Aucune invitation en attente.'));
+   for(const invitation of data.invitations){
+    const row=el('article');row.className='zp-admin-card';row.append(el('h3',invitation.display_name),el('p',invitation.email+' · '+(roles[invitation.role]||invitation.role)),el('p',invitation.expired?'Expirée':('Valable jusqu’au '+invitation.expires_at+' UTC')),el('p',invitation.email_accepted?'E-mail accepté par le service d’envoi':'Envoi non confirmé'));
+    if(typeof getWriteHeaders==='function'){
+     const result=el('p');result.setAttribute('role','status');const resend=el('button','Renvoyer l’invitation'),revoke=el('button','Révoquer');
+     resend.type=revoke.type='button';resend.disabled=!!invitation.expired;
+     async function action(kind){
+      if(kind==='revoke'&&!window.confirm('Révoquer cette invitation ?'))return;
+      resend.disabled=revoke.disabled=true;
+      try{
+       const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
+       const r=await fetch('/api/admin/staff/invitations',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({action:kind,id:invitation.id})}),d=await r.json();
+       if(!r.ok||!d.success)throw Error();
+       if(kind==='revoke'){await loadInvitations();return;}
+       result.textContent=d.email_sent?'E-mail accepté par le service d’envoi.':d.email_status==='retry_later'?'Nouvel essai possible dans une minute.':'Envoi non confirmé. Vérifiez le service d’e-mail ou le destinataire.';
+      }catch{result.textContent='Action non confirmée. Actualisez les invitations.';}
+      finally{resend.disabled=!!invitation.expired;revoke.disabled=false;}
+     }
+     resend.onclick=()=>action('resend');revoke.onclick=()=>action('revoke');row.append(resend,revoke,result);
+    }
+    pendingList.append(row);
+   }
+  }catch{pendingList.replaceChildren(el('p','Invitations indisponibles.'));}
+ }
+ pendingPanel.ontoggle=()=>{if(pendingPanel.open)loadInvitations();};
  const list=el('div');list.className='zp-admin-list';section.append(list);if(!data.staff.length)list.append(el('p','Aucun utilisateur.'));
  for(const staff of data.staff){
  const form=el('form'),label=el('p',staff.display_name+' — '+staff.email),role=el('select'),active=el('input'),status=el('p'),save=el('button','Mettre à jour les accès');
