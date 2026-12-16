@@ -12,7 +12,7 @@ const emailFeedback=d=>d.email_sent?'E-mail accepté par le service d’envoi.':
  retry_later:'Nouvel essai possible dans une minute.',
  unavailable:'Service d’envoi indisponible.'
 }[d.email_status]||'Envoi non confirmé. Vérifiez le service d’e-mail ou le destinataire.');
-export async function mountStaff(root,{getWriteHeaders,staffId}={}){
+export async function mountStaff(root,{getWriteHeaders,staffId,isDirector=true}={}){
  const el=(tag,value)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=value;return n};
  root.replaceChildren(el('p','Chargement des utilisateurs…'));
  try{
@@ -69,7 +69,7 @@ export async function mountStaff(root,{getWriteHeaders,staffId}={}){
  }
  pendingPanel.ontoggle=()=>{if(pendingPanel.open)loadInvitations();};
  const personal=el('details');personal.className='erp-report-detail';const personalList=el('div');
- personal.append(el('summary','Accès supplémentaires par section'),personalList);section.append(personal);
+ personal.append(el('summary','Accès supplémentaires par section'),personalList);if(isDirector)section.append(personal);
  async function loadPersonal(){
   personalList.replaceChildren(el('p','Chargement…'));
   try{
@@ -121,11 +121,11 @@ export async function mountStaff(root,{getWriteHeaders,staffId}={}){
  for(const staff of data.staff){
  const form=el('form'),label=el('p',staff.display_name+' — '+staff.email),role=el('select'),active=el('input'),status=el('p'),save=el('button','Mettre à jour les accès');
  role.setAttribute('aria-label','Fonction de '+staff.display_name);
- for(const [key,name] of Object.entries(roles)){const option=el('option',name);option.value=key;role.append(option);}
+ for(const [key,name] of Object.entries(roles)){if(key==='director'&&!isDirector&&staff.role!=='director')continue;const option=el('option',name);option.value=key;role.append(option);}
  role.value=staff.role;active.type='checkbox';active.checked=staff.active===1;
  const activeLabel=el('label','Compte actif ');activeLabel.append(active);
  status.setAttribute('role','status');save.type='submit';
- const locked=staff.id===staffId||typeof getWriteHeaders!=='function';role.disabled=active.disabled=save.disabled=locked;
+ const locked=staff.id===staffId||(!isDirector&&staff.role==='director')||typeof getWriteHeaders!=='function';role.disabled=active.disabled=save.disabled=locked;
  form.append(field('Fonction',role),activeLabel,save,status);const card=el('article');card.className='zp-admin-card';const identity=el('h3',staff.display_name);const state=el('p',(roles[staff.role]||staff.role)+' · '+(staff.active===1?'Compte actif':'Compte désactivé'));card.append(identity,el('p',staff.email),state);const edit=el('details');edit.className='zp-stock-form';edit.append(el('summary',locked?'Consulter les accès':'Modifier les accès'),form);card.append(edit);list.append(card);
  form.addEventListener('submit',async event=>{
  event.preventDefault();if(locked||save.disabled)return;
