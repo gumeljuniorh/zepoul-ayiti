@@ -30,6 +30,45 @@ export function renderDepotSummary(root,data,{expanded=false}={}){
  panel.append(lots);root.append(panel);
 }
 
+export function renderProductionHealth(root,data,{getWriteHeaders,reload}={}){
+ const section=el('section');section.className='zp-admin-card zp-production-operation';section.append(el('h3','Santé animale · traitements et vaccinations'));root.append(section);
+ if(!data?.success||!Array.isArray(data.lots)){section.append(el('p','Données de santé indisponibles.'));return;}
+ const lots=data.lots.filter(x=>['medicine','vaccine'].includes(x.category)&&x.available_milli>0&&(!x.expiry||x.expiry>=day()));
+ const flocks=[...(data.flockCoverage?.unattributed>0?[{id:'unassigned',lot:'Effectif non identifié',living:data.flockCoverage.unattributed}]:[]),...(data.flockLots||[]).filter(x=>x.living>0)];
+ if(typeof getWriteHeaders==='function'&&data.flock&&lots.length&&flocks.length){
+  const form=el('form'),status=el('p'),save=el('button','Enregistrer le traitement');status.setAttribute('role','status');save.type='submit';
+  const field=(title,input)=>{const l=el('label',title);l.append(input);form.append(l);return input;};
+  const select=(name,title,rows,label)=>{const input=el('select');input.name=name;input.required=true;const blank=el('option','Sélectionner…');blank.value='';input.append(blank);for(const row of rows){const o=el('option',label(row));o.value=row.id;input.append(o);}return field(title,input);};
+  const flock=select('health_flock','Lot de poules traité',flocks,x=>x.lot+' · '+x.living+' poules'),product=select('health_input','Produit et lot',lots,x=>x.item_name+' · '+x.lot+' · '+qty(x.available_milli)+' '+(units[x.unit]||x.unit));
+  const input=(name,title,type,required=true)=>{const i=el('input');i.name=name;i.type=type;i.required=required;return field(title,i);};
+  const hens=input('health_hens','Nombre de poules traitées','number');hens.min='1';hens.step='1';
+  const quantity=input('health_qty','Quantité réellement utilisée (unité du produit)','text');quantity.inputMode='decimal';
+  const reason=input('health_reason','Motif / constat','text');reason.maxLength=200;
+  const next=input('health_next','Prochain contrôle (facultatif)','date',false);
+  const confirmation=el('input');confirmation.type='checkbox';confirmation.required=true;field('Je confirme le traitement réellement administré.',confirmation);
+  form.append(save,status);section.append(form);
+  let pending=null;
+  form.onsubmit=async e=>{
+   e.preventDefault();if(save.disabled||!form.reportValidity())return;
+   try{
+    const p=lots.find(x=>x.id===product.value),f=flocks.find(x=>x.id===flock.value);
+    const n=scaled(hens.value,0),q=scaled(quantity.value,3);
+    if(!p||!f||n<1||n>f.living||q<1||q>p.available_milli||!reason.value.trim()||(next.value&&next.value<=day()))throw Error('Vérifiez les quantités, le lot et la date du contrôle.');
+    const payload={action:'health',day:day(),lot_id:p.id,purchase_id:f.id==='unassigned'?null:f.id,hens:n,quantity_milli:q,kind:p.category==='vaccine'?'vaccination':'treatment',reason:reason.value.trim(),next_day:next.value||null,confirmed:true},fingerprint=JSON.stringify(payload);
+    if(pending&&pending.fingerprint!==fingerprint)throw Error('Une opération précédente reste à vérifier. Rétablissez les mêmes valeurs.');
+    pending??={fingerprint,body:JSON.stringify({...payload,id:crypto.randomUUID()})};
+    save.disabled=true;const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
+    const r=await fetch('/api/admin/farm-inputs',{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:pending.body}),d=await r.json();
+    if(!r.ok||!d.success){if([400,403,409,415,422].includes(r.status))pending=null;throw Error(d.message||'Traitement non confirmé. Vérifiez le stock et les droits.');}
+    pending=null;form.reset();status.textContent='Traitement enregistré. Stock mis à jour.';save.disabled=true;
+    if(typeof reload==='function')try{await reload();}catch{status.textContent='Traitement enregistré. Actualisez les données sans ressaisir cette opération.';}
+    return;
+   }catch(e){status.textContent=e.message||'Enregistrement non confirmé.';save.disabled=false;}
+  };
+ }else if(typeof getWriteHeaders==='function')section.append(el('p','Un effectif confirmé et un médicament ou vaccin non expiré sont nécessaires pour déclarer un traitement.'));
+ const history=el('details');history.append(el('summary','Historique des soins'),table('Soins enregistrés',['Date','Lot de poules','Produit / lot','Poules traitées','Quantité','Prochain contrôle'],(data.health||[]).map(x=>[x.day,x.flock_lot||'Non identifié',x.item_name+' · '+x.input_lot,x.hens,qty(x.quantity_milli)+' '+(units[x.unit]||x.unit),x.next_day||'—'])));section.append(history);
+}
+
 export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='depot',notice='',next=null}){
  const productionWrite=permissions.has('production.write')&&typeof getWriteHeaders==='function';
  const financial=permissions.has('finance.read'),stockWrite=permissions.has('stock.write')&&typeof getWriteHeaders==='function',financeWrite=permissions.has('finance.write')&&typeof getWriteHeaders==='function';
