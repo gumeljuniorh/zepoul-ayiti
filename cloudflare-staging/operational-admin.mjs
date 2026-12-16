@@ -37,7 +37,7 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
   const daily=node('section','');daily.className='zp-daily-entry';daily.append(node('h3','Opérations du jour'));root.append(overview,daily);
   if(typeof getWriteHeaders==='function'){
    const collect=node('section','');collect.className='zp-admin-card zp-production-operation';collect.append(node('h3','Enregistrer une collecte'));daily.append(collect);
-   mountCollectionForm(collect,getWriteHeaders,reload,data.records,data.flock?.houses||[]);
+   await mountCollectionForm(collect,getWriteHeaders,reload,data.records,data.flock?.houses||[]);
   }
   mountFlock(daily,data.flock,data.records,getWriteHeaders,reload,isDirector);
   if(typeof getWriteHeaders==='function'){
@@ -154,7 +154,7 @@ function mountProductionForm(root,getWriteHeaders,reload,lots=[],history=[],issu
  });
 }
 
-function mountCollectionForm(root,getWriteHeaders,reload,history,houses=[]){
+async function mountCollectionForm(root,getWriteHeaders,reload,history,houses=[]){
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date());
  const form=node('form',''),date=node('input',''),qty=node('input',''),loose=node('input',''),rejected=node('input',''),label=node('label','Caisses collectées'),looseLabel=node('label','Œufs hors caisse'),rejectLabel=node('label','Œufs rejetés'),dayLabel=node('label','Date de la collecte'),status=node('p',''),save=node('button','Enregistrer la collecte'),total=node('p','');
  date.type='date';date.name='collection_day';date.value=today;date.max=today;date.required=true;dayLabel.append(date);
@@ -162,10 +162,49 @@ function mountCollectionForm(root,getWriteHeaders,reload,history,houses=[]){
  const house=node('select',''),houseLabel=node('label','Poulailler (si identifié)');house.name='collection_house';for(const [id,title] of [['','Non affecté / collecte mixte'],...houses.map(x=>[x.id,x.name])]){const o=node('option',title);o.value=id;house.append(o)}houseLabel.append(house);houseLabel.hidden=!houses.length;
  const refresh=()=>{const row=history.find(r=>r.day===date.value);total.textContent='Total commercialisable pour cette date : '+commercialCaisses(row?.saleable_eggs??0);};date.onchange=refresh;refresh();
  status.setAttribute('role','status');save.type='submit';form.append(dayLabel,houseLabel,label,looseLabel,rejectLabel,total,save,status);
- root.append(form);let pending=null;form.onsubmit=async e=>{e.preventDefault();if(save.disabled)return;const caisses=Number(qty.value),loose_eggs=Number(loose.value),rejected_eggs=Number(rejected.value);if(![caisses,loose_eggs,rejected_eggs].every(n=>Number.isSafeInteger(n)&&n>=0)||caisses>33333333||loose_eggs>29||caisses*30+loose_eggs+rejected_eggs<1||caisses*30+loose_eggs+rejected_eggs>1000000000){status.textContent='Vérifiez les quantités.';return;}
- const d={action:'collection',day:date.value,caisses,loose_eggs,rejected_eggs,...(house.value?{house_id:house.value}:{})},fingerprint=JSON.stringify(d);if(pending&&pending.fingerprint!==fingerprint){status.textContent='Une collecte précédente reste à vérifier. Réessayez avec les mêmes données.';return;}pending??={fingerprint,id:crypto.randomUUID()};save.disabled=true;date.disabled=qty.disabled=loose.disabled=rejected.disabled=house.disabled=true;
- try{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const response=await fetch('/api/admin/production',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...d,id:pending.id})});const result=await response.json();if(!response.ok||!result.success){status.textContent=result.message||'Collecte non confirmée. Réessayez avec les mêmes données.';if(response.status===400||response.status===403||response.status===409&&result.error==='period_locked')pending=null;return;}pending=null;qty.value=loose.value=rejected.value='0';status.textContent='Collecte ajoutée au stock.';await reload();}catch{status.textContent='Collecte non confirmée. Réessayez avec les mêmes données.';}finally{save.disabled=date.disabled=qty.disabled=loose.disabled=rejected.disabled=house.disabled=false;}
+ root.append(form);
+ const draftStatus=node('p','Chargement du brouillon…');draftStatus.setAttribute('role','status');form.append(draftStatus);
+ const fields=[date,qty,loose,rejected,house],lock=v=>{for(const field of fields)field.disabled=v;};
+ let revision=0,pendingId=null,ready=false,conflicted=false,queue=Promise.resolve(),draftSaved=null;
+ const snapshot=()=>({day:date.value,caisses:qty.value,loose_eggs:loose.value,rejected_eggs:rejected.value,house_id:house.value,pending_id:pendingId});
+ const requestDraft=async draft=>{
+  if(conflicted)throw Error('Brouillon modifié ailleurs. Rechargez la page avant de continuer.');
+  const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
+  const r=await fetch('/api/admin/collection-draft',{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:JSON.stringify({revision,draft})}),d=await r.json();
+  if(!r.ok||!d.success||!Number.isSafeInteger(d.revision)){if(r.status===409)conflicted=true;throw Error(conflicted?'Brouillon modifié ailleurs. Rechargez la page.':'Brouillon non enregistré. Réessayez.');}
+  revision=d.revision;draftSaved=JSON.stringify(draft);draftStatus.textContent=draft===null?'Aucun brouillon.':'Brouillon enregistré.';
  };
+ const persist=draft=>{const run=queue.then(()=>draftSaved===JSON.stringify(draft)?undefined:requestDraft(draft));queue=run.catch(e=>{draftStatus.textContent=e.message||'Brouillon non enregistré.';});return run;};
+ save.disabled=true;lock(true);
+ try{
+  const r=await fetch('/api/admin/collection-draft',{credentials:'same-origin',cache:'no-store'}),d=await r.json();
+  if(!r.ok||!d.success||!Number.isSafeInteger(d.revision))throw Error();
+  revision=d.revision;draftSaved=JSON.stringify(d.draft??null);
+  if(d.draft){date.value=d.draft.day;qty.value=d.draft.caisses;loose.value=d.draft.loose_eggs;rejected.value=d.draft.rejected_eggs;
+   if(d.draft.house_id&&![...house.options].some(o=>o.value===d.draft.house_id))throw Error('Le poulailler du brouillon est indisponible.');house.value=d.draft.house_id;pendingId=d.draft.pending_id;refresh();}
+  ready=true;lock(!!pendingId);save.disabled=false;
+  draftStatus.textContent=pendingId?'Collecte précédente à vérifier : réessayez avec les mêmes données.':d.draft?'Brouillon repris.':'Aucun brouillon.';
+ }catch(e){draftStatus.textContent='Brouillon indisponible. Actualisez avant de saisir une collecte.';return;}
+ form.addEventListener('input',()=>{if(!ready||pendingId||save.disabled)return;draftStatus.textContent='Sauvegarde…';persist(snapshot()).catch(()=>{});});
+ form.onsubmit=async e=>{
+  e.preventDefault();if(!ready||save.disabled)return;
+  const caisses=Number(qty.value),loose_eggs=Number(loose.value),rejected_eggs=Number(rejected.value);
+  if(!date.value||[qty,loose,rejected].some(i=>i.value==='')||![caisses,loose_eggs,rejected_eggs].every(n=>Number.isSafeInteger(n)&&n>=0)||caisses>33333333||loose_eggs>29||caisses*30+loose_eggs+rejected_eggs<1||caisses*30+loose_eggs+rejected_eggs>1000000000){status.textContent='Vérifiez les quantités.';return;}
+  const d={action:'collection',day:date.value,caisses,loose_eggs,rejected_eggs,...(house.value?{house_id:house.value}:{})};
+  pendingId??=crypto.randomUUID();save.disabled=true;lock(true);
+  try{
+   await persist(snapshot()); // Durable request identity before any stock effect.
+   const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
+   const response=await fetch('/api/admin/production',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...d,id:pendingId})}),result=await response.json();
+   if(!response.ok||!result.success){status.textContent=result.message||'Collecte non confirmée. Réessayez avec les mêmes données.';
+    if(response.status===400||response.status===403||response.status===409&&result.error==='period_locked'){const id=pendingId;pendingId=null;try{await persist(snapshot());}catch(e){pendingId=id;throw e;}}return;}
+   // If clear fails, the persisted request identity remains safe to retry.
+   status.textContent='Collecte ajoutée au stock.';await persist(null);pendingId=null;qty.value=loose.value=rejected.value='0';status.textContent='Collecte enregistrée.';
+   try{await reload();}catch{status.textContent='Collecte enregistrée. Actualisez les données sans ressaisir.';}
+  }catch{status.textContent='Sauvegarde ou collecte non confirmée. Réessayez avec les mêmes données.';}
+  finally{save.disabled=false;lock(!!pendingId);}
+ };
+
 }
 const stockNum=new Intl.NumberFormat('fr-HT');
 const stockQty=n=>Number.isSafeInteger(n)?stockNum.format(n)+' œufs ('+stockNum.format(Math.floor(Math.abs(n)/30))+' caisse(s) + '+Math.abs(n)%30+')':'Non renseigné';
