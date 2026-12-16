@@ -237,7 +237,15 @@ export async function renderInventoryHistory(root,{view='daily'}={}){
    const res=await fetch('/api/admin/inventory?'+params,{credentials:'same-origin',cache:'no-store'}),d=await res.json();if(run!==generation)return;if(!res.ok||!d.success||!Array.isArray(d.records))throw Error();offset=n;
    status.textContent='Période du '+dateFR(d.from)+' au '+dateFR(d.to)+' · Dates enregistrées dans le registre.';
    if(daily){const latest=d.records[0],first=d.records.at(-1),sum=k=>d.records.reduce((n,r)=>n+r[k],0);
-    current.replaceChildren(node('h3','Stock d’œufs actuel — hors filtre'),stockCards([['Disponible à la vente',stockQty(d.current.available_eggs)],['Réservé aux commandes',stockQty(d.current.reserved_eggs)],['Stock physique enregistré',stockQty(d.current.physical_eggs)]]),node('p','Disponible = stock enregistré − réservations actives.'));
+    const stock=d.current||{},summary=node('div','');summary.className='zp-pilotage-grid zp-inventory-summary';
+    for(const [key,label] of [['available_eggs','Disponible à la vente'],['reserved_eggs','Réservé aux commandes'],['physical_eggs','Stock physique enregistré']]){
+     const n=stock[key],valid=Number.isSafeInteger(n)&&n>=0,card=node('article','');
+     card.className='zp-pilotage-metric'+(key==='available_eggs'?' zp-pilotage-primary':'');
+     card.append(node('p',label),node('strong',valid?stockNum.format(Math.floor(n/30))+' caisses'+(n%30?' + '+stockNum.format(n%30)+' œufs':''):'Non disponible'));
+     if(valid)card.append(node('small',stockNum.format(n)+' œufs au total'));
+     summary.append(card);
+    }
+    current.replaceChildren(node('h3','Stock d’œufs actuel — hors filtre'),summary,node('p','Stock enregistré, déduction faite des réservations actives pour le disponible.'));
     content.append(node('h3','Bilan de la période'),stockCards([['Stock initial',stockQty(first?.opening)],['Entrées de la période',stockQty(sum('entries'))],['Sorties de la période',stockQty(sum('exits'))],['Stock final',stockQty(latest?.closing)]]));
     if(d.records.length){const graph=node('details','');graph.className='zp-stock-chart-details';graph.append(node('summary','Afficher le graphique des entrées et sorties'),inventoryChart(d.records));content.append(graph);}
     content.append(node('h3','Clôture quotidienne calculée'),stockTable(['Date','Ouverture','Collectés','Rejets','Entrées','Sorties','Stock final'],d.records.map(r=>[dateFR(r.day),stockNum.format(r.opening),r.collected===null?'Non saisi':stockNum.format(r.collected),r.rejected===null?'—':stockNum.format(r.rejected),stockNum.format(r.entries),stockNum.format(r.exits),stockQty(r.closing)])),node('p','Stock calculé, non compté physiquement. Réservations historiques non reconstituées. Aujourd’hui : provisoire.'));
