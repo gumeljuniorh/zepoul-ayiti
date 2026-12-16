@@ -54,15 +54,31 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    if(automatic&&container.ownerDocument.querySelector('dialog[open]'))return;
    const snapshot=JSON.stringify([data,daily]);if(automatic&&snapshot===lastSnapshot)return;lastSnapshot=snapshot;
    content.replaceChildren();
-   const kpis=cards([['revenue_centimes','Chiffre d’affaires'],['recorded_result_centimes','Résultat net enregistré'],['today_caisses','Production du jour (caisses)'],['available_cartons','Stock disponible (caisses)']],{...data.metrics,...data.current,today_caisses:Number.isSafeInteger(daily?.eggs)?Math.floor(daily.eggs/30):null});
-   [...kpis.children].forEach((card,i)=>{const mark=el('span',['▥','◉','○','◇'][i]);mark.className='erp-kpi-mark';card.prepend(mark);const key=['manage-sales','finance','production','inventory'][i];if(select&&modules?.has(key)){const b=el('button','Consulter les détails');b.type='button';b.onclick=()=>select(key);card.append(b)}});
-   content.append(kpis);
+   const current=data.current||{},metrics=data.metrics;
+   const currentSection=el('section');currentSection.className='zp-pilotage-current';
+   currentSection.append(el('h3','Situation actuelle'),el('p','Stock et production du jour · indépendants de la période sélectionnée.'));
+   const summary=el('div');summary.className='zp-pilotage-grid';
+   const eggValue=n=>Number.isSafeInteger(n)&&n>=0?number.format(Math.floor(n/30))+' caisses'+(n%30?' + '+number.format(n%30)+' œufs':''):'Non disponible';
+   const makeMetric=(title,value,caption,key,primary=false)=>{
+    const card=el('article');card.className='zp-pilotage-metric'+(primary?' zp-pilotage-primary':'');card.append(el('p',title),el('strong',value));
+    if(caption)card.append(el('small',caption));
+    if(select&&modules?.has(key)){const b=el('button',key==='inventory'?'Consulter le stock':key==='production'?'Voir la production':key==='finance'?'Voir la comptabilité':'Voir les ventes');b.type='button';b.onclick=()=>select(key);card.append(b);}
+    return card;
+   };
+   const eggCaption=n=>Number.isSafeInteger(n)&&n>=0?number.format(n)+' œufs':'Quantité non disponible';
+   summary.append(makeMetric('Œufs disponibles à la vente',eggValue(current.available_eggs),eggCaption(current.available_eggs),'inventory',true),makeMetric('Production du jour',eggValue(daily?.eggs),eggCaption(daily?.eggs),'production'),makeMetric('Œufs réservés',eggValue(current.reserved_eggs),eggCaption(current.reserved_eggs),'inventory'),makeMetric('Effectif du jour',Number.isSafeInteger(daily?.active_hens)&&daily.active_hens>=0?number.format(daily.active_hens)+' poules':'Non disponible','Effectif déclaré dans la production','production'));
+   currentSection.append(summary);content.append(currentSection);
+   const periodSection=el('section');periodSection.className='zp-pilotage-period';periodSection.append(el('h3','Résultats de la période'),el('p',periodName(data.period.from,data.period.to)));
+   const periodGrid=el('div');periodGrid.className='zp-pilotage-grid zp-pilotage-grid-period';
+   periodGrid.append(makeMetric('Chiffre d’affaires',format('revenue_centimes',metrics.revenue_centimes),'Comptabilisé','manage-sales'),makeMetric('Résultat net',format('recorded_result_centimes',metrics.recorded_result_centimes),profitStatus(data.profitability),'finance'),makeMetric('Charges comptabilisées',format('accounted_expense_centimes',metrics.accounted_expense_centimes),'Période sélectionnée','finance'),makeMetric('Flux clients net',format('received_centimes',metrics.received_centimes),'Entrées moins sorties','finance'));
+   periodSection.append(periodGrid);
    const warnings=el('section');warnings.className='zp-dashboard-controls';const p=data.profitability;
    if(p?.period_status==='incomplete'||p?.status==='incomplete'){warnings.append(el('p',profitStatus(p)));const issues=el('ul');for(const issue of p.period_issues||[])issues.append(el('li',profitIssueLabels[issue]||'Contrôle comptable à résoudre'));warnings.append(issues);}
    if(data.metrics?.invalid_laying_days>0)warnings.append(el('p','Production : '+data.metrics.invalid_laying_days+' jour(s) avec effectif ou collecte incohérents. Taux de ponte non calculable.'));
    if(p?.status==='awaiting_opening')warnings.append(el('p','Bilan d’ouverture non comptabilisé : capital et seuil indisponibles.'));
    if(data.controls?.pending_postings>0||data.controls?.unvalued_movements>0||Number.isFinite(data.controls?.journal_difference_centimes)&&data.controls.journal_difference_centimes!==0)warnings.append(el('p','Contrôles comptables à traiter · consulter le détail ci-dessous.'));
-   if(warnings.children.length)content.append(warnings);
+   if(warnings.children.length){warnings.prepend(el('h3','Contrôles à traiter'));content.append(warnings);}
+   content.append(periodSection);
    content.append(details('Rentabilité et investissement · détail',profitabilityPanel(data)));if(data.commercial){content.append(details('Activité commerciale · situation actuelle',cards([['completed_sales_centimes','Ventes réalisées · période'],['unpaid_order_centimes','Reste à encaisser'],['paid_pending_release_centimes','Payé · remise en attente'],['pending_release_caisses','Caisses à remettre']],data.commercial)));content.append(details('Suivi commercial · période sélectionnée',list({issued_invoice_centimes:'Factures émises',issued_invoice_count:'Nombre de factures',confirmed_order_count:'Commandes confirmées ou remises',completed_sales_count:'Ventes intégralement remises',completed_sales_centimes:'Montant des ventes réalisées',released_caisses:'Caisses remises',pending_recognition_centimes:'Ventes remises · comptabilisation en attente'},data.commercial)));}
    content.append(details('Graphiques et tendances',visualCharts(data.trends,daily)),details('Tous les indicateurs de la période',list(metricLabels,data.metrics)),list({available_loose_eggs:currentLabels.available_loose_eggs},{available_loose_eggs:Number.isSafeInteger(data.current?.available_eggs)&&data.current.available_eggs>=0?data.current.available_eggs%30:null}),details('Détail du stock et des créances',list(Object.fromEntries(Object.entries(currentLabels).filter(([key])=>key!=='available_loose_eggs')),data.current)));
    content.append(el('p','Coût moyen pondéré des mouvements validés. Mouvements non valorisés exclus.'));
