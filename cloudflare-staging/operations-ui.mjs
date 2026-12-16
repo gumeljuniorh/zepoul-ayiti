@@ -55,7 +55,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  const res=key==='movements'?null:await fetch(focused?'/api/admin/order-cash?id='+encodeURIComponent(filters.focus):url(key)+filterQuery,{credentials:'same-origin',cache:'no-store'});
  const data=res?await res.json():{success:true,rows:[]};
  if((res&&!res.ok)||!data.success){status.textContent=data.message||'Accès refusé. Vérifiez votre session.';return}
- let activeEditor=null,primaryAction=null;
+ let activeEditor=null,primaryAction=null;const cachedEditors=new Map();
  function action(parent,title,op,fields=[],row={}){
   const cashOp=op==='receipt'||op==='refund';
   if(cashOp?!permissions.has('payment.approve')||!getWriteHeaders:!writable)return;
@@ -63,13 +63,15 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
   if(focused&&['issue','confirm','receipt'].includes(op)&&!primaryAction)primaryAction=open;
   open.onclick=()=>{
    if(activeEditor?.button===open){editor.hidden=false;activeEditor.form.scrollIntoView?.({block:'nearest'});return;}
-   if(activeEditor?.busy||activeEditor?.uncertain){status.textContent='Une opération reste à confirmer. Reprenez le même formulaire avant de continuer.';editor.hidden=false;return;}
+   if(activeEditor?.busy||activeEditor?.uncertain||activeEditor?.completed){status.textContent='Une opération reste à confirmer. Reprenez le même formulaire avant de continuer.';editor.hidden=false;return;}
    if(activeEditor&&focused&&!editor.hidden){status.textContent='Utilisez Retour pour conserver le formulaire avant de choisir une autre opération.';return;}
+   if(focused&&activeEditor){activeEditor.nodes=[...editor.childNodes];cachedEditors.set(activeEditor.button,activeEditor);}
+   if(focused&&cachedEditors.has(open)){activeEditor=cachedEditors.get(open);editor.replaceChildren(...activeEditor.nodes);editor.hidden=false;open.after(editor);activeEditor.form.scrollIntoView?.({block:'nearest'});return;}
    const form=element('form'),inputs={},profileInputs={},error=element('p');
    form.className='operation';error.setAttribute('role','alert');
    form.append(element('h3',title),element('p',row.display_reference||row.id||''));
    const requestId=crypto.randomUUID();
-   const state={button:open,form,busy:false,uncertain:false,body:null};
+   const state={button:open,form,busy:false,uncertain:false,completed:false,body:null};
    activeEditor=state;
    let pos=null,registerPanel=null;
    if(op==='receipt'){
@@ -127,6 +129,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    }
    const save=element('button','Confirmer'),close=element('button',focused?'Retour au dossier':'Fermer');
    close.type='button';close.onclick=()=>{
+    if(state.completed){error.textContent='Opération enregistrée. Actualisez le dossier.';return;}
     if(state.busy||state.uncertain){error.textContent='Confirmation incertaine. Réessayez avec les mêmes valeurs avant de quitter.';return;}
     if(focused){editor.hidden=true;open.focus();status.textContent='Formulaire conservé sur cette page. Rouvrez la même opération pour reprendre.';}
     else{editor.replaceChildren();activeEditor=null;}
@@ -186,7 +189,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
         try{const {renderCashRegister}=await import('./quotes-admin.mjs');await renderCashRegister(content,{getWriteHeaders,initialAction:result.error==='cash_register_closed'?'reopen':'open',onReady:()=>{panel.remove();registerPanel=null;error.textContent='Caisse ouverte. Vérifiez la réception réelle des fonds puis confirmez le paiement.';if(pos){pos.received.checked=false;pos.returned.checked=false;pos.received.focus();}save.disabled=false;}});if(panel.isConnected)panel.scrollIntoView?.({block:'nearest'});}catch{panel.append(element('p','Situation de caisse indisponible. Consultez Ventes → Caisse.'));}
        }
       }return}
-     state.uncertain=false;activeEditor=null;
+     state.uncertain=false;state.completed=true;cachedEditors.clear();
      if(key==='orders'&&filters.openFolder&&op!=='delete-draft'){
       await filters.openFolder(row.id,'Enregistré · '+(result.id||row.id));
       if(op==='issue'&&permissions.has('invoice.read')&&result.invoice_authentication!=='pending')await previewInvoice(result.id,row.invoice_reference);
@@ -207,8 +210,8 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
       return;
      }
      await renderWorkspace(root,key,permissions,getWriteHeaders,'Enregistré · '+(result.id||body.id),filters);
-    }catch{error.textContent='Confirmation indisponible. Réessayez sans changer les valeurs.'}
-    finally{state.busy=false;save.disabled=close.disabled=false}
+    }catch{error.textContent=state.completed?'Opération enregistrée. Actualisez le dossier sans ressaisir.':'Confirmation indisponible. Réessayez sans changer les valeurs.'}
+    finally{state.busy=false;save.disabled=close.disabled=state.completed}
    };
   };
  }
