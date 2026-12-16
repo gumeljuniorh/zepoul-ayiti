@@ -26,7 +26,7 @@ test('inventory prioritizes current availability independently of the period; no
  const text=walk(root).map(n=>n.textContent);
  assert.ok(text.includes('Disponible à la vente'));assert.ok(text.indexOf('Disponible à la vente')<text.indexOf('Bilan de la période'));
  assert.ok(text.some(t=>t.includes('600 œufs')));assert.ok(text.some(t=>t.includes('900 œufs')));
- assert.equal(calls.length,2);assert.ok(calls.every(c=>c.method==='GET'));assert.ok(calls.some(c=>c.url==='/api/admin/farm-inputs'));assert.ok(calls.some(c=>c.url.startsWith('/api/admin/inventory?')));
+ assert.equal(calls.length,2);assert.ok(calls.every(c=>c.method==='GET'));assert.ok(calls.some(c=>c.url==='/api/admin/farm-inputs?view=depot'));assert.ok(calls.some(c=>c.url.startsWith('/api/admin/inventory?')));
 });
 test('depot category, accent-insensitive search and alert filters are local and leave records intact',async()=>{
  const root=new Node('div'),calls=[];
@@ -102,11 +102,11 @@ test('production and input stock reads start together without waiting for produc
  const render=source('operational-admin.mjs','renderOperational',async(url,options)=>{
   calls.push(url);assert.equal(options.method||'GET','GET');
   if(url==='/api/admin/production')return production;
-  if(url==='/api/admin/farm-inputs')return Response.json({success:true,items:[],lots:[],issues:[]});
+  if(url==='/api/admin/farm-inputs?view=production')return Response.json({success:true,items:[],lots:[],issues:[]});
   throw Error('unexpected request');
  });
  const rendering=render(root,'production');
- try{assert.deepEqual(calls,['/api/admin/production','/api/admin/farm-inputs']);}
+ try{assert.deepEqual(calls,['/api/admin/production','/api/admin/farm-inputs?view=production']);}
  finally{release(Response.json({success:true,records:[],collections:[],flock:{current:{after_count:3000},totals:{}}}));await rendering;}
  assert.ok(walk(root).some(n=>n.textContent==='Aliments consommés'));
 });
