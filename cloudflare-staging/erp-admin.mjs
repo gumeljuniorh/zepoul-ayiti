@@ -178,9 +178,10 @@ export async function mountERP(root,{getWriteHeaders}={}){
  const directToken=document.defaultView?.location.hash.match(/^#verify=([a-f0-9]{64})$/)?.[1];
  if(directToken){if(!session.permissions.includes('documents.read')){root.textContent='Document indisponible.';return}await renderClientVerification(root,{getWriteHeaders,token:directToken});return}
  const permissions=new Set(session.permissions),identity=document.createElement('p'),nav=document.createElement('nav'),panel=document.createElement('section'),buttons=[];nav.className='erp-sidebar';panel.className='erp-main-panel';identity.className='erp-session-identity';
- const profile=document.querySelector('.top .erp-profile');if(profile)profile.textContent=session.staff.display_name?session.staff.display_name+' · '+roles[session.staff.role]:roles[session.staff.role];
+ const roleLabel=session.staff.deputy===true?'Directeur adjoint · '+roles[session.staff.role]:roles[session.staff.role];
+ const profile=document.querySelector('.top .erp-profile');if(profile)profile.textContent=session.staff.display_name?session.staff.display_name+' · '+roleLabel:roleLabel;
  const notifications=document.querySelector('.top .erp-notifications');const count=node('span');count.className='erp-notification-count';if(notifications){notifications.hidden=false;notifications.replaceChildren(glyph('bell'),count);notifications.onclick=()=>{select('home').then(()=>root.querySelector('.erp-action-center')?.scrollIntoView?.({block:'start'}));};}const onCount=n=>{count.textContent=String(n);notifications?.setAttribute('aria-label',n+' actions détectées dans les dossiers consultés');};
- identity.textContent=roles[session.staff.role]+(typeof getWriteHeaders!=='function'?' · Consultation sécurisée':'');nav.setAttribute('aria-label','Modules ERP');panel.setAttribute('aria-label','Module sélectionné');
+ identity.textContent=roleLabel+(typeof getWriteHeaders!=='function'?' · Consultation sécurisée':'');nav.setAttribute('aria-label','Modules ERP');panel.setAttribute('aria-label','Module sélectionné');
  async function select(key,options={}){
  if(key!=='home'&&!modules.has(key))return;
  for(const g of nav.querySelectorAll('details'))g.open=!!modules.get(key)&&g.contains(modules.get(key));
