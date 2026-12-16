@@ -19,8 +19,8 @@ async function start(){
  const state=await session();
  if(run!==generation)return;
  if(state.active){
-  let knownExpiry=Number(state.expires)*1000,failures=0;
-  const verifyCurrent=async()=>{try{const current=await session();if(run!==generation)throw Error('Session changed');if(!current.active){await start();throw Error('MFA required');}knownExpiry=Number(current.expires)*1000;failures=0;clearConnectionNotice();return current;}catch(e){if(run===generation){if(e.denied||Number.isFinite(knownExpiry)&&Date.now()>=knownExpiry)failed();else showConnectionNotice();}throw e;}};
+  let knownExpiry=Number(state.expires)*1000,failures=0,inFlight=null;
+  const verifyCurrent=()=>{if(inFlight)return inFlight;inFlight=(async()=>{try{const current=await session();if(run!==generation)throw Error('Session changed');if(!current.active){await start();throw Error('MFA required');}knownExpiry=Number(current.expires)*1000;failures=0;clearConnectionNotice();return current;}catch(e){if(run===generation){if(e.denied||Number.isFinite(knownExpiry)&&Date.now()>=knownExpiry)failed();else showConnectionNotice();}throw e;}})().finally(()=>{inFlight=null;});return inFlight;};
   await mountERP(root,{getWriteHeaders:async()=>{
    if(run!==generation)throw Error('Session changed');
    await verifyCurrent();
