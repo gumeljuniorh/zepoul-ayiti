@@ -1,4 +1,17 @@
 const roles={director:'Direction générale',accountant:'Comptabilité',sales:'Ventes',production:'Production',administrator:'Administration',auditor:'Audit'};
+const emailFeedback=d=>d.email_sent?'E-mail accepté par le service d’envoi.':({
+ recipient_plan_restricted:'Destinataire non vérifié : votre forfait Cloudflare ne permet que les adresses vérifiées.',
+ recipient_not_allowed:'Destinataire non autorisé par le service d’envoi. Vérifiez les adresses et le domaine Cloudflare.',
+ sender_not_verified:'Expéditeur non vérifié dans Cloudflare Email Sending.',
+ sender_not_configured:'Domaine expéditeur non configuré dans Cloudflare Email Sending.',
+ sending_not_ready:'Configuration du service d’envoi en cours.',
+ sending_disabled:'Service d’envoi désactivé.',
+ recipient_suppressed:'Adresse bloquée par le service d’envoi après un incident de livraison.',
+ rate_limited:'Limite d’envoi atteinte. Réessayez ultérieurement.',
+ validation_error:'Message refusé : vérifiez les paramètres du service.',
+ retry_later:'Nouvel essai possible dans une minute.',
+ unavailable:'Service d’envoi indisponible.'
+}[d.email_status]||'Envoi non confirmé. Vérifiez le service d’e-mail ou le destinataire.');
 export async function mountStaff(root,{getWriteHeaders,staffId}={}){
  const el=(tag,value)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=value;return n};
  root.replaceChildren(el('p','Chargement des utilisateurs…'));
@@ -20,7 +33,7 @@ export async function mountStaff(root,{getWriteHeaders,staffId}={}){
  const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
  const res=await fetch('/api/admin/staff/invitations',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({display_name:name.value,email:email.value,role:functionSelect.value})});
  const result=await res.json();if(!res.ok||result.success!==true)throw Error('invite');
- message.textContent=result.email_sent===true?'Invitation enregistrée · e-mail accepté par le service d’envoi.':'Invitation enregistrée · e-mail non confirmé. Utilisez les invitations en attente pour réessayer.';invite.reset();if(pendingPanel.open)await loadInvitations();
+ message.textContent='Invitation enregistrée · '+emailFeedback(result);invite.reset();if(pendingPanel.open)await loadInvitations();
  }catch{message.textContent='Création non confirmée. Vérifiez avant de réessayer.';}finally{submit.disabled=false;}
  });const invitation=el('details');invitation.className='zp-stock-form';invitation.append(el('summary','Inviter un collaborateur'),invite);section.append(invitation);
  const pendingPanel=el('details');pendingPanel.className='erp-report-detail';const pendingList=el('div');pendingPanel.append(el('summary','Invitations en attente'),pendingList);section.append(pendingPanel);
@@ -44,7 +57,7 @@ export async function mountStaff(root,{getWriteHeaders,staffId}={}){
        const r=await fetch('/api/admin/staff/invitations',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({action:kind,id:invitation.id})}),d=await r.json();
        if(!r.ok||!d.success)throw Error();
        if(kind==='revoke'){await loadInvitations();return;}
-       result.textContent=d.email_sent?'E-mail accepté par le service d’envoi.':d.email_status==='retry_later'?'Nouvel essai possible dans une minute.':'Envoi non confirmé. Vérifiez le service d’e-mail ou le destinataire.';
+       result.textContent=emailFeedback(d);
       }catch{result.textContent='Action non confirmée. Actualisez les invitations.';}
       finally{resend.disabled=!!invitation.expired;revoke.disabled=false;}
      }
