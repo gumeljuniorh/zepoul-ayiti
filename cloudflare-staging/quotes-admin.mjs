@@ -57,7 +57,7 @@ export async function renderQuotes(root,{onConverted,initialReference="",initial
  const amounts=()=>{const n=Number(qty.value),p=cents(price.value);return Number.isSafeInteger(n)&&n>0&&n<=10000000&&Number.isSafeInteger(p)&&p>0&&n*p<=1e12?{caisses:n,price_centimes:p}:null};
  const refresh=()=>{const a=amounts();total.textContent=a?'Total : '+money(a.caisses*a.price_centimes):'Indiquez une quantité entière et un prix positif (2 décimales maximum).'};qty.oninput=price.oninput=refresh;
  form.append(el('h3','Nouveau devis'),label('Rechercher un client par nom ou téléphone',q),findCustomer,label('Client',customer),label('Quantité de caisses',qty),label('Prix par caisse (HTG)',price),total,optional,save,close,message,draftStatus);editor.replaceChildren(form);
- close.textContent='Retour';close.onclick=async()=>{if(busy)return;close.disabled=true;try{if(!pending)await saveDraft();clearTimeout(timer);++run;editor.replaceChildren();}catch(e){message.textContent=e.message;}finally{close.disabled=false;}};
+ close.textContent='Retour';close.onclick=async()=>{if(busy)return;close.disabled=true;try{await saveDraft();clearTimeout(timer);++run;editor.replaceChildren();}catch(e){message.textContent=e.message;}finally{close.disabled=false;}};
  form.addEventListener('input',()=>{if(!pending&&!busy)saveDraft().catch(()=>{});});
  form.addEventListener('change',()=>{if(!pending&&!busy)saveDraft().catch(()=>{});});
  if(pending){const option=el('option','Client du devis en cours de confirmation');option.value=selected;customer.append(option);customer.value=selected;lock(true);message.textContent='Émission précédente à vérifier. Reprenez avec les mêmes données.';}
