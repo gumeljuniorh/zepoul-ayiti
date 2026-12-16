@@ -26,7 +26,7 @@ test('inventory prioritizes current availability independently of the period; no
  const text=walk(root).map(n=>n.textContent);
  assert.ok(text.includes('Disponible à la vente'));assert.ok(text.indexOf('Disponible à la vente')<text.indexOf('Bilan de la période'));
  assert.ok(text.some(t=>t.includes('600 œufs')));assert.ok(text.some(t=>t.includes('900 œufs')));
- assert.equal(calls.length,1);assert.equal(calls[0].method,'GET');
+ assert.equal(calls.length,2);assert.ok(calls.every(c=>c.method==='GET'));assert.ok(calls.some(c=>c.url==='/api/admin/farm-inputs'));assert.ok(calls.some(c=>c.url.startsWith('/api/admin/inventory?')));
 });
 test('depot category, accent-insensitive search and alert filters are local and leave records intact',async()=>{
  const root=new Node('div'),calls=[];
