@@ -123,6 +123,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   };
   supplierPickers.push(refresh);
   search.addEventListener('input',()=>{if(select.disabled||pendingSupplier)return;refresh();});
+  for(const field of [search,contact])field.addEventListener('keydown',event=>{if(event.key==='Enter')event.preventDefault();});
   create.onclick=()=>{if(select.disabled||busy)return;editor.hidden=false;contact.focus();};
   cancel.onclick=()=>{if(busy||pendingSupplier)return;editor.hidden=true;contact.value='';feedback.textContent='';};
   save.onclick=async()=>{
