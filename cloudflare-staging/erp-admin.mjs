@@ -43,21 +43,23 @@ function renderHome(root,modules,select){
  for(const [id,title,keys,icon] of sections){if(!keys.some(k=>modules.has(k)))continue;const b=action(title,()=>select(sectionKey(id,keys,modules)));b.prepend(glyph(icon));grid.append(b);}
  root.append(grid);
 }
-function sectionTasks(root,modules,permissions,select,director){
+function sectionTasks(root,modules,permissions,select,director,onDispose){
  const queue=node('div'),metrics=node('dl'),status=node('p');queue.className='daily-tasks';metrics.className='daily-values';status.setAttribute('role','status');
  root.append(node('h3','À traiter dans cette section'),queue);const detail=node('details');detail.className='erp-report-detail';detail.append(node('summary','Indicateurs de la section'),metrics);root.append(detail,status,action('Actualiser',refresh));
- let generation=0;
+ let generation=0,controller=null,disposed=false,detailsLoaded=false;
  async function refresh(){
-  const current=++generation,day=today(),items=[],values=[],warnings=[],jobs=[];
+  if(disposed||!root.isConnected)return;
+  controller?.abort();controller=new AbortController();const signal=controller.signal;
+  const current=++generation,day=today(),items=[],values=[],warnings=[],jobs=[],includeDetails=detail.open;
   status.textContent='Actualisation…';
   function read(key,path,handle){
    if(!modules.has(key))return;
    jobs.push((async()=>{
     try{
-     const r=await fetch('/api/admin/'+path,{cache:'no-store',credentials:'same-origin'});
+     const r=await fetch('/api/admin/'+path,{cache:'no-store',credentials:'same-origin',signal});
      if(!r.ok)throw Error();
      const d=await r.json();if(d.success!==true)throw Error();handle(d);
-    }catch{warnings.push(modules.get(key).textContent+' indisponible')}
+    }catch{if(!signal.aborted)warnings.push(modules.get(key).textContent+' indisponible')}
    })());
   }
   const task=(rank,title,key,options={})=>{if(modules.has(key))items.push({rank,title,key,options})};
@@ -83,18 +85,18 @@ function sectionTasks(root,modules,permissions,select,director){
   read('manage-payments','operations?action=payments',d=>{
    for(const f of d.rows)task(1,'Solde à encaisser · '+money(f.balance)+' · '+f.id,'manage-payments',{id:f.id});
   });
-  if(director)read('dashboard','order-policies?summary=forecast',d=>{
+  if(director&&includeDetails)read('dashboard','order-policies?summary=forecast',d=>{
    if(d.asOf!==day||d.estimateOnly!==true||!Number.isSafeInteger(d.daysRecorded)||d.daysRecorded<0||d.daysRecorded>7||!(d.averageSaleableEggs===null||Number.isSafeInteger(d.averageSaleableEggs)&&d.averageSaleableEggs>=0)||!(d.feedAutonomyDays===null||Number.isFinite(d.feedAutonomyDays)&&d.feedAutonomyDays>=0))throw Error('invalid forecast');
    values.push(['Prévision quotidienne · moyenne des 7 jours précédents',d.averageSaleableEggs===null?'Indisponible · '+d.daysRecorded+'/7 jours':d.averageSaleableEggs+' œufs']);
    values.push(['Autonomie estimée · consommation sur 7 jours, hors péremptions futures',d.feedAutonomyDays===null?'Indisponible':d.feedAutonomyDays.toFixed(1)+' jours']);
   });
-  if(director)read('dashboard','order-policies?summary=alerts',d=>{
+  if(director&&includeDetails)read('dashboard','order-policies?summary=alerts',d=>{
    if(d.asOf!==day||d.readOnly!==true||!d.counts)throw Error('invalid alerts');
    const labels=[['lowStock','Articles au seuil de réapprovisionnement'],['expiredLots','Lots expirés en stock'],['lateDeliveries','Commandes fournisseur non reçues à échéance'],['supplierPayablesDue','Commandes à échéance avec solde fournisseur'],['missingProduction','Collecte de la veille manquante'],['feedExceptions','Exceptions alimentation de la veille']];
    if(labels.some(([k])=>!Number.isSafeInteger(d.counts[k])||d.counts[k]<0))throw Error('incomplete alerts');
    for(const [k,label] of labels){values.push([label,d.counts[k]]);if(d.counts[k]>0){const dest=['missingProduction','feedExceptions'].includes(k)?'production':'farm-inputs';if(modules.has(dest))task(k==='expiredLots'||k==='lowStock'?0:2,label+' · '+d.counts[k],dest);}}
   });
-  if(director)read('dashboard','order-policies?summary=cost',d=>{
+  if(director&&includeDetails)read('dashboard','order-policies?summary=cost',d=>{
    const row=d.records[0];if(!row)return;
    const fmt=x=>Number.isFinite(x)?(x/100).toFixed(2)+' HTG':'Données insuffisantes';
    values.push(['Aliments consommés · '+row.day,fmt(row.feed_cost)],['Coût enregistré par œuf · '+row.day,fmt(row.recorded_cost_per_egg_centimes)],['Coût enregistré par caisse · '+row.day,fmt(row.recorded_cost_per_carton_centimes)]);
@@ -159,7 +161,8 @@ function sectionTasks(root,modules,permissions,select,director){
    const used=week.reduce((n,r)=>n+r.feed_grams,0);
    if(used>0)values.push(['Autonomie estimée · consommation sur 7 jours, hors péremptions futures',(7*stockFeed/used).toFixed(1)+' jours']);
   }
-  if(!root.isConnected||current!==generation)return;
+  if(disposed||signal.aborted||!root.isConnected||current!==generation)return;
+  detailsLoaded=includeDetails;
   queue.replaceChildren();metrics.replaceChildren();
   items.sort((a,b)=>a.rank-b.rank||a.title.localeCompare(b.title,'fr'));
   let limit=6;
@@ -174,8 +177,11 @@ function sectionTasks(root,modules,permissions,select,director){
   if(!values.length)metrics.append(node('dt','Aucun indicateur accessible.'));
   status.textContent=[...warnings,'Mise à jour à '+new Date().toLocaleTimeString('fr-FR',{timeZone:'America/Port-au-Prince'})+' · Haïti'].join(' · ');
  }
- const timer=setInterval(()=>{if(!root.isConnected)clearInterval(timer);else if(!document.hidden)refresh()},120000);
+ const dispose=()=>{disposed=true;generation++;controller?.abort();clearInterval(timer);};
+ const timer=setInterval(()=>{if(!root.isConnected)dispose();else if(!document.hidden)refresh()},120000);
  timer.unref?.();
+ detail.addEventListener('toggle',()=>{if(detail.open&&!detailsLoaded&&!disposed&&director&&modules.has('dashboard'))refresh();});
+ onDispose?.(dispose);
  return refresh();
 }
 
@@ -189,16 +195,20 @@ export async function mountERP(root,{getWriteHeaders}={}){
  const profile=document.querySelector('.top .erp-profile');if(profile)profile.textContent=session.staff.display_name?session.staff.display_name+' · '+roleLabel:roleLabel;
  const notifications=document.querySelector('.top .erp-notifications');if(notifications){notifications.hidden=true;notifications.onclick=null;}
  identity.textContent=roleLabel+(typeof getWriteHeaders!=='function'?' · Consultation sécurisée':'');nav.setAttribute('aria-label','Modules ERP');panel.setAttribute('aria-label','Module sélectionné');
+ let disposeSection=null;
  async function select(key,options={}){
  const selectedSection=sections.find(([id])=>key==='section-'+id);
  if(key!=='home'&&!modules.has(key)&&!selectedSection)return;
  if(selectedSection&&!selectedSection[2].some(k=>modules.has(k)))return;
- for(const g of nav.querySelectorAll('details'))g.open=!!modules.get(key)&&g.contains(modules.get(key));
+ disposeSection?.();disposeSection=null;
+ const parentSection=sections.find(([, ,keys])=>keys.includes(key));
+ const activeKey=parentSection?sectionKey(parentSection[0],parentSection[2],modules):key;
  const win=document.defaultView;
  if(win?.location.protocol==='https:'||win?.location.protocol==='http:')win.history.replaceState(null,'','#'+key);
- for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.report===key));for(const b of mobileButtons)b.setAttribute('aria-pressed',String(b.dataset.mobileReport===key));root.classList.remove('erp-mobile-open');root.querySelector('.erp-mobile-nav button[aria-expanded]')?.setAttribute('aria-expanded','false');const target=document.createElement('div');panel.replaceChildren(target);
- try{if(key==='home'){renderHome(target,modules,select);}else if(selectedSection){const [,name,keys]=selectedSection;target.append(node('h2',name));const menu=node('nav');menu.className='zp-stock-nav';menu.setAttribute('aria-label',name);const scoped=new Map();for(const k of keys){if(!modules.has(k))continue;scoped.set(k,modules.get(k));menu.append(action(modules.get(k).textContent,()=>select(k)));}target.append(menu);await sectionTasks(target,scoped,permissions,select,session.staff.role==='director');}else if(key==='dashboard'){await renderDashboard(target,'/api/admin/dashboard',{select,modules,canReadProduction:permissions.has('stock.read')});}else if(key==='farm-inputs')await renderFarmInputs(target,{permissions,getWriteHeaders,tab:options.tab||((permissions.has('finance.read')||permissions.has('procurement.read'))?'orders':'depot'),next:options.lot?{action:'payment',lot:options.lot}:null});else if(key.startsWith('manage-'))await renderWorkspace(target,key.slice(7),permissions,getWriteHeaders,'',{q:'',state:'all',offset:0,focus:options.id,notice:options.notice,openFolder:(id,notice)=>select('manage-orders',{id,notice}),onHandover:order=>select('handover',{order}),onDocument:session.staff.role==='director'?source=>select('issue-documents',{source,back:options.id}):null,invoiceAuthHeaders:session.staff.role==='director'&&permissions.has('documents.write')?getWriteHeaders:undefined});else if(key==='quotes')await renderQuotes(target,{onConverted:(id,notice)=>select('manage-orders',{id,notice}),initialReference:options.reference,initialCaisses:options.caisses,getWriteHeaders,canWrite:permissions.has('commercial.write'),isDirector:session.staff.role==='director',canConvert:permissions.has('commercial.convert')});else if(key==='web-requests')await renderWebRequests(target);else if(key==='cash-register'){const general=node('div'),individual=node('details'),content=node('div');individual.append(node('summary','Caisses individuelles · suivi et validation'),content);target.append(general,individual);await renderCashRegister(general,{getWriteHeaders:permissions.has('finance.write')?getWriteHeaders:undefined});let opened=false;individual.ontoggle=()=>{if(individual.open&&!opened){opened=true;renderPersonalCashiers(content,{getWriteHeaders,onOrder:id=>select('manage-orders',{id}),onCentralChanged:()=>renderCashRegister(general,{getWriteHeaders:permissions.has('finance.write')?getWriteHeaders:undefined})});}};}else if(key==='my-cashier')await renderPersonalCashiers(target,{getWriteHeaders});else if(key==='cash-lookup')await renderInvoiceLookup(target,{openFolder:id=>select('manage-orders',{id})});else if(key==='price-calculator')await renderPriceCalculator(target,{onQuote:permissions.has('commercial.write')?caisses=>select('quotes',{caisses,open:'Nouveau devis'}):undefined,onDirectOrder:permissions.has('commercial.write')?caisses=>select('orders',{caisses}):undefined});else if(key==='verify'||key==='issue-documents')await renderVerify(target,{initialSource:options.source,getWriteHeaders,canWrite:permissions.has('documents.write'),isDirector:session.staff.role==='director',mode:key==='issue-documents'?'issue':'verify',initialToken:document.defaultView?.location.hash.match(/^#verify=([a-f0-9]{64})$/)?.[1]||''});else if(key==='settings')await renderSettings(target,{getWriteHeaders:permissions.has('settings.write')?getWriteHeaders:undefined,isDirector:session.staff.role==='director',canManagePricing:permissions.has('pricing.manage')});else if(key==='pricing')await renderPricing(target,{getWriteHeaders});else if(key==='staff')await mountStaff(target,{getWriteHeaders:permissions.has('personnel.write')?getWriteHeaders:undefined,staffId:session.staff.id,isDirector:session.staff.role==='director'});else if(key==='finance')await renderAccounting(target,{isDirector:session.staff.role==='director',staffId:session.staff.id,permissions,select,getWriteHeaders:permissions.has('finance.write')?getWriteHeaders:undefined});else if(key==='handover')await mountHandover(target,{getWriteHeaders,order:options.order,onDone:options.order?()=>select('manage-orders',{id:options.order.id,notice:'Remise enregistrée'}):null});else if(key==='customers'||key==='history')await renderCommercial(target,key,{getWriteHeaders:permissions.has('commercial.write')?getWriteHeaders:undefined,canArchive:session.staff.role==='director',canReadInvoice:permissions.has('invoice.read'),onOrder:modules.has('manage-orders')?id=>select('manage-orders',{id}):undefined});else if(operationalKeys.includes(key))await renderOperational(target,key,{isDirector:session.staff.role==='director',canReadInvoice:permissions.has('invoice.read'),invoiceAuthHeaders:session.staff.role==='director'&&permissions.has('documents.write')?getWriteHeaders:undefined,getWriteHeaders:(permissions.has('commercial.write')&&key==='orders')||(permissions.has('production.write')&&key==='production')?getWriteHeaders:undefined});else await renderStatement(target,key)
+ for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.report===activeKey));for(const b of mobileButtons)b.setAttribute('aria-pressed',String(b.dataset.mobileReport===activeKey));root.classList.remove('erp-mobile-open');root.querySelector('.erp-mobile-nav button[aria-expanded]')?.setAttribute('aria-expanded','false');const target=document.createElement('div');panel.replaceChildren(target);
+ try{if(key==='home'){renderHome(target,modules,select);}else if(selectedSection){const [,name,keys]=selectedSection;target.append(node('h2',name));const menu=node('nav');menu.className='zp-stock-nav';menu.setAttribute('aria-label',name);const scoped=new Map();for(const k of keys){if(!modules.has(k))continue;scoped.set(k,modules.get(k));menu.append(action(modules.get(k).textContent,()=>select(k)));}target.append(menu);await sectionTasks(target,scoped,permissions,select,session.staff.role==='director',dispose=>{disposeSection=dispose;});}else if(key==='dashboard'){await renderDashboard(target,'/api/admin/dashboard',{select,modules,canReadProduction:permissions.has('stock.read')});}else if(key==='farm-inputs')await renderFarmInputs(target,{permissions,getWriteHeaders,tab:options.tab||((permissions.has('finance.read')||permissions.has('procurement.read'))?'orders':'depot'),next:options.lot?{action:'payment',lot:options.lot}:null});else if(key.startsWith('manage-'))await renderWorkspace(target,key.slice(7),permissions,getWriteHeaders,'',{q:'',state:'all',offset:0,focus:options.id,notice:options.notice,openFolder:(id,notice)=>select('manage-orders',{id,notice}),onHandover:order=>select('handover',{order}),onDocument:session.staff.role==='director'?source=>select('issue-documents',{source,back:options.id}):null,invoiceAuthHeaders:session.staff.role==='director'&&permissions.has('documents.write')?getWriteHeaders:undefined});else if(key==='quotes')await renderQuotes(target,{onConverted:(id,notice)=>select('manage-orders',{id,notice}),initialReference:options.reference,initialCaisses:options.caisses,getWriteHeaders,canWrite:permissions.has('commercial.write'),isDirector:session.staff.role==='director',canConvert:permissions.has('commercial.convert')});else if(key==='web-requests')await renderWebRequests(target);else if(key==='cash-register'){const general=node('div'),individual=node('details'),content=node('div');individual.append(node('summary','Caisses individuelles · suivi et validation'),content);target.append(general,individual);await renderCashRegister(general,{getWriteHeaders:permissions.has('finance.write')?getWriteHeaders:undefined});let opened=false;individual.ontoggle=()=>{if(individual.open&&!opened){opened=true;renderPersonalCashiers(content,{getWriteHeaders,onOrder:id=>select('manage-orders',{id}),onCentralChanged:()=>renderCashRegister(general,{getWriteHeaders:permissions.has('finance.write')?getWriteHeaders:undefined})});}};}else if(key==='my-cashier')await renderPersonalCashiers(target,{getWriteHeaders});else if(key==='cash-lookup')await renderInvoiceLookup(target,{openFolder:id=>select('manage-orders',{id})});else if(key==='price-calculator')await renderPriceCalculator(target,{onQuote:permissions.has('commercial.write')?caisses=>select('quotes',{caisses,open:'Nouveau devis'}):undefined,onDirectOrder:permissions.has('commercial.write')?caisses=>select('orders',{caisses}):undefined});else if(key==='verify'||key==='issue-documents')await renderVerify(target,{initialSource:options.source,getWriteHeaders,canWrite:permissions.has('documents.write'),isDirector:session.staff.role==='director',mode:key==='issue-documents'?'issue':'verify',initialToken:document.defaultView?.location.hash.match(/^#verify=([a-f0-9]{64})$/)?.[1]||''});else if(key==='settings')await renderSettings(target,{getWriteHeaders:permissions.has('settings.write')?getWriteHeaders:undefined,isDirector:session.staff.role==='director',canManagePricing:permissions.has('pricing.manage')});else if(key==='pricing')await renderPricing(target,{getWriteHeaders});else if(key==='staff')await mountStaff(target,{getWriteHeaders:permissions.has('personnel.write')?getWriteHeaders:undefined,staffId:session.staff.id,isDirector:session.staff.role==='director'});else if(key==='finance')await renderAccounting(target,{isDirector:session.staff.role==='director',staffId:session.staff.id,permissions,select,getWriteHeaders:permissions.has('finance.write')?getWriteHeaders:undefined});else if(key==='handover')await mountHandover(target,{getWriteHeaders,order:options.order,onDone:options.order?()=>select('manage-orders',{id:options.order.id,notice:'Remise enregistrée'}):null});else if(key==='customers'||key==='history')await renderCommercial(target,key,{getWriteHeaders:permissions.has('commercial.write')?getWriteHeaders:undefined,canArchive:session.staff.role==='director',canReadInvoice:permissions.has('invoice.read'),onOrder:modules.has('manage-orders')?id=>select('manage-orders',{id}):undefined});else if(operationalKeys.includes(key))await renderOperational(target,key,{isDirector:session.staff.role==='director',canReadInvoice:permissions.has('invoice.read'),invoiceAuthHeaders:session.staff.role==='director'&&permissions.has('documents.write')?getWriteHeaders:undefined,getWriteHeaders:(permissions.has('commercial.write')&&key==='orders')||(permissions.has('production.write')&&key==='production')?getWriteHeaders:undefined});else await renderStatement(target,key)
  if(!target.isConnected)return;
+ if(parentSection&&activeKey!==key&&!options.back)target.prepend(action('Retour · '+parentSection[1],()=>select(activeKey)));
  const stockViews=[['inventory','Inventaire général'],['manage-movements','Entrées et sorties'],['farm-inputs','Intrants et cheptel'],['manage-suppliers','Fournisseurs']]; 
  if(stockViews.some(([k])=>k===key)||key==='production'){
   const tabs=node('nav');tabs.className='zp-stock-nav';tabs.setAttribute('aria-label','Navigation stocks et inventaire');
@@ -230,7 +240,7 @@ export async function mountERP(root,{getWriteHeaders}={}){
   const lot=[...target.querySelectorAll('select[name=lot_id]')].find(s=>s.closest('form')?.querySelector('[name=cash_account]')&&[...s.options].some(o=>o.value===options.lot));
   if(lot){revealEntry(lot);lot.value=options.lot;lot.dispatchEvent(new Event("change"));lot.focus()}
  }
- }catch{target.textContent='Module indisponible.'}}
+ }catch{if(target.isConnected)target.textContent='Module indisponible.'}}
  const modules=new Map(),mobileButtons=[];
  for(const [,items] of groups)for(const [key,title,permission] of items){
   const allowed=permission==='director'?session.staff.role==='director':permission==='farm.read'?(permissions.has('stock.read')||permissions.has('finance.read')||permissions.has('procurement.read')):permissions.has(permission);
