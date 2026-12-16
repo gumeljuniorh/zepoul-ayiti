@@ -24,7 +24,27 @@ export function renderDepotSummary(root,data,{expanded=false}={}){
  const panel=el(expanded?'section':'details');panel.className='zp-depot-summary';if(!expanded)panel.open=true;
  panel.append(el(expanded?'h3':'summary','Stocks du dépôt · aliments, médicaments et intrants'));
  if(!data?.success||!Array.isArray(data.items)||!Array.isArray(data.lots)){panel.append(el('p','Inventaire du dépôt indisponible.'));root.append(panel);return;}
- panel.append(table('Quantités disponibles',['Article','Catégorie','Stock physique','Disponible non expiré','Alerte'],data.items.map(x=>[x.name,cats[x.category]||x.category,qty(x.on_hand_milli)+' '+(units[x.unit]||x.unit),qty(x.on_hand_milli-x.expired_milli)+' '+(units[x.unit]||x.unit),x.expired_milli>0?'Stock expiré à contrôler':x.on_hand_milli-x.expired_milli<=x.threshold_milli?'À réapprovisionner':'OK'])));
+ const availability=x=>Number.isSafeInteger(x.on_hand_milli)&&Number.isSafeInteger(x.expired_milli)&&x.on_hand_milli>=x.expired_milli&&x.expired_milli>=0?x.on_hand_milli-x.expired_milli:null;
+ const low=x=>availability(x)!==null&&Number.isSafeInteger(x.threshold_milli)&&availability(x)<=x.threshold_milli;
+ const expired=x=>Number.isSafeInteger(x.expired_milli)&&x.expired_milli>0;
+ const summary=el('div');summary.className='zp-pilotage-grid zp-depot-metrics';
+ for(const [label,n] of [['Articles suivis',data.items.length],['À réapprovisionner',data.items.filter(low).length],['Articles avec stock expiré',data.items.filter(expired).length]]){
+  const card=el('article');card.className='zp-pilotage-metric';card.append(el('p',label),el('strong',String(n)));summary.append(card);
+ }
+ panel.append(summary);
+ const sorted=[...data.items].sort((a,b)=>Number(expired(b))-Number(expired(a))||Number(low(b))-Number(low(a))||a.name.localeCompare(b.name,'fr'));
+ if(sorted.length){
+  const preview=el('div');preview.className='zp-depot-preview';
+  preview.append(el('h4','Articles prioritaires'));
+  for(const x of sorted.slice(0,4)){
+   const row=el('article'),label=el('div'),amount=el('div');label.append(el('strong',x.name),el('small',cats[x.category]||x.category));const free=availability(x);
+   amount.append(el('strong',free===null?'Non disponible':qty(free)+' '+(units[x.unit]||x.unit)));
+   if(expired(x)||low(x)){const flag=el('small',expired(x)?'Péremption à contrôler':'À réapprovisionner');flag.className='zp-stock-attention';amount.append(flag);}
+   row.append(label,amount);preview.append(row);
+  }
+  panel.append(preview);
+ }
+ const inventory=el('details');inventory.className='erp-report-detail';inventory.append(el('summary','Quantités disponibles · tous les articles ('+data.items.length+')'),table('Quantités disponibles',['Article','Catégorie','Stock physique','Disponible non expiré','Alerte'],data.items.map(x=>[x.name,cats[x.category]||x.category,qty(x.on_hand_milli)+' '+(units[x.unit]||x.unit),availability(x)===null?'Non disponible':qty(availability(x))+' '+(units[x.unit]||x.unit),expired(x)?'Stock expiré à contrôler':low(x)?'À réapprovisionner':availability(x)===null?'À vérifier':'OK'])));panel.append(inventory);
  const lots=el(expanded?'details':'section');if(expanded)lots.append(el('summary','Détail des lots et conditionnements'));
  lots.append(table('Conditionnement et lots disponibles',['Article / lot','Quantité physique','Poids du sac / équivalent restant','Péremption'],data.lots.filter(x=>x.available_milli>0).map(x=>[x.item_name+' · '+(x.lot||x.reference),qty(x.available_milli)+' '+(units[x.unit]||x.unit),['kg','g'].includes(x.unit)?bagBalance(x):'—',x.expiry||'—'])),el('p','Équivalents sacs calculés, non comptés.'));
  panel.append(lots);root.append(panel);
