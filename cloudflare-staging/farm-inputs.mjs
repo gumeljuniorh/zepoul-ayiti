@@ -20,7 +20,15 @@ export function bagQuantityMilli(count,weightKg,unit){
  return Number(total);
 }
 export function bagBalance(lot){if(!Number.isSafeInteger(lot.grams_per_bag)||lot.grams_per_bag<=0||!['kg','g'].includes(lot.unit))return 'Conditionnement non renseigné';const grams=lot.unit==='kg'?lot.available_milli:lot.available_milli/1000;const bags=Math.floor(grams/lot.grams_per_bag);return qty(lot.grams_per_bag)+' kg/sac · '+bags+' équiv. sacs + '+new Intl.NumberFormat('fr-FR',{maximumFractionDigits:3}).format((grams-bags*lot.grams_per_bag)/1000)+' kg';}
-export function renderDepotSummary(root,data){const panel=el('details');panel.open=true;panel.append(el('summary','Stocks du dépôt · aliments, médicaments et intrants'));if(!data?.success){panel.append(el('p','Inventaire indisponible.'));root.append(panel);return;}panel.append(table('Quantités disponibles',['Article','Catégorie','Disponible non expiré','Alerte'],(data.items||[]).map(x=>[x.name,cats[x.category],qty(x.on_hand_milli-x.expired_milli)+' '+units[x.unit],x.on_hand_milli-x.expired_milli<=x.threshold_milli?'À réapprovisionner':'OK'])),table('Conditionnement et lots disponibles',['Article / lot','Quantité physique','Poids du sac / équivalent restant','Péremption'],(data.lots||[]).filter(x=>x.available_milli>0).map(x=>[x.item_name+' · '+(x.lot||x.reference),qty(x.available_milli)+' '+units[x.unit],['kg','g'].includes(x.unit)?bagBalance(x):'—',x.expiry||'—'])),el('p','Équivalents sacs calculés, non comptés.'));root.append(panel);}
+export function renderDepotSummary(root,data,{expanded=false}={}){
+ const panel=el(expanded?'section':'details');panel.className='zp-depot-summary';if(!expanded)panel.open=true;
+ panel.append(el(expanded?'h3':'summary','Stocks du dépôt · aliments, médicaments et intrants'));
+ if(!data?.success||!Array.isArray(data.items)||!Array.isArray(data.lots)){panel.append(el('p','Inventaire du dépôt indisponible.'));root.append(panel);return;}
+ panel.append(table('Quantités disponibles',['Article','Catégorie','Stock physique','Disponible non expiré','Alerte'],data.items.map(x=>[x.name,cats[x.category]||x.category,qty(x.on_hand_milli)+' '+(units[x.unit]||x.unit),qty(x.on_hand_milli-x.expired_milli)+' '+(units[x.unit]||x.unit),x.expired_milli>0?'Stock expiré à contrôler':x.on_hand_milli-x.expired_milli<=x.threshold_milli?'À réapprovisionner':'OK'])));
+ const lots=el(expanded?'details':'section');if(expanded)lots.append(el('summary','Détail des lots et conditionnements'));
+ lots.append(table('Conditionnement et lots disponibles',['Article / lot','Quantité physique','Poids du sac / équivalent restant','Péremption'],data.lots.filter(x=>x.available_milli>0).map(x=>[x.item_name+' · '+(x.lot||x.reference),qty(x.available_milli)+' '+(units[x.unit]||x.unit),['kg','g'].includes(x.unit)?bagBalance(x):'—',x.expiry||'—'])),el('p','Équivalents sacs calculés, non comptés.'));
+ panel.append(lots);root.append(panel);
+}
 
 export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='depot',notice='',next=null}){
  const productionWrite=permissions.has('production.write')&&typeof getWriteHeaders==='function';
