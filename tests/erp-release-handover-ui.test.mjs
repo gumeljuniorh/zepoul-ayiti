@@ -7,7 +7,7 @@ const {JSDOM}=require('jsdom');
 const wait=async f=>{for(let i=0;i<100&&!f();i++)await new Promise(r=>setTimeout(r,10));assert.ok(f());};
 test('paid single-release order explicitly authenticates before physical handover, retries safely and never records a handover automatically',async()=>{
  const dom=new JSDOM('<main></main>',{url:'https://erp-staging.zepoulayiti.com/erp'}),doc=globalThis.document,fetcher=globalThis.fetch;globalThis.document=dom.window.document;
- const row={id:'order1',customer_name:'Test client',invoice_id:'invoice1',invoice_reference:'FAC-1',status:'confirmed',next_action:'pickup',eggs:900,delivered_eggs:0,balance_due:0,total_centimes:1800000,advance_centimes:1800000,pricing_unit:'caisse',handover_mode:'pickup',single_release_invoice:1,invoice_authentication:'pending',hold_state:'active'};
+ const row={id:'order1',customer_name:'Test client',invoice_id:'invoice1',invoice_reference:'FAC-1',status:'confirmed',next_action:'pickup',eggs:900,delivered_eggs:0,balance_due:0,total_centimes:1800000,advance_centimes:1800000,pricing_unit:'caisse',handover_mode:'pickup',single_release_invoice:1,invoice_authentication:'pending',hold_state:'protected'};
  let posts=[],opened=[],authorized=false;const root=document.querySelector('main'),button=label=>[...root.querySelectorAll('button')].find(b=>b.textContent===label),getWriteHeaders=async()=>({'x-erp-write':'1'});
  globalThis.fetch=async(url,options={})=>{if(options.method==='POST'){posts.push({url,data:JSON.parse(options.body),headers:new Headers(options.headers)});return Response.json({success:true,state:authorized?'valid':'pending'});}return Response.json({success:true,rows:[row],documents:[],receipts:[],releases:[]});};
  try{
