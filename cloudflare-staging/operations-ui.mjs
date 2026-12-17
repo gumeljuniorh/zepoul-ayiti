@@ -274,7 +274,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      }
     }
    }
-   if(row.invoice_id&&row.invoice_authentication==='pending')card.append(element('p','Facture émise · authentification automatique en attente. Actualisez le dossier.'));
+   if(row.invoice_id&&row.invoice_authentication==='pending')card.append(element('p','Facture en attente d’authentification. Autorisez la remise dans le dossier si le paiement est intégral.'));
    if(row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')&&(!row.invoice_authentication||row.invoice_authentication==='valid')&&!(focused&&(data.documents||[]).some(d=>d.kind==='invoice'&&d.rid===row.invoice_id&&d.original)))invoiceActions(card,row.invoice_id,row.invoice_reference);
    if(row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')&&filters.invoiceAuthHeaders&&!row.invoice_authentication&&!(focused&&(data.documents||[]).some(d=>d.kind==='invoice'&&d.rid===row.invoice_id&&d.original))){const auth=element('button','Authentifier la facture'),panel=element('div');auth.type='button';auth.onclick=async()=>{auth.disabled=true;try{const {renderInvoiceAuthentication}=await import('./verify-admin.mjs');await renderInvoiceAuthentication(panel,{id:row.invoice_id,reference:row.invoice_reference,getWriteHeaders:filters.invoiceAuthHeaders})}catch(e){panel.textContent=e.message;auth.disabled=false}};card.append(auth,panel);}
    if(row.status==='draft'&&!row.invoice_id){
@@ -294,8 +294,23 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    }
    if(['pickup','delivery'].includes(row.next_action)){
     card.append(element('p','Commande intégralement payée'),element('p',row.next_action==='pickup'?'Vente réglée — le client présente la facture au retrait. La signature sur la facture confirme la remise physique.':'Vente réglée — livraison à confirmer.'));
-    if(permissions.has('handover.write')&&filters.openFolder&&getWriteHeaders){
-     const go=element('button',row.next_action==='pickup'?'Préparer la remise au client':'Préparer la livraison'),panel=element('section');go.type='button';
+    const releasePending=Boolean(row.invoice_authentication)&&row.invoice_authentication!=='valid';
+    if(releasePending){
+     if(row.invoice_authentication==='pending'&&row.invoice_id&&permissions.has('commercial.write')&&getWriteHeaders&&filters.openFolder){
+      const release=element('button','Autoriser la remise et authentifier la facture'),note=element('p');release.type='button';release.className='erp-primary';note.setAttribute('role','status');
+      const requestId=crypto.randomUUID();
+      release.onclick=async()=>{if(release.disabled)return;release.disabled=true;note.textContent='Authentification de la facture…';try{
+       const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
+       const response=await fetch('/api/admin/order-cash?action=authorize-release',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({action:'authorize-release',confirmed:true,invoice_id:row.invoice_id,requestId})});
+       const result=await response.json();
+       if(!response.ok||!result.success)throw Error(response.status===403?'Autorisation Ventes ou session MFA requise.':result.error==='release_not_authorized'?'Vérifiez le paiement intégral et l’état de la commande.':result.error==='release_invoice_not_valid'?'Facture révoquée ou expirée : contrôle Direction requis.':'Autorisation non confirmée. Réessayez sans nouvel encaissement.');
+       if(result.state!=='valid'){note.textContent='Authentification en attente. Vérifiez la signature et le cachet approuvés, puis réessayez. Aucun nouvel encaissement.';return;}
+       note.textContent='Facture authentifiée. La remise physique reste à confirmer.';await filters.openFolder(row.id,'Facture authentifiée · poursuivre la remise physique.');
+      }catch(e){note.textContent=e.message||'Autorisation non confirmée.';}finally{release.disabled=false;}};
+      card.append(element('p','À effectuer uniquement lorsque le client est prêt à recevoir la commande. Cette action ne confirme pas la remise physique.'),release,note);
+     }else card.append(element('p',row.invoice_authentication==='pending'?'Autorisation de remise requise auprès du service Ventes.':'Facture non valide : contrôle Direction requis avant remise.'));
+    }else if(permissions.has('handover.write')&&filters.openFolder&&getWriteHeaders){
+     const go=element('button',row.next_action==='pickup'?'Préparer la remise au client':'Préparer la livraison'),panel=element('section');go.type='button';go.className='erp-primary';
      go.onclick=async()=>{go.disabled=true;try{const {mountHandover}=await import('./handover-admin.mjs');mountHandover(panel,{getWriteHeaders,order:row,onDone:()=>filters.openFolder(row.id,'Remise enregistrée')});}catch{panel.textContent='Formulaire de remise indisponible. Réessayez.';go.disabled=false}};card.append(go,panel);
     }
    }
