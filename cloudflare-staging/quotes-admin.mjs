@@ -256,27 +256,28 @@ export async function renderCashRegister(root,{getWriteHeaders,onReady,initialAc
 }
 
 export async function renderWebRequests(root){
- const status=el('p'),summary=el('div'),list=el('div'),filter=el('select'),prev=button('Précédent'),next=button('Suivant'),refresh=button('Actualiser');
- status.setAttribute('role','status');
- const states={all:'Toutes les demandes',unanswered:'Sans réponse client confirmée',answered:'Réponse client confirmée',closed:'Clôturées'};
+ const status=el('p'),summary=el('div'),list=el('div'),filter=el('select'),search=el('input'),find=button('Rechercher'),prev=button('Précédent'),next=button('Suivant'),refresh=button('Actualiser');
+ status.setAttribute('role','status');search.type='search';search.maxLength=200;search.placeholder='Client, téléphone ou référence';
+ const states={all:'Toutes les demandes',unanswered:'À traiter',answered:'Cotation envoyée / confirmée',closed:'Clôturées'};
  for(const [key,title] of Object.entries(states)){const o=el('option',title);o.value=key;filter.append(o)}
- root.replaceChildren(el('h2','Demandes du site'),el('p','STAGING · Test. Notification interne ≠ réponse client.'),status,summary,label('Filtrer',filter),list,prev,next,refresh);
- let generation=0,offset=0;
+ const filters=el('form');find.type='submit';filters.append(label('Rechercher',search),label('Statut',filter),find);
+ root.replaceChildren(el('h2','Demandes du site'),status,summary,filters,list,prev,next,refresh);
+ let generation=0,offset=0,query='';
  async function load(n=0){
   const run=++generation;prev.disabled=next.disabled=true;status.textContent='Chargement…';summary.replaceChildren();list.replaceChildren();
   try{
-   const r=await fetch('/api/admin/web-requests?'+new URLSearchParams({state:filter.value,offset:String(n)}),{credentials:'same-origin',cache:'no-store'}),d=await r.json();
-   if(run!==generation)return;if(!r.ok||!d.success)throw Error();
-   offset=n;status.textContent='Source du site public non connectée. Les chiffres ci-dessous concernent exclusivement le registre de test.';
-   summary.append(el('p','Demandes de test : '+d.summary.total+' · Sans réponse confirmée : '+d.summary.unanswered+' · Réponses confirmées : '+d.summary.answered+' · Clôturées : '+d.summary.closed));
+   const r=await fetch('/api/admin/web-requests?'+new URLSearchParams({state:filter.value,offset:String(n),q:query}),{credentials:'same-origin',cache:'no-store'}),d=await r.json();
+   if(run!==generation)return;if(!r.ok||!d.success||!Array.isArray(d.rows))throw Error();
+   offset=n;status.textContent=d.sourceConnected===true?'Site public connecté · consultation en lecture seule. Les statuts proviennent du registre d’origine.':'Source du site public non connectée. Registre de test uniquement.';
+   summary.append(el('p',(d.sourceConnected?'Demandes du site : ':'Demandes de test : ')+d.summary.total+' · À traiter : '+d.summary.unanswered+' · Traitées : '+d.summary.answered+' · Clôturées : '+d.summary.closed));
    for(const row of d.rows){
-    const card=el('article');card.append(el('h3',row.source_reference),el('p',dateLabel(row.received_at)+' · '+row.customer_name+' · '+row.caisses+' cartons'),el('p',row.phone||'Téléphone non renseigné'),el('p',row.email||'Email non renseigné'),el('p',row.locality||'Localité non renseignée'),el('p',row.closed_at?'Clôturée':row.response_at?'Réponse client confirmée le '+dateLabel(row.response_at):'Sans réponse client confirmée'));list.append(card);
+    const card=el('article');card.append(el('h3',row.source_reference||'Référence historique non renseignée'),el('p',(row.received_at?dateLabel(row.received_at):'Date non renseignée')+' · '+row.customer_name+' · '+(row.caisses==null?'Quantité non renseignée':row.caisses+' caisses')),el('p',row.phone||'Téléphone non renseigné'),el('p',row.email||'Email non renseigné'),el('p',row.locality||'Localité non renseignée'),el('p',d.sourceConnected?(row.source_status||'Statut non renseigné'):row.closed_at?'Clôturée':row.response_at?'Réponse client confirmée le '+dateLabel(row.response_at):'Sans réponse client confirmée'));list.append(card);
    }
-   if(!d.rows.length)list.append(el('p','Aucune demande dans le registre de test pour ce filtre.'));
+   if(!d.rows.length)list.append(el('p',d.sourceConnected?'Aucune demande du site pour ce filtre.':'Aucune demande de test pour ce filtre.'));
    prev.disabled=n===0;next.disabled=d.nextOffset==null;
   }catch{if(run===generation)status.textContent='Demandes indisponibles. Aucun total réel ne peut être confirmé.';}
  }
- filter.onchange=()=>load(0);prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);refresh.onclick=()=>load(offset);await load();
+ filters.onsubmit=e=>{e.preventDefault();query=search.value.trim();load(0);};filter.onchange=()=>{query=search.value.trim();load(0);};prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);refresh.onclick=()=>load(offset);await load();
 }
 
 export async function renderPersonalCashiers(root,{getWriteHeaders,onOrder,onCentralChanged}={}){
