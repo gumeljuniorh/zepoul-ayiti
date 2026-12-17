@@ -16,7 +16,7 @@ test('name is the only required customer field and the profile editor restores o
  const row={id:'c',name:'Client A',contact:null,revision:1,profile:{phone:'555-1234',email:'client@example.com',commune:'Port-de-Paix'}};
  globalThis.fetch=async(url,options={})=>{if(options.method){posts.push(JSON.parse(options.body));return Response.json({success:true})}return Response.json({success:true,rows:[row],nextOffset:null})};
  try{const root=document.querySelector('main');await renderCommercial(root,'customers',{getWriteHeaders:async()=>({'x-erp-write':'1'})});
- const form=root.querySelector('form');assert.equal(form.querySelectorAll('input[required]').length,1);
+ const form=root.querySelector('[name=customer_name]').closest('form');assert.equal(form.querySelectorAll('input[required]').length,1);assert.equal(form.closest('details'),null);
  form.querySelector('input').value='Client minimal';form.dispatchEvent(new dom.window.Event('submit',{cancelable:true}));
  for(let i=0;i<50&&!posts.length;i++)await new Promise(r=>setTimeout(r,10));assert.equal(posts[0].name,'Client minimal');assert.ok(!Object.hasOwn(posts[0],'profile'));
  await new Promise(r=>setTimeout(r,20));[...root.querySelectorAll('button')].find(b=>b.textContent==='Modifier').click();
