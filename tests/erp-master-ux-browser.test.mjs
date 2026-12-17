@@ -70,9 +70,8 @@ test('responsive presentation and critical controls in isolated Chromium fixture
    for(const label of screen.required)assert.ok(await page.getByText(label,{exact:true}).first().isVisible(),key+' '+width+' '+label);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),key+' horizontal overflow at '+width);
    if(key==='customers'){
-    const entry=page.locator('details').filter({has:page.getByText('Nouveau client',{exact:true})}).first();
-    assert.equal(await entry.getAttribute('open'),null);
-    await page.getByText('Nouveau client',{exact:true}).click();
+    assert.ok(await page.getByRole('heading',{name:'Nouveau client',exact:true}).isVisible());
+    assert.ok(await page.locator('[name=customer_name]').isVisible());
     assert.ok(await page.getByRole('button',{name:'Créer la fiche client'}).isVisible());
     assert.equal(await page.locator('[name=profile_email]').isVisible(),false);
    }
