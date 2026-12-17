@@ -55,7 +55,7 @@ test('production distinguishes unrecorded feed from confirmed zero and displays 
   const labels=walk(root),label=labels.find(n=>n.textContent==='Aliments consommés');assert.ok(label);
   assert.equal(label.parentElement.children[1].textContent,expected);
   const history=labels.find(n=>n.textContent==='Historique quotidien de production');assert.ok(history);assert.notEqual(history.parentElement.open,true);
-  assert.deepEqual(calls,['GET','GET']);assert.equal(labels.filter(n=>n.tag==='form').length,0);
+  assert.deepEqual(calls,['GET','GET','GET']);assert.equal(labels.filter(n=>n.tag==='form').length,0);
  }
 });
 
@@ -104,6 +104,7 @@ test('production and input stock reads start together without waiting for produc
   calls.push(url);assert.equal(options.method||'GET','GET');
   if(url==='/api/admin/production')return production;
   if(url==='/api/admin/farm-inputs?view=production')return Response.json({success:true,items:[],lots:[],issues:[]});
+  if(url==='/api/admin/production?action=feed-plan')return Response.json({success:true,rows:[],policies:[],totalGrams:null,actualGrams:null});
   throw Error('unexpected request');
  });
  const rendering=render(root,'production');
