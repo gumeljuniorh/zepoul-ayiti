@@ -57,6 +57,7 @@ export async function renderQuotes(root,{onConverted,initialReference="",initial
  const amounts=()=>{const n=Number(qty.value),p=cents(price.value);return Number.isSafeInteger(n)&&n>0&&n<=10000000&&Number.isSafeInteger(p)&&p>0&&n*p<=1e12?{caisses:n,price_centimes:p}:null};
  const refresh=()=>{const a=amounts();total.textContent=a?'Total : '+money(a.caisses*a.price_centimes):'Indiquez une quantité entière et un prix positif (2 décimales maximum).'};qty.oninput=price.oninput=refresh;
  form.append(el('h3','Nouveau devis'),label('Rechercher un client par nom ou téléphone',q),findCustomer,label('Client',customer),label('Quantité de caisses',qty),label('Prix par caisse (HTG)',price),total,optional,save,convert,close,message,draftStatus);editor.replaceChildren(form);
+ const customerEntry=el('section');form.before(customerEntry);if(!pending){import('./commercial-admin.mjs').then(({mountInlineCustomer})=>{if(!customerEntry.isConnected)return;mountInlineCustomer(customerEntry,{getWriteHeaders,onCreated:row=>{clearTimeout(timer);++run;selected=row.id;q.value=row.name;customer.replaceChildren();const option=el('option',row.name+(row.contact?' · '+row.contact:''));option.value=row.id;customer.append(option);customer.value=row.id;customer.disabled=false;save.disabled=false;message.textContent='Nouveau client sélectionné.';saveDraft().catch(()=>{});}});}).catch(()=>{customerEntry.textContent='Création client indisponible. Ouvrez Clients.';});}
  close.textContent='Retour';close.onclick=async()=>{if(busy)return;close.disabled=true;try{await saveDraft();clearTimeout(timer);++run;editor.replaceChildren();}catch(e){message.textContent=e.message;}finally{close.disabled=false;}};
  form.addEventListener('input',()=>{if(!pending&&!busy)saveDraft().catch(()=>{});});
  form.addEventListener('change',()=>{if(!pending&&!busy)saveDraft().catch(()=>{});});
@@ -71,7 +72,7 @@ export async function renderQuotes(root,{onConverted,initialReference="",initial
   if(!a){message.textContent='Quantité ou prix invalide.';return;}
   const data={action:'create',revision:0,customer_id:selected,...a,...Object.fromEntries(Object.entries(details).filter(([,input])=>input.value.trim()).map(([name,input])=>[name,input.value.trim()]))};
   pending??={id:crypto.randomUUID(),issueId:crypto.randomUUID(),price_centimes:a.price_centimes,...(immediate?{mode:'convert'}:{})};
-  busy=true;save.disabled=true;lock(true);
+  busy=true;save.disabled=true;customerEntry.hidden=true;lock(true);
   try{
    await saveDraft(); // Preserve the two request IDs before creating or emitting a numbered quote.
    const created=await post({...data,id:pending.id,requestId:pending.id});
