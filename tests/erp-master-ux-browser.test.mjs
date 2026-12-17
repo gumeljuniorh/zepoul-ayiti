@@ -137,6 +137,22 @@ test('responsive presentation and critical controls in isolated Chromium fixture
     assert.ok(await page.locator('.zp-task-home').getByRole('button',{name:'Production',exact:true}).isVisible());
     assert.ok(await page.locator('.zp-task-home').getByRole('button',{name:'Stocks et inventaire',exact:true}).isVisible());
     assert.equal(await page.locator('.erp-sidebar details').count(),0);
+    if(width<=760){
+     const menu=page.getByRole('button',{name:'Tous les modules',exact:true});
+     await menu.click();assert.equal(await menu.getAttribute('aria-expanded'),'true');
+     const names=await page.locator('.zp-task-home button').allTextContents();
+     for(const name of names){
+      const b=page.locator('.erp-sidebar').getByRole('button',{name:name.trim(),exact:true});
+      assert.equal(await b.count(),1);await b.scrollIntoViewIfNeeded();assert.ok(await b.isVisible());assert.ok(await b.isEnabled());
+      assert.ok(await b.evaluate(el=>{const r=el.getBoundingClientRect();return r.height>=44&&getComputedStyle(el).fontSize!=='0px';}));
+     }
+     await page.getByRole('button',{name:'Fermer le menu',exact:true}).click();assert.equal(await menu.getAttribute('aria-expanded'),'false');
+     await menu.click();await page.locator('.erp-sidebar').getByRole('button',{name:'Rapports et audit',exact:true}).click();
+     await page.getByRole('heading',{name:'Rapports et audit',exact:true}).waitFor();
+     assert.equal(await menu.getAttribute('aria-expanded'),'false');
+     await page.locator('[data-mobile-report=home]').click();
+     await page.getByRole('heading',{name:'Accueil',exact:true}).waitFor();
+    }
     await page.locator('.zp-task-home').getByRole('button',{name:'Stocks et inventaire',exact:true}).click();
     await page.getByRole('heading',{name:'Stocks et inventaire',exact:true}).waitFor();
     await page.locator('.erp-main-panel').getByRole('button',{name:'État des stocks',exact:true}).click();
