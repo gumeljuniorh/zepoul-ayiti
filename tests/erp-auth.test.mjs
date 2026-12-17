@@ -25,9 +25,9 @@ test('customer form creates then edits selected revision, preserving request ide
  const dom=page(),root=document.querySelector('#erp'),requests=[];let rows=[],failOnce=false;
  globalThis.fetch=async(url,options={})=>{if(!options.method)return response({success:true,rows,nextOffset:null});const data=JSON.parse(options.body);requests.push({method:options.method,data,headers:new Headers(options.headers)});if(failOnce){failOnce=false;throw Error('simulated response loss');}rows=[{id:data.id,name:data.name,contact:data.contact,revision:options.method==='PATCH'?data.revision+1:0}];return response({success:true});};
  await renderCommercial(root,'customers',{getWriteHeaders:async()=>({'x-erp-write':'1'})});
- const submit=()=>document.querySelector('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
- document.querySelector('input').value='TEST client';submit();await waitFor(()=>document.querySelector('td button'));
- document.querySelector('td button').click();document.querySelector('input').value='TEST revised';failOnce=true;submit();await waitFor(()=>document.body.textContent.includes('Enregistrement non confirmé'));
+ const name=document.querySelector('[name=customer_name]'),submit=()=>name.closest('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
+ name.value='TEST client';submit();await waitFor(()=>document.querySelector('td button'));
+ document.querySelector('td button').click();name.value='TEST revised';failOnce=true;submit();await waitFor(()=>document.body.textContent.includes('Enregistrement non confirmé'));
  submit();await waitFor(()=>document.querySelector('tbody').textContent.includes('TEST revised'));
  assert.deepEqual(requests.map(r=>r.method),['POST','PATCH','PATCH']);assert.equal(requests[1].data.id,requests[0].data.id);assert.equal(requests[1].data.revision,0);assert.equal(requests[1].data.changeId,requests[2].data.changeId);assert.ok(requests.every(r=>r.headers.get('x-erp-write')==='1'));dom.window.close();
 });
