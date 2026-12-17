@@ -42,3 +42,26 @@ export async function renderCommercial(root,kind,{getWriteHeaders,customerRecord
  }catch{if(request!==loadSequence)return;status.textContent='Données indisponibles ou accès non autorisé.';prev.disabled=n===0}}
  prev.addEventListener('click',()=>load(Math.max(0,offset-100)));next.addEventListener('click',()=>load(offset+100));await load(0);
 }
+
+
+// Reuse the authorized customer registry from either sales form, without navigating.
+// The inline form is a sibling, never a nested form. Retry uses the same UUID.
+export function mountInlineCustomer(root,{getWriteHeaders,onCreated,canOpen=()=>true}={}){
+ if(typeof getWriteHeaders!=='function')return {isOpen:()=>false};
+ root.className='zp-inline-client';const toggle=el('button','Ajouter un nouveau client'),form=el('form'),name=el('input'),phone=el('input'),message=el('p'),save=el('button','Créer et sélectionner le client'),close=el('button','Fermer la création client');
+ toggle.type=close.type='button';save.type='submit';toggle.setAttribute('aria-expanded','false');name.name='inline_customer_name';name.required=true;name.maxLength=200;name.autocomplete='organization';phone.name='inline_customer_phone';phone.type='tel';phone.maxLength=40;phone.autocomplete='tel';message.setAttribute('role','status');
+ const a=el('label','Nom / Raison sociale'),b=el('label','Téléphone (facultatif)');a.append(name);b.append(phone);form.append(a,b,save,close,message);root.append(toggle);
+ let open=false,busy=false,pending=null;
+ function show(value){open=value;toggle.hidden=value;toggle.setAttribute('aria-expanded',String(value));if(value){root.append(form);name.focus();}else form.remove();}
+ toggle.onclick=()=>{if(canOpen())show(true);};
+ close.onclick=()=>{if(!busy)show(false);};
+ form.onsubmit=async e=>{e.preventDefault();if(busy||!open||!canOpen())return;const values={name:name.value.trim(),contact:phone.value.trim(),...(phone.value.trim()?{profile:{phone:phone.value.trim()}}:{})};if(!values.name)return;
+ const key=JSON.stringify(values);if(pending&&pending.key!==key){message.textContent='Création non confirmée : réessayez les mêmes coordonnées avant de les modifier.';return;}
+ pending??={key,id:crypto.randomUUID()};busy=true;save.disabled=close.disabled=name.disabled=phone.disabled=true;message.textContent='Enregistrement…';
+ try{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const r=await fetch('/api/admin/customers',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...values,id:pending.id})}),d=await r.json();
+ if(!r.ok||!d.success||d.id!==pending.id){if([400,403,413,415].includes(r.status))pending=null;throw Error(r.status===403?'Autorisation Ventes ou session MFA requise.':r.status===400?'Vérifiez le nom et les coordonnées.':'Création non confirmée. Réessayez les mêmes coordonnées.');}
+ const row={...values,id:d.id};pending=null;form.reset();show(false);message.textContent='';if(root.isConnected)onCreated?.(row);
+ }catch(e){message.textContent=e.message||'Création non confirmée.';}finally{busy=false;save.disabled=close.disabled=name.disabled=phone.disabled=false;}
+ };
+ return {isOpen:()=>open||busy};
+}
