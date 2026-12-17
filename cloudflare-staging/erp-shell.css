@@ -379,7 +379,7 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
 }
 
 /* Mobile menu parity: keep all permitted sections readable, scrollable and tappable. */
-#erp .erp-mobile-close,#erp>.erp-mobile-backdrop{display:none}
+#erp>.erp-sidebar>.erp-mobile-close,#erp>.erp-mobile-backdrop{display:none}
 @media screen and (max-width:760px){
  #erp:has(>.erp-sidebar),#erp.erp-sidebar-collapsed{padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
  #erp.erp-mobile-open>.erp-sidebar,#erp.erp-sidebar-collapsed.erp-mobile-open>.erp-sidebar{
