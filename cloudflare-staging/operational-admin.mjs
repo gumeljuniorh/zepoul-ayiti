@@ -23,6 +23,7 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
  const responsePromise=fetch('/api/admin/'+key+query,{credentials:'same-origin',cache:'no-store'});
  const auxiliaryPath=key==='production'?'/api/admin/farm-inputs?view=production':key==='orders'&&typeof getWriteHeaders==='function'?'/api/admin/quotes?tariff=1':null;
  const auxiliary=auxiliaryPath?fetch(auxiliaryPath,{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null):Promise.resolve(null);
+ const feedPlanResponse=key==='production'?fetch('/api/admin/production?action=feed-plan',{credentials:'same-origin',cache:'no-store'}).then(async r=>r.ok?r.json():null).catch(()=>null):null;
  const response=await responsePromise;
  if(!response.ok)throw Error('access or service unavailable');
  const data=await response.json();if(data.success!==true||!Array.isArray(data.records))throw Error('invalid response');
@@ -37,7 +38,7 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
   const today=dateHT(),row=data.records.find(x=>x.day===today),recorded=row?.active_hens!=null,feed=recorded&&Number.isSafeInteger(row.feed_grams)?row.feed_grams:null;
   const overview=node('section','');overview.className='zp-production-today';
   overview.append(node('h3','Aujourd’hui · '+dateFR(today)),stockCards([['Poules vivantes',Number.isSafeInteger(data.flock?.current?.after_count)?stockNum.format(data.flock.current.after_count):'À confirmer'],['Œufs commercialisables',Number.isSafeInteger(row?.saleable_eggs)?commercialCaisses(row.saleable_eggs):'Non saisi'],['Aliments consommés',feed===null?'Non saisi':new Intl.NumberFormat('fr-HT',{maximumFractionDigits:3}).format(feed/1000)+' kg'],['Suivi de l’élevage',recorded?'Enregistré':'À enregistrer']]));
-  const feedTarget=node('section','');feedTarget.className='zp-admin-card';overview.append(feedTarget);await renderFeedPlan(feedTarget,{getWriteHeaders,isDirector});
+  const feedTarget=node('section','');feedTarget.className='zp-admin-card';overview.append(feedTarget);await renderFeedPlan(feedTarget,{getWriteHeaders,isDirector,initial:await feedPlanResponse});
   if(recorded&&['exception','legacy'].includes(row.feed_trace_state)){const warning=node('p',row.feed_trace_state==='exception'?'Alimentation du jour : exception à contrôler. Coût complet non confirmé.':'Alimentation du jour : historique non rapproché.');warning.className='zp-visible-warning';root.append(warning);}
   const daily=node('section','');daily.className='zp-daily-entry';daily.append(node('h3','Opérations du jour'));root.append(overview,daily);
   if(typeof getWriteHeaders==='function'){
@@ -257,13 +258,13 @@ export async function renderInventoryHistory(root,{view='daily'}={}){
  form.onsubmit=e=>{e.preventDefault();load(0)};prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);await Promise.all([load(),depotReady]);
 }
 
-async function renderFeedPlan(root,{getWriteHeaders,isDirector}){
+async function renderFeedPlan(root,{getWriteHeaders,isDirector,initial}){
  const api='/api/admin/production?action=feed-plan',fmt=n=>new Intl.NumberFormat('fr-HT',{maximumFractionDigits:3}).format(n/1000)+' kg';
  root.replaceChildren(node('h3','Ration alimentaire du jour'));
  const status=node('p','');status.setAttribute('role','status');root.append(status);
  try{
-  const r=await fetch(api,{credentials:'same-origin',cache:'no-store'}),d=await r.json();
-  if(!r.ok||!d.success||!Array.isArray(d.rows)||!Array.isArray(d.policies))throw Error();
+  const d=initial===undefined?await fetch(api,{credentials:'same-origin',cache:'no-store'}).then(async r=>r.ok?r.json():null):initial;
+  if(!d?.success||!Array.isArray(d.rows)||!Array.isArray(d.policies))throw Error();
   root.append(stockCards([['Quantité à distribuer',Number.isSafeInteger(d.totalGrams)?fmt(d.totalGrams):'À configurer / effectif à confirmer'],['Quantité réellement distribuée',Number.isSafeInteger(d.actualGrams)?fmt(d.actualGrams):'Non saisie'],['Écart réel − cible',Number.isSafeInteger(d.actualGrams)&&Number.isSafeInteger(d.totalGrams)?fmt(d.actualGrams-d.totalGrams):'—']]));
   if(d.rows.length)root.append(stockTable(['Poulailler','Poules vivantes','Ration g/poule','Cible quotidienne'],d.rows.filter(x=>x.hens>0||x.scope!=='all').map(x=>[x.name,x.hens,x.gramsPerHen??'À configurer',Number.isSafeInteger(x.grams)?fmt(x.grams):'—'])));
   root.append(node('p','La ration est une prévision. Seule la distribution réellement confirmée dans le suivi quotidien déduit le stock.'));
