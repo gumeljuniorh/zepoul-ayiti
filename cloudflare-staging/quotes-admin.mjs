@@ -1,3 +1,4 @@
+import {mountInlineCustomer} from './commercial-admin.mjs';
 import {openPdfPreview} from '../verification/pdf-preview.mjs';
 const el=(tag,text='')=>{const e=document.createElement(tag);e.textContent=text;return e};
 const api='/api/admin/quotes',money=c=>new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG',currencyDisplay:'code'}).format(c/100);
@@ -56,15 +57,15 @@ export async function renderQuotes(root,{onConverted,initialReference="",initial
  q.oninput=()=>{selected='';clearTimeout(timer);++run;customer.disabled=true;save.disabled=true;customer.replaceChildren();timer=setTimeout(customers,250)};findCustomer.onclick=customers;q.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();customers()}};customer.onchange=()=>{selected=customer.value;message.textContent=customer.value?'Client sélectionné : '+customer.selectedOptions[0].textContent:'Sélectionnez un client.'};
  const amounts=()=>{const n=Number(qty.value),p=cents(price.value);return Number.isSafeInteger(n)&&n>0&&n<=10000000&&Number.isSafeInteger(p)&&p>0&&n*p<=1e12?{caisses:n,price_centimes:p}:null};
  const refresh=()=>{const a=amounts();total.textContent=a?'Total : '+money(a.caisses*a.price_centimes):'Indiquez une quantité entière et un prix positif (2 décimales maximum).'};qty.oninput=price.oninput=refresh;
- form.append(el('h3','Nouveau devis'),label('Rechercher un client par nom ou téléphone',q),findCustomer,label('Client',customer),label('Quantité de caisses',qty),label('Prix par caisse (HTG)',price),total,optional,save,convert,close,message,draftStatus);editor.replaceChildren(form);
- close.textContent='Retour';close.onclick=async()=>{if(busy)return;close.disabled=true;try{await saveDraft();clearTimeout(timer);++run;editor.replaceChildren();}catch(e){message.textContent=e.message;}finally{close.disabled=false;}};
+ form.append(el('h3','Nouveau devis'),label('Rechercher un client par nom ou téléphone',q),findCustomer,label('Client',customer),label('Quantité de caisses',qty),label('Prix par caisse (HTG)',price),total,optional,save,convert,close,message,draftStatus);const entry=el('section');editor.replaceChildren(entry,form);const inline=mountInlineCustomer(entry,{getWriteHeaders,canOpen:()=>!busy&&!pending,onCreated:row=>{clearTimeout(timer);++run;q.value=row.name;selected=row.id;const option=el('option',row.name+(row.contact?' · '+row.contact:''));option.value=row.id;customer.replaceChildren(option);customer.disabled=false;customer.value=row.id;save.disabled=false;message.textContent='Nouveau client enregistré et sélectionné : '+row.name;customer.focus();saveDraft().catch(()=>{});}});
+ close.textContent='Retour';close.onclick=async()=>{if(busy||inline.isOpen())return;close.disabled=true;try{await saveDraft();clearTimeout(timer);++run;editor.replaceChildren();}catch(e){message.textContent=e.message;}finally{close.disabled=false;}};
  form.addEventListener('input',()=>{if(!pending&&!busy)saveDraft().catch(()=>{});});
  form.addEventListener('change',()=>{if(!pending&&!busy)saveDraft().catch(()=>{});});
  if(pending){const option=el('option','Client du devis en cours de confirmation');option.value=selected;customer.append(option);customer.value=selected;lock(true);message.textContent=pending.mode==='convert'?'Conversion précédente à reprendre avec les mêmes données.':'Émission précédente à vérifier. Reprenez avec les mêmes données.';}
  else customers();
  refresh();
  form.onsubmit=async e=>{
-  e.preventDefault();const a=amounts();if(busy||(!pending&&save.disabled))return;
+  e.preventDefault();const a=amounts();if(busy||(!pending&&save.disabled))return;if(inline.isOpen()){message.textContent='Terminez ou fermez la création du client.';return;}
   const immediate=pending?pending.mode==='convert':e.submitter===convert;
   if(immediate&&!canConvert){message.textContent='Autorisation de conversion requise.';return;}
   if(!selected||(!pending&&(customer.disabled||!customer.value))){message.textContent='Sélectionnez un client dans les résultats de recherche.';return;}
