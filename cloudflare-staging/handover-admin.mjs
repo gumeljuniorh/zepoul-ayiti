@@ -44,7 +44,10 @@ export function mountHandover(root,{getWriteHeaders,order,onDone}={}){
  try{
  const headers=new Headers(await getWriteHeaders());headers.set("Content-Type","application/json");
  const response=await fetch("/api/admin/handover",{method:"POST",credentials:"same-origin",headers,body:JSON.stringify({...payload,id:pending.id})});
- const result=await response.json();if(!response.ok||result.success!==true)throw Error("remise non confirmée");
+ const result=await response.json();if(!response.ok||result.success!==true){
+ const messages={signed_valid_invoice_required:"La facture de remise doit être authentifiée et valide. Revenez au dossier de la commande pour autoriser la remise.",handover_not_confirmed:"Remise non enregistrée : contrôle de paiement, de stock ou de facture. Vérifiez le dossier avant de réessayer.",handover_unavailable:"Service de remise indisponible. Réessayez sans modifier les données."};
+ status.textContent=messages[result.error]||(response.status===403?"Session MFA ou droit de remise requis.":"Remise non confirmée. Vérifiez la commande ou réessayez sans modifier les données.");return;
+ }
  status.textContent="Remise enregistrée : "+(result.handover.display_reference||'confirmée');pending=null;form.reset();if(onDone)await onDone();else if(!order)await load(offset);
  }catch{status.textContent="Remise non confirmée. Vérifiez la commande ou réessayez sans modifier les données.";}finally{button.disabled=!order&&!selection;}
  });root.replaceChildren(...(order?[form]:[picker,form]));if(!order)load(0);
