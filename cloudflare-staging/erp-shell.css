@@ -397,3 +397,74 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
  #erp>.erp-mobile-nav button[aria-expanded=true]{color:var(--gold)}
  #erp .zp-stock-nav button,#erp .erp-accounting-tabs button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
 }
+
+
+/* ZEPOUL AYITI — institutional screen design system.
+   Screen presentation only: all permissions, form controls, data, PDF and print layouts remain intact. */
+@media screen {
+ :root{--navy:#225745;--navy-dark:#123d31;--gold:#d3a33a;--bg:#f4f7f5;--surface:#fff;--ink:#192c25;--rule:#dce5df;--muted:#53665d;--accent:#28694f;--erp-focus:#25794f;--erp-hover:#f0f7f2;--erp-radius:10px}
+ body{background:var(--bg)}
+ body:has(#erp>.erp-sidebar) .top{min-height:68px;background:#fff;color:var(--ink);border-bottom:1px solid var(--rule);box-shadow:0 2px 8px #193b2910}
+ .top a{font-weight:600;text-decoration:none}.top a:hover{text-decoration:underline}
+ #erp>.erp-sidebar{background:#123d31;color:#f2f7f3;padding:20px 12px;gap:3px}
+ #erp .erp-brand{padding:8px 0 22px;margin-bottom:8px;border-bottom:1px solid #ffffff22;gap:5px}
+ #erp .erp-brand img{border-radius:10px;background:white;object-fit:contain}
+ #erp .erp-brand strong{font-size:1.1rem;letter-spacing:.025em}
+ #erp .erp-brand small{color:#b7cfc2}
+ #erp>.erp-sidebar>button{color:#edf5ef;min-height:43px;border-radius:8px;font-size:.88rem;font-weight:500}
+ #erp>.erp-sidebar>button:hover:not(:disabled){background:#ffffff13}
+ #erp>.erp-sidebar>button[aria-pressed=true]{background:#30624f;color:#fff;font-weight:700;box-shadow:inset 3px 0 #c8e4cf}
+ #erp>.erp-sidebar>button:focus-visible{outline:2px solid #c8e4cf;outline-offset:1px}
+ #erp>.erp-sidebar .erp-collapse{justify-content:center;width:36px;color:#c4dccd}
+ #erp>.erp-session-identity{font-size:.81rem;color:var(--muted);margin-bottom:16px;letter-spacing:.01em}
+ #erp>.erp-main-panel>div{max-width:1320px;margin-inline:auto}
+ #erp>.erp-main-panel h2{font-weight:720;color:var(--ink);letter-spacing:-.035em;font-size:clamp(1.5rem,2.3vw,2.05rem);margin-bottom:14px}
+ #erp>.erp-main-panel h3{font-weight:650;color:var(--ink);letter-spacing:-.015em}
+ #erp .zp-task-home{max-width:1320px}
+ #erp .zp-task-home>p{color:var(--muted);margin:0 0 20px}
+ #erp .zp-task-home>.erp-kpis{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+ #erp .zp-task-home>.erp-kpis>button{display:flex;align-items:center;gap:14px;text-align:left;min-height:88px;padding:18px;background:white;border:1px solid var(--rule);border-radius:var(--erp-radius);color:var(--ink);font-size:.95rem;font-weight:650;box-shadow:0 2px 5px #183d2c08}
+ #erp .zp-task-home>.erp-kpis>button svg{width:40px;height:40px;padding:10px;background:#eaf3ed;color:#28694f;border-radius:9px}
+ #erp .zp-task-home>.erp-kpis>button:hover:not(:disabled){background:#f5faf6;border-color:#86b19a;box-shadow:0 3px 12px #183d2c0c}
+ #erp .zp-stock-nav{gap:8px;padding-bottom:14px;border-color:var(--rule)}
+ #erp .zp-stock-nav button{background:#fff;border-radius:8px;border-color:var(--rule);font-weight:600;color:var(--navy)}
+ #erp .zp-stock-nav button[aria-current=page],#erp .erp-accounting-tabs button[aria-selected=true]{background:#225745!important;border-color:#225745!important;color:#fff!important}
+ #erp :is(.erp-kpis article,.erp-report-detail,.zp-stock-form,.zp-quote-card,.zp-admin-card,.zp-cash-summary,.zp-cash-deposits,.zp-pilotage-metric,.erp-chart-card,.records article,.operation){border-radius:var(--erp-radius);border-color:var(--rule);box-shadow:0 2px 6px #183d2c08}
+ #erp .zp-pilotage-primary{background:#123d31;border-color:#123d31;border-top-color:#d3a33a}
+ #erp .erp-main-panel :is(input,select,textarea):not([type=checkbox]):not([type=radio]){border-color:#bfcfc4;border-radius:8px;background:#fff;min-height:42px}
+ #erp .erp-main-panel form [readonly]{background:#eff4f0}
+ #erp .erp-main-panel form label{font-weight:550;color:#33473c}
+ #erp .erp-main-panel :is(input,select,textarea,button,a,summary):focus-visible{outline:2px solid var(--erp-focus);outline-offset:2px}
+ #erp section button{border-radius:8px;font-weight:600}
+ #erp section button:hover:not(:disabled){background:var(--erp-hover);border-color:#85ab95}
+ #erp section button[type=submit],#erp section button[data-next-step]:not(:disabled),#erp section .erp-primary{background:#225745;border-color:#225745;color:#fff}
+ #erp section button[type=submit]:hover:not(:disabled),#erp section .erp-primary:hover:not(:disabled){background:#174733;border-color:#174733;color:white}
+ #erp .erp-main-panel button:disabled{opacity:.55}
+ #erp .erp-main-panel .table-wrap{border-radius:var(--erp-radius);background:white}
+ #erp .erp-main-panel table th{background:#eaf1ec;color:#294e3b;font-weight:650}
+ #erp .erp-main-panel table td{border-color:#e3ebe5;line-height:1.45}
+ #erp .erp-main-panel .table-wrap tbody tr:nth-child(even){background:#f8faf8}
+ #erp .erp-main-panel .table-wrap tbody tr:hover{background:#edf5ef}
+ #erp .erp-flow [data-state=current]{background:#e1efe5;color:#20553d;border-color:#87b69a}
+ #erp .erp-flow [data-state=done]{background:#eaf7ed;color:#166534}
+ #erp .daily-tasks{background:#fff;border:1px solid var(--rule);border-radius:var(--erp-radius);padding-inline:14px}
+ #erp .daily-tasks:empty{padding:0;border:0}
+ #erp .daily-tasks .erp-task-row:last-child{border-bottom:0}
+ #erp .erp-task-row button{border-color:#c9d9ce}
+ #erp .zp-focus-operation[open]>summary{background:#eaf3ed}
+ #erp .zp-order-card .zp-order-amounts{background:#f3f7f4}
+ #erp .erp-mobile-nav button[aria-pressed=true]{color:#d2efd9;background:#30624f;border-radius:8px}
+}
+@media screen and (min-width:761px){
+ #erp:not(.erp-sidebar-collapsed):has(>.erp-sidebar){padding:28px clamp(20px,2.6vw,42px)}
+ #erp.erp-sidebar-collapsed>.erp-sidebar>button:not(.erp-collapse){font-size:0;gap:0;justify-content:center}
+}
+@media screen and (max-width:760px){
+ body:has(#erp>.erp-sidebar) .top,body:has(#erp.erp-sidebar-collapsed) .top{background:#123d31;color:white}
+ #erp .zp-task-home>.erp-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ #erp .zp-task-home>.erp-kpis>button{min-height:86px;flex-direction:column;align-items:flex-start;gap:8px;padding:12px;font-size:.83rem;overflow-wrap:anywhere}
+ #erp .zp-task-home>.erp-kpis>button svg{width:32px;height:32px;padding:7px}
+ #erp>.erp-mobile-nav{background:#123d31;box-shadow:0 -3px 16px #123d311e}
+ #erp>.erp-mobile-nav button{min-height:48px}
+ #erp .erp-main-panel form :is(input,select,textarea){font-size:16px}
+}
