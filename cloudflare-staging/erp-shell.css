@@ -377,3 +377,23 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
 .zp-pilotage-metric>p,.zp-pilotage-metric>small{display:block;margin:0 0 3pt;font-size:8pt}
 .zp-pilotage-metric>strong{display:block;font-size:12pt}
 }
+
+/* Mobile menu parity: keep all permitted sections readable, scrollable and tappable. */
+#erp .erp-mobile-close,#erp>.erp-mobile-backdrop{display:none}
+@media screen and (max-width:760px){
+ #erp:has(>.erp-sidebar),#erp.erp-sidebar-collapsed{padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+ #erp.erp-mobile-open>.erp-sidebar,#erp.erp-sidebar-collapsed.erp-mobile-open>.erp-sidebar{
+  display:flex;position:fixed;inset:0 auto calc(78px + env(safe-area-inset-bottom,0px)) 0;
+  width:min(340px,94vw);max-width:100%;height:auto;min-height:0;padding:calc(10px + env(safe-area-inset-top,0px)) 12px 16px;
+  overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;box-shadow:none;z-index:14;
+ }
+ #erp.erp-mobile-open>.erp-sidebar>*{flex:0 0 auto}
+ #erp.erp-mobile-open>.erp-sidebar>button:not(.erp-collapse){font-size:.95rem;justify-content:flex-start;gap:10px;white-space:normal;min-height:48px}
+ #erp.erp-mobile-open>.erp-sidebar .erp-brand strong,#erp.erp-mobile-open>.erp-sidebar .erp-brand small{display:block}
+ #erp.erp-mobile-open>.erp-sidebar .erp-mobile-close{display:flex;position:sticky;top:0;z-index:1;background:var(--navy-dark);border:1px solid #8193a5}
+ #erp.erp-mobile-open>.erp-mobile-backdrop:not([hidden]){display:block;position:fixed;inset:0;border:0;border-radius:0;padding:0;background:#09223866;z-index:13}
+ #erp>.erp-mobile-nav{z-index:15;min-height:64px;align-items:stretch;padding-bottom:max(7px,env(safe-area-inset-bottom,0px))}
+ #erp>.erp-mobile-nav button{flex:1 1 0;min-width:0;white-space:normal;line-height:1.15;overflow-wrap:anywhere}
+ #erp>.erp-mobile-nav button[aria-expanded=true]{color:var(--gold)}
+ #erp .zp-stock-nav button,#erp .erp-accounting-tabs button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+}
