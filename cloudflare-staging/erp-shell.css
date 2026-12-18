@@ -447,3 +447,30 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
  #erp>.erp-mobile-nav button{min-height:48px}
  #erp .erp-main-panel form :is(input,select,textarea){font-size:16px}
 }
+
+/* Unified Workspace — staging candidate. Screen only; no PDF/print changes. */
+@media screen {
+ :root{--navy:#20583e;--navy-dark:#112f25;--bg:#f5f6f3;--rule:#dce5de;--ink:#1c2c25;--muted:#52665a;--erp-radius:9px;--erp-hover:#edf5ef}
+ #erp>.erp-sidebar{background:#112f25;padding-block:20px;gap:5px}
+ #erp>.erp-sidebar>button[aria-pressed=true]{background:#285b43;box-shadow:inset 3px 0 #a8d3b2}
+ #erp>.erp-sidebar>button{line-height:1.4;min-height:46px}
+ #erp>.erp-main-panel>div{max-width:1480px}
+ #erp .zp-workspace-operations{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 24px;padding:14px;background:white;border:1px solid var(--rule);border-radius:var(--erp-radius)}
+ #erp .zp-workspace-operations>button{background:#fff;border:1px solid var(--rule);color:var(--navy);min-height:42px;text-align:left;white-space:normal;flex:0 1 auto;max-width:100%;overflow-wrap:anywhere}
+ #erp .zp-workspace-operations>button.zp-workspace-primary{background:#20583e;border-color:#20583e;color:white}
+ #erp .zp-workspace-operations>button.zp-workspace-primary:hover:not(:disabled){background:#153d2b;color:white}
+ #erp .erp-flow{gap:6px 8px;align-items:stretch}
+ #erp .erp-flow li{border-radius:6px;flex:1 1 auto;text-align:center;min-width:0;overflow-wrap:anywhere}
+ #erp .erp-main-panel .table-wrap{overscroll-behavior-x:contain}
+ #erp .erp-main-panel form :is(input,select,textarea):not([type=checkbox]):not([type=radio]){min-height:44px}
+ #erp .erp-main-panel button:focus-visible{outline-offset:3px}
+}
+@media screen and (max-width:760px){
+ #erp>.erp-mobile-nav{background:#112f25}
+ #erp .zp-workspace-operations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px;margin-bottom:18px}
+ #erp .zp-workspace-operations>button{min-width:0;min-height:44px;width:100%}
+ #erp .zp-workspace-operations>button.zp-workspace-primary{grid-column:1/-1}
+ #erp .erp-flow li{flex:1 1 42%;min-height:36px}
+}
+@media screen and (max-width:360px){#erp .zp-workspace-operations{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){#erp *{scroll-behavior:auto!important}}
