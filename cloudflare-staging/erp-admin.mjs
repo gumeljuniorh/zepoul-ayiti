@@ -246,7 +246,7 @@ export async function mountERP(root,{getWriteHeaders}={}){
   const tabs=node('nav');tabs.className='zp-stock-nav';tabs.setAttribute('aria-label','Production · accès associés');
   
   if(modules.has('farm-inputs')&&permissions.has('finance.write'))tabs.append(action('Achats de poules',()=>select('farm-inputs',{tab:'flock'})));
-  if(tabs.childElementCount)target.append(tabs);
+  if(tabs.childElementCount)target.before(tabs);
  }
  if(key==='orders'&&Number.isSafeInteger(options.caisses)&&options.caisses>0){const field=target.querySelector('input[name=caisses]');if(field){field.value=String(options.caisses);field.dispatchEvent(new Event('input'));}}
  if(options.returnToControls&&modules.has('internal-controls'))target.prepend(action('Retour aux contrôles · Actualiser',()=>select('internal-controls')));
@@ -270,7 +270,9 @@ export async function mountERP(root,{getWriteHeaders}={}){
  }
  if(parentSection&&options.workspaceLanding&&['sales','production','stocks','accounting','audit','administration'].includes(parentSection[0])){
   const queue=node('details');queue.className='zp-unified-queue erp-report-detail';queue.append(node('summary','Dossiers et contrôles à traiter'));const body=node('div');queue.append(body);panel.append(queue);
-  const scoped=new Map(parentSection[2].filter(k=>modules.has(k)).map(k=>[k,modules.get(k)]));let loaded=false;
+  const scoped=new Map(parentSection[2].filter(k=>modules.has(k)).map(k=>[k,modules.get(k)]));
+  if(parentSection[0]==='audit'&&modules.has('dashboard'))scoped.set('dashboard',modules.get('dashboard'));
+  let loaded=false;
   queue.addEventListener('toggle',()=>{if(queue.open&&!loaded&&queue.isConnected){loaded=true;sectionTasks(body,scoped,permissions,select,session.staff.role==='director',dispose=>{disposeSection=dispose;}).catch(()=>{if(body.isConnected)body.textContent='Contrôles indisponibles.';});}});
  }
  if(options.lot){
