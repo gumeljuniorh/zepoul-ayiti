@@ -602,3 +602,36 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
  #erp .zp-unified-client-link{width:100%;min-height:44px}
  #erp .zp-production-workspace .zp-collection-form{grid-template-columns:minmax(0,1fr)}
 }
+
+/* Staging UX refinement: compact contextual controls and one continuous production surface.
+   Presentation only. Keep all form fields, permissions, focus, and print layouts intact. */
+@media screen {
+ #erp>.erp-main-panel>.zp-unified-toolbar{justify-content:flex-start;flex-wrap:wrap;gap:10px 16px}
+ #erp .zp-unified-heading{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+ #erp .zp-unified-picker{flex:0 1 auto;min-width:0}
+ #erp .zp-unified-picker select{max-width:100%;min-width:0}
+ #erp .zp-unified-client-link{min-height:44px}
+ #erp .zp-production-workspace>.zp-daily-entry>.zp-production-operation{border:0;border-radius:0;box-shadow:none;background:transparent;padding:12px 0;margin:0;max-width:none}
+ #erp .zp-production-workspace>.zp-daily-entry>.zp-production-operation:not(:first-of-type){border-top:1px solid var(--rule)}
+ #erp .zp-production-workspace>.zp-daily-entry>.zp-production-operation>h3{margin:0 0 10px}
+ #erp .zp-production-workspace>.zp-daily-entry>.zp-production-operation form{margin-bottom:0}
+ #erp .zp-production-workspace .zp-collection-form>button[type=submit]{width:100%;justify-self:stretch}
+ #erp .zp-production-today .erp-kpis article{min-width:0;overflow-wrap:anywhere}
+ #erp .zp-unified-content .zp-unified-register-picker>summary{min-height:44px;display:list-item;align-content:center;overflow-wrap:anywhere}
+}
+@media screen and (min-width:761px) and (max-width:1000px){
+ #erp .zp-unified-picker{flex:1 1 100%}
+ #erp .zp-unified-picker select{flex:1 1 auto;width:auto}
+ #erp .zp-production-workspace .zp-collection-form{grid-template-columns:minmax(0,1fr)}
+}
+@media screen and (max-width:760px){
+ #erp>.erp-main-panel>.zp-unified-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px;padding:8px 12px}
+ #erp .zp-unified-toolbar>.zp-unified-heading{grid-column:1/-1}
+ #erp .zp-unified-toolbar:has(>.zp-unified-client-link)>.zp-unified-heading{grid-column:1;grid-row:1}
+ #erp .zp-unified-toolbar>.zp-unified-client-link{grid-column:2;grid-row:1;width:auto;min-height:44px;padding-inline:12px}
+ #erp .zp-unified-toolbar>.zp-unified-picker{grid-column:1/-1;margin:0}
+ #erp .zp-unified-toolbar .zp-unified-picker select{width:100%;min-height:44px}
+ #erp .zp-production-workspace>.zp-daily-entry>.zp-production-operation{padding:10px 0}
+ #erp>.erp-mobile-nav button{line-height:1.2;overflow-wrap:anywhere}
+ #erp>.erp-mobile-nav button[aria-pressed=true]{background:#285b43;border-radius:6px}
+}
