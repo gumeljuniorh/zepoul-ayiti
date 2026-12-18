@@ -48,3 +48,31 @@ test('a saved direct order keeps its confirmation and opens the exact draft',asy
   dom.window.close();
  }
 });
+
+test('Nouveau devis focuses the open editor and keeps the quantity already entered',async()=>{
+ const {renderQuotes}=await import('../cloudflare-staging/quotes-admin.mjs');
+ const require=createRequire(process.env.ZEPOUL_ERP_TEST_DEPS||'/tmp/zepoul-erp-ui-tests/package.json');
+ const {JSDOM}=require('jsdom');
+ const dom=new JSDOM('<main></main>');
+ const restore={document:globalThis.document,fetch:globalThis.fetch};
+ globalThis.document=dom.window.document;
+ globalThis.fetch=async path=>Response.json(path.startsWith('/api/admin/customers')
+   ?{success:true,rows:[]}
+   :{success:true,rows:[],defaultPriceCentimes:50000});
+ try{
+  const root=document.querySelector('main');
+  await renderQuotes(root,{canWrite:true,startOpen:true});
+  const create=[...root.querySelectorAll('button')].find(button=>button.textContent==='Nouveau devis');
+  const quantity=root.querySelector('input[name=caisses]');
+  assert.ok(quantity);
+  quantity.value='7';
+  create.focus();
+  create.click();
+  assert.equal(document.activeElement,root.querySelector('input[name=customer_search]'));
+  assert.equal(root.querySelector('input[name=caisses]'),quantity);
+  assert.equal(quantity.value,'7');
+ }finally{
+  Object.assign(globalThis,restore);
+  dom.window.close();
+ }
+});
