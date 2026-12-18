@@ -8,7 +8,7 @@ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'})
 const screens={
  inventory:{module:'operational-admin',call:"renderOperational(root,'inventory')",fn:'renderOperational',heading:'Inventaire général',required:['Disponible à la vente','Stock physique enregistré','Aliment pondeuse test','Médicament test']},
  depot:{module:'farm-inputs',call:"renderFarmInputs(root,{permissions:new Set(['stock.read'])})",fn:'renderFarmInputs',heading:'Stocks et approvisionnements',required:['Dépôt','Cheptel']},
- quotes:{module:'quotes-admin',call:"renderQuotes(root,{canWrite:true})",fn:'renderQuotes',heading:'Devis',required:['Nouveau devis','Rechercher les devis','Aucun devis.']},
+ quotes:{module:'quotes-admin',call:"renderQuotes(root,{canWrite:true})",fn:'renderQuotes',heading:'Devis et commande',required:['Nouveau devis','Rechercher les devis','Aucun devis.']},
  customers:{module:'commercial-admin',call:"renderCommercial(root,'customers',{getWriteHeaders:async()=>({})})",fn:'renderCommercial',heading:'Clients',required:['Nouveau client','Rechercher','Effacer la recherche']},
  invoices:{module:'operational-admin',call:"renderOperational(root,'invoices')",fn:'renderOperational',heading:'Factures',required:['Filtrer','Effacer les filtres']},
  suppliers:{module:'operations-ui',call:"renderWorkspace(root,'suppliers',new Set(['commercial.read']))",fn:'renderWorkspace',heading:'Fournisseurs',required:['Rechercher un fournisseur','Aucun enregistrement.']},
@@ -26,13 +26,13 @@ const screens={
 test('responsive presentation and critical controls in isolated Chromium fixtures',async()=>{
  const browser=await chromium.launch({executablePath:process.env.ZEPOUL_CHROME,args:['--no-sandbox']});
  try{
- for(const width of [390,768,1280])for(const [key,screen] of Object.entries(screens)){
+ for(const width of [360,390,768,1024,1280,1440,1920])for(const [key,screen] of Object.entries(screens)){
   const page=await browser.newPage({viewport:{width,height:900}}),errors=[],writes=[],reads=[],loadedModules=[];
   page.on('pageerror',e=>errors.push(e.message));let draft=null,revision=0;
   await page.route('**/*',async route=>{
    const u=new URL(route.request().url()),p=u.pathname;
    if(u.hostname!=='erp-fixture.test')return route.abort();
-   if(p==='/erp')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="fr"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/erp-shell.css"></head><body><header class="top"><h1>ZEPOUL AYITI</h1><a>Déconnexion</a></header><main id="erp"><section class="erp-main-panel"><div id="screen"></div></section></main><script type="module">import {'+screen.fn+'} from "/'+screen.module+'.mjs";const root=document.querySelector('+JSON.stringify(key==='shell'?'#erp':'#screen')+');await '+screen.call+';root.dataset.ready="yes";</script></body></html>'});
+   if(p==='/erp')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="fr"><head><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/erp-shell.css"></head><body><header class="top"><h1>ZEPOUL AYITI</h1><a>Déconnexion</a></header><main id="erp"><section class="erp-main-panel"><div id="screen"></div></section></main><script type="module">import {'+screen.fn+'} from "/'+screen.module+'.mjs";const root=document.querySelector('+JSON.stringify(key==='shell'?'#erp':'#screen')+');await '+screen.call+';root.dataset.ready="yes";</script></body></html>'});
    if(/^\/[a-z0-9-]+\.(mjs|css)$/.test(p)){if(p.endsWith('.mjs'))loadedModules.push(p);return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(new URL('../cloudflare-staging'+p,import.meta.url))});}
    if(/^\/verification\/[a-z0-9-]+\.mjs$/.test(p))return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('..'+p,import.meta.url))});
    if(p==='/api/admin/collection-draft'){if(route.request().method()==='POST'){const body=route.request().postDataJSON();if(body.revision!==revision)return route.fulfill({status:409,json:{success:false}});draft=body.draft;revision++;}return route.fulfill({json:{success:true,revision,draft}});}
@@ -45,11 +45,12 @@ test('responsive presentation and critical controls in isolated Chromium fixture
    else if(p==='/api/admin/customers')data={...data,rows:[],nextOffset:null};
    else if(p==='/api/admin/invoices')data={...data,records:[]};
    else if(p==='/api/admin/settings')data={...data,defaults:{revision:1,quotePriceCentimes:50000,verifyMonths:6}};
-   else if(p==='/api/admin/dashboard')data={...data,scope:'selected_period',period:{from:today,to:today},metrics:{revenue_centimes:0,accounted_expense_centimes:0,recorded_result_centimes:0},controls:{}};
+   else if(p==='/api/admin/dashboard')data={...data,currency:'HTG',current:{physical_eggs:900,reserved_eggs:300,available_eggs:600,available_cartons:20},expense_breakdown:[],trends:[],scope:'selected_period',period:{from:today,to:today},metrics:{revenue_centimes:0,accounted_expense_centimes:0,recorded_result_centimes:0},controls:{}};
    else if(p==='/api/admin/order-policies'&&u.searchParams.get('summary')==='forecast')data={...data,asOf:today,estimateOnly:true,daysRecorded:0,averageSaleableEggs:null,feedAutonomyDays:null};
    else if(p==='/api/admin/order-policies'&&u.searchParams.get('summary')==='alerts')data={...data,asOf:today,readOnly:true,counts:{lowStock:0,expiredLots:0,lateDeliveries:0,supplierPayablesDue:0,missingProduction:0,feedExceptions:0}};
    else if(p==='/api/admin/order-policies'&&u.searchParams.get('summary')==='cost')data={...data,records:[]};
    else if(p==='/api/admin/statements')data={...data,currency:'HTG',rows:[]};
+   else if(p==='/api/admin/finance'&&u.searchParams.get('section')==='migration-readiness')data={...data,day:today,blockers:1,reviewCount:0,rows:[{id:'egg_unvalued',label:'Mouvements non valorisés · test',level:'blocker',status:'blocked',value:1}],balances:[],manualGates:['Vérifier le comptage physique']};
    else if(p==='/api/admin/finance')data={...data,from:today.slice(0,7)+'-01',to:today,account:'all',accounts:[],financial:{revenue:0,charges:0,cogs:0},previous:{revenue:0,charges:0},controls:{unvalued_movements:0,pending_postings:0},cashTrends:[],trends:[],expenses:[]};
    else if(p==='/api/admin/production')data={...data,records:[{day:today,active_hens:3000,feed_grams:330000,feed_trace_state:'exception',eggs:2400,saleable_eggs:2400,rejected:0}],collections:[],flock:{current:{after_count:3000},houses:[],lots:[],locations:[],totals:{}}};
    else if(p==='/api/admin/farm-inputs')data={...data,lots:[],issues:[],items:[{id:'feed-test',name:'Aliment pondeuse test',category:'feed',unit:'kg',on_hand_milli:250000,expired_milli:0,threshold_milli:50000},{id:'medicine-test',name:'Médicament test',category:'medicine',unit:'dose',on_hand_milli:20000,expired_milli:0,threshold_milli:5000}],suppliers:[{id:'supplier-1',name:'Ferme test'}],payments:[],flock:{after_count:3000},flockWrite:true,flockCoverage:{unattributed:3000},testFeed:[{id:'test-1',day:today,feed_grams:330000,reviewed_at:'2026-12-15T12:00:00Z'}]};
@@ -65,6 +66,8 @@ test('responsive presentation and critical controls in isolated Chromium fixture
    await page.goto('https://erp-fixture.test/erp'+(key==='shell'?'#production':''));
    await page.locator((key==='shell'?'#erp':'#screen')+'[data-ready=yes]').waitFor({timeout:10000});
    await page.getByRole('heading',{name:screen.heading,exact:true}).first().waitFor();
+   if(key==='accounting')await page.getByText('Registres · Vue d’ensemble',{exact:true}).click();
+   if(key==='depot')await page.getByText('Registres · Dépôt',{exact:true}).click();
    for(const label of screen.required)assert.ok(await page.getByText(label,{exact:true}).first().isVisible(),key+' '+width+' '+label);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),key+' horizontal overflow at '+width);
    if(key==='customers'){
@@ -82,7 +85,7 @@ test('responsive presentation and critical controls in isolated Chromium fixture
     assert.ok(await page.locator('[name=phone]').isVisible());
    }
    if(key==='production'){
-    assert.ok(await page.evaluate(()=>document.querySelector('.zp-production-today').compareDocumentPosition(document.querySelector('.zp-daily-entry'))&Node.DOCUMENT_POSITION_FOLLOWING));
+    assert.ok(await page.evaluate(()=>document.querySelector('.zp-daily-entry').compareDocumentPosition(document.querySelector('.zp-production-today'))&Node.DOCUMENT_POSITION_FOLLOWING));
     assert.ok(await page.locator('[name=collection_caisses]').isVisible());
     assert.ok(await page.locator('[name=feed_kg]').isVisible());
     assert.ok(await page.getByText('Mortalité et mouvements du cheptel',{exact:true}).isVisible());
@@ -118,38 +121,40 @@ test('responsive presentation and critical controls in isolated Chromium fixture
     assert.equal(await page.getByRole('tab',{name:'Dépôt'}).count(),0,'procurement must not repeat the depot');
     assert.equal(await page.getByText('Préouverture · anciennes données de test',{exact:true}).count(),0);
     await page.locator(width<=760?'[data-mobile-report=home]':'[data-report=home]').click();
-    await page.locator('.zp-task-home').getByRole('button',{name:'Production',exact:true}).click();
-    await page.getByRole('button',{name:'Poulaillers et lots de poules',exact:true}).click();
+    const openSection=async name=>{
+     if(width<=760)await page.locator('.erp-mobile-nav').getByRole('button',{name:'Plus'}).click();
+     await page.locator('.erp-sidebar').getByRole('button',{name,exact:true}).click();
+    };
+    const picker=page.locator('.zp-unified-picker select');
+    await openSection('Production');
+    await picker.selectOption({label:'Poulaillers et lots de poules'});
     await page.getByRole('heading',{name:'Poulaillers et lots de poules',exact:true}).waitFor();
     assert.equal(await page.getByRole('tab',{name:'Approvisionnement'}).count(),0);
     assert.equal(await page.locator('form[data-action=flock-purchase]').count(),0);
     assert.ok(await page.getByText('Préouverture · anciennes données de test',{exact:true}).isVisible());
     assert.equal(await page.getByText('Préouverture · anciennes données de test',{exact:true}).locator('..').getAttribute('open'),null);
     await page.locator(width<=760?'[data-mobile-report=home]':'[data-report=home]').click();
-    await page.getByRole('heading',{name:'Accueil',exact:true}).waitFor();
-    assert.equal(await page.locator('.dashboard-report').count(),0,'home is not a second dashboard');
+    await page.getByRole('heading',{name:'Tableau de bord',exact:true}).waitFor();
+    await page.locator('.zp-pilotage-current').waitFor();
+    assert.equal(await page.locator('.dashboard-report').count(),1,'single dashboard');
     assert.equal(await page.getByText('Actions rapides',{exact:true}).count(),0);
-    assert.equal(await page.locator('.zp-task-home form, .zp-task-home .daily-actions, .zp-task-home .daily-tasks').count(),0);
-    assert.ok(await page.locator('.zp-task-home').getByRole('button',{name:'Production',exact:true}).isVisible());
-    assert.ok(await page.locator('.zp-task-home').getByRole('button',{name:'Stocks et inventaire',exact:true}).isVisible());
+    assert.equal(await page.locator('.daily-actions, .daily-tasks').count(),0);
     assert.equal(await page.locator('.erp-sidebar details').count(),0);
-    await page.locator('.zp-task-home').getByRole('button',{name:'Stocks et inventaire',exact:true}).click();
-    await page.getByRole('heading',{name:'Stocks et inventaire',exact:true}).waitFor();
-    await page.locator('.erp-main-panel').getByRole('button',{name:'État des stocks',exact:true}).click();
+    await openSection('Stocks et approvisionnements');
+    assert.equal(await picker.inputValue(),'inventory');
     await page.getByRole('heading',{name:'Inventaire général',exact:true}).waitFor();
     await page.getByText('Aliment pondeuse test',{exact:true}).first().waitFor();
     assert.ok(await page.getByText('Médicament test',{exact:true}).first().isVisible());
     assert.equal(await page.locator('.erp-sidebar [data-report=section-stocks]').getAttribute('aria-pressed'),'true');
-    assert.ok(await page.getByRole('button',{name:'Retour · Stocks et inventaire',exact:true}).isVisible());
-    await page.getByRole('button',{name:'Retour · Stocks et inventaire',exact:true}).click();
-    await page.getByRole('button',{name:'Dépôt · articles et lots',exact:true}).click();
+    await picker.selectOption({label:'Dépôt · articles et lots'});
     await page.getByRole('heading',{name:'Dépôt · articles et lots',exact:true}).waitFor();
     assert.equal(await page.getByRole('tab',{name:'Approvisionnement'}).count(),0);
     assert.equal(await page.getByRole('tab',{name:'Cheptel'}).count(),0);
     assert.ok(await page.getByText('Aliment pondeuse test',{exact:true}).first().isVisible());
     await page.locator(width<=760?'[data-mobile-report=home]':'[data-report=home]').click();
-    await page.locator('.zp-task-home').getByRole('button',{name:'Rapports et audit',exact:true}).click();
-    await page.getByRole('heading',{name:'Rapports et audit',exact:true}).waitFor();
+    await openSection('Audit et contrôle');
+    await page.getByRole('heading',{name:'Mouvements non valorisés · test'}).waitFor();
+    await page.locator('.zp-unified-queue > summary').click();
     await page.getByText('Aucune tâche détectée dans les dossiers consultés.',{exact:true}).waitFor();
     assert.equal(reads.filter(p=>p.startsWith('/api/admin/order-policies?summary=')).length,0,'collapsed indicators must not fetch detailed reports');
     await page.getByText('Indicateurs de la section',{exact:true}).click();
