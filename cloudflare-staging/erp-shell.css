@@ -635,3 +635,28 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
  #erp>.erp-mobile-nav button{line-height:1.2;overflow-wrap:anywhere}
  #erp>.erp-mobile-nav button[aria-pressed=true]{background:#285b43;border-radius:6px}
 }
+
+/* Dashboard: a compact period filter, readable totals and clearly separated report sections.
+   All date inputs and report actions remain available. Screen only. */
+@media screen{
+ #erp .dashboard-report>form{max-width:none;gap:8px 12px;padding:12px;border:1px solid var(--rule);border-radius:8px;background:var(--surface)}
+ #erp .dashboard-report>form>label{flex:1 1 140px;min-width:0;max-width:none}
+ #erp .dashboard-report>form :is(input,select){width:100%;min-width:0;box-sizing:border-box}
+ #erp .dashboard-report>form>button[type=submit]{align-self:end;min-height:44px}
+ #erp .dashboard-report .zp-pilotage-grid-period>.zp-pilotage-metric{border-top:3px solid #20583e}
+ #erp .dashboard-report .zp-pilotage-metric>button{min-height:44px}
+ #erp .dashboard-report .zp-dashboard-controls>ul{padding-inline-start:20px;margin:6px 0}
+ #erp .dashboard-report>section>details>summary{line-height:1.4;min-height:44px;align-content:center;overflow-wrap:anywhere}
+}
+@media screen and (max-width:760px){
+ #erp .dashboard-report>form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px}
+ #erp .dashboard-report>form>label:first-child{grid-column:1/-1}
+ #erp .dashboard-report>form>label{min-width:0;width:100%}
+ #erp .dashboard-report>form>button[type=submit]{width:100%;justify-self:stretch}
+ #erp .dashboard-report>section>details{padding:8px 12px;margin-block:6px}
+ #erp .dashboard-report .zp-pilotage-metric>strong{max-width:100%}
+}
+@media screen and (max-width:360px){
+ #erp .dashboard-report>form{grid-template-columns:minmax(0,1fr)}
+ #erp .dashboard-report .zp-pilotage-grid-period{grid-template-columns:minmax(0,1fr)}
+}
