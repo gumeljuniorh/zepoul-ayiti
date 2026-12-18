@@ -61,6 +61,8 @@ function workspaceToolbar(group,key,modules,select,options={}){
  picker.value=key==='farm-inputs'&&options.tab==='flock'?'farm-inputs:flock':key;
  picker.onchange=()=>{if(picker.value==='farm-inputs:flock')select('farm-inputs',{tab:'flock'});else select(picker.value);};
  if(entries.length>1||id==='stocks'&&modules.has('farm-inputs')){control.append(picker);bar.append(heading,control);}else bar.append(heading);
+ // The customer directory is a frequently used commercial register, not a new permission.
+ if(id==='sales'&&key!=='customers'&&modules.has('customers')){const clients=action('Clients',()=>select('customers'));clients.className='zp-unified-client-link';bar.append(clients);}
  return bar;
 }
 function renderHome(root,modules,select){

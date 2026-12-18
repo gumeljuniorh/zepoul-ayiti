@@ -166,7 +166,7 @@ async function mountCollectionForm(root,getWriteHeaders,reload,history,houses=[]
  qty.type='number';qty.name='collection_caisses';qty.min='0';qty.max='33333333';qty.step='1';qty.required=true;qty.value='0';label.append(qty);for(const [i,name,max,l] of [[loose,'collection_loose',29,looseLabel],[rejected,'collection_rejected',1000000000,rejectLabel]]){i.type='number';i.name=name;i.min='0';i.max=String(max);i.step='1';i.value='0';i.required=true;l.append(i);}
  const house=node('select',''),houseLabel=node('label','Poulailler (si identifié)');house.name='collection_house';for(const [id,title] of [['','Non affecté / collecte mixte'],...houses.map(x=>[x.id,x.name])]){const o=node('option',title);o.value=id;house.append(o)}houseLabel.append(house);houseLabel.hidden=!houses.length;
  const refresh=()=>{const row=history.find(r=>r.day===date.value);total.textContent='Total commercialisable pour cette date : '+commercialCaisses(row?.saleable_eggs??0);};date.onchange=refresh;refresh();
- status.setAttribute('role','status');save.type='submit';form.append(dayLabel,houseLabel,label,looseLabel,rejectLabel,total,save,status);
+ status.setAttribute('role','status');save.type='submit';form.className='zp-collection-form';form.append(dayLabel,houseLabel,label,looseLabel,rejectLabel,total,save,status);
  root.append(form);
  const draftStatus=node('p','Chargement du brouillon…');draftStatus.setAttribute('role','status');form.append(draftStatus);
  const fields=[date,qty,loose,rejected,house],lock=v=>{for(const field of fields)field.disabled=v;};
