@@ -660,3 +660,43 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
  #erp .dashboard-report>form{grid-template-columns:minmax(0,1fr)}
  #erp .dashboard-report .zp-pilotage-grid-period{grid-template-columns:minmax(0,1fr)}
 }
+
+/* Unified register refinement: stock, finance, administration and configuration.
+   Screen presentation only. Preserve all controls and document/print layouts. */
+@media screen{
+ #erp .zp-stock-workspace .zp-stock-filters,#erp .erp-accounting .erp-accounting-filter{max-width:none;gap:8px 12px;min-width:0}
+ #erp .zp-stock-workspace .zp-stock-filters>label,#erp .erp-accounting .erp-accounting-filter>label{flex:1 1 145px;min-width:0;max-width:none}
+ #erp .erp-accounting .erp-accounting-filter :is(input,select),#erp .zp-stock-workspace .zp-stock-filters :is(input,select){min-width:0;width:100%;box-sizing:border-box}
+ #erp .erp-accounting .erp-accounting-filter button,#erp .zp-stock-workspace .zp-stock-filters button{min-height:44px}
+ #erp .zp-inventory-summary>.zp-pilotage-primary{border-top:3px solid #20583e}
+ #erp .zp-stock-tabs-content .zp-stock-actions>.zp-stock-form{margin:0;box-shadow:none}
+ #erp .zp-stock-tabs-content .zp-stock-actions>.zp-stock-form>h4{margin:0 0 10px}
+ #erp .erp-accounting{gap:10px}
+ #erp .erp-accounting .zp-unified-register-picker{margin:0}
+ #erp .erp-accounting .erp-accounting-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:12px;min-width:0}
+ #erp .erp-accounting .erp-accounting-totals span{min-width:0;overflow-wrap:anywhere}
+ #erp .erp-accounting .erp-accounting-totals strong{font-variant-numeric:tabular-nums}
+ #erp .erp-accounting-book tbody tr:nth-child(even):not(.erp-ac-transfer){background:#f5f8f5}
+ #erp .erp-accounting-book th,#erp .erp-accounting-book td{vertical-align:top}
+ #erp .erp-accounting-book td:nth-child(n+5){text-align:right;white-space:nowrap}
+ #erp .zp-admin-list .zp-admin-card{overflow-wrap:anywhere;box-shadow:none}
+ #erp .zp-admin-list .zp-admin-card>.zp-stock-form{margin:10px 0 0;padding:10px 0 0;border:0;border-top:1px solid var(--rule);border-radius:0;box-shadow:none}
+ #erp .zp-admin-workspace>.erp-report-detail,#erp .zp-admin-workspace>.zp-stock-form{box-shadow:none}
+ #erp .zp-admin-workspace .erp-report-detail>summary,#erp .zp-admin-workspace .zp-stock-form>summary{min-height:44px;align-content:center;line-height:1.4;overflow-wrap:anywhere}
+ #erp .zp-unified-content .erp-report-detail article h4,#erp .zp-unified-content article.erp-report-detail h4{margin:0 0 8px}
+ #erp .zp-unified-content article.erp-report-detail>button{min-height:44px;white-space:normal}
+}
+@media screen and (max-width:760px){
+ #erp .zp-stock-workspace .zp-stock-filters,#erp .erp-accounting .erp-accounting-filter{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #erp .erp-accounting>form.erp-accounting-filter>label:first-child{grid-column:1/-1}
+ #erp .zp-stock-workspace .zp-stock-filters>label,#erp .erp-accounting .erp-accounting-filter>label{min-width:0;width:100%}
+ #erp .zp-stock-workspace .zp-stock-filters>button,#erp .erp-accounting .erp-accounting-filter>button{width:100%;justify-self:stretch}
+ #erp .erp-accounting .erp-accounting-totals{position:static;grid-template-columns:repeat(2,minmax(0,1fr));padding:10px;gap:8px}
+ #erp .erp-accounting .erp-accounting-totals span:last-child{grid-column:1/-1;border-top:1px solid var(--rule);padding-top:8px}
+ #erp .zp-admin-list{grid-template-columns:minmax(0,1fr);gap:8px}
+ #erp .zp-admin-workspace .zp-stock-form>form{max-width:100%;min-width:0}
+ #erp .zp-unified-content article.erp-report-detail>button{width:100%;text-align:left}
+}
+@media screen and (max-width:360px){
+ #erp .zp-stock-workspace .zp-stock-filters,#erp .erp-accounting .erp-accounting-filter{grid-template-columns:minmax(0,1fr)}
+}
