@@ -80,9 +80,14 @@ test('responsive presentation and critical controls in isolated Chromium fixture
    if(key==='quotes'){
     await page.getByRole('button',{name:'Nouveau devis'}).click();
     assert.ok(await page.locator('[name=caisses]').isVisible());
+    assert.equal(await page.getByRole('heading',{name:'Registre des devis'}).isVisible(),false);
+    assert.ok(await page.getByRole('heading',{name:'Nouveau devis',exact:true}).isVisible());
     assert.equal(await page.locator('[name=phone]').isVisible(),false);
     await page.getByText('Coordonnées et livraison (facultatif)',{exact:true}).click();
     assert.ok(await page.locator('[name=phone]').isVisible());
+    await page.getByRole('button',{name:'Retour',exact:true}).click();
+    assert.ok(await page.getByRole('heading',{name:'Registre des devis'}).isVisible());
+    assert.equal(await page.locator('[name=caisses]').isVisible(),false);
    }
    if(key==='production'){
     assert.ok(await page.evaluate(()=>document.querySelector('.zp-daily-entry').compareDocumentPosition(document.querySelector('.zp-production-today'))&Node.DOCUMENT_POSITION_FOLLOWING));

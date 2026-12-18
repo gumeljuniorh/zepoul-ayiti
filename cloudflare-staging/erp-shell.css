@@ -543,7 +543,7 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
  #erp .zp-unified-content .zp-admin-card,#erp .zp-unified-charts{padding:12px}
 }
 
-/* Reference alignment: institutional density, sales split workspace and compact registers. */
+/* Reference alignment: institutional density and compact registers. */
 @media screen {
  #erp>.erp-sidebar{background:#103527}
  #erp>.erp-sidebar>button[aria-pressed=true]{background:#216b42;box-shadow:inset 3px 0 #a8d3b2}
@@ -552,7 +552,11 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
  #erp>.erp-main-panel>.zp-unified-toolbar{box-shadow:0 1px 4px #173b2710}
  #erp .zp-unified-content :is(.erp-kpis,.zp-pilotage-grid) article{box-shadow:0 1px 4px #173b2709}
  #erp .zp-unified-content .zp-unified-commercial-form{max-width:none;margin:0}
- #erp .zp-quote-workspace>.zp-unified-register{min-width:0}
+ #erp .zp-quote-workspace .zp-unified-register{min-width:0}
+ #erp .zp-quote-editor-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+ #erp .zp-quote-editor-header h2{margin:0;scroll-margin-top:72px}
+ #erp .zp-quote-editor-header button{min-height:44px}
+ #erp .zp-quote-editing ~ .zp-unified-queue{display:none}
  #erp .zp-quote-workspace .zp-quote-list{grid-template-columns:minmax(0,1fr);gap:8px}
  #erp .zp-quote-workspace .zp-quote-card{padding:12px 14px;box-shadow:none}
  #erp .zp-quote-workspace .zp-quote-card h3{font-size:.95rem}
@@ -566,18 +570,10 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
  #erp .zp-unified-content .erp-accounting-book th{font-size:.8rem}
  #erp .zp-unified-content .erp-accounting-book td{font-variant-numeric:tabular-nums}
 }
-@media screen and (min-width:1250px) {
- #erp .zp-quote-workspace{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);column-gap:16px;align-items:start}
- #erp .zp-quote-workspace>h2,#erp .zp-quote-workspace>p,#erp .zp-quote-workspace>details{grid-column:1/-1}
- #erp .zp-quote-workspace>button.erp-primary{grid-column:1;justify-self:start}
- #erp .zp-quote-workspace>.zp-quote-editor{grid-column:1;grid-row:4;min-width:0}
- #erp .zp-quote-workspace>.zp-unified-register{grid-column:2;grid-row:3/span 2;margin-top:0}
- #erp .zp-quote-workspace>.zp-unified-register .zp-stock-filters{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
-}
 @media screen and (max-width:760px) {
  #erp .zp-quote-workspace .zp-quote-card{padding:12px}
  #erp .zp-unified-content .zp-production-today .erp-kpis article{padding:10px}
- #erp .zp-quote-workspace>.erp-primary{width:100%}
+ #erp .zp-quote-register-view>.erp-primary{width:100%}
 }
 
 /* Compact operational workspace: layout only, preserving form order and all controls. */

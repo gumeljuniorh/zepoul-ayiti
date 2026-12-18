@@ -8,11 +8,11 @@ const button=text=>{const b=el('button',text);b.type='button';return b};
 const label=(text,input)=>{const l=el('label',text);l.append(input);return l};
 const cents=s=>{const m=/^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(s.trim());return m?Number(m[1])*100+Number((m[2]||'').padEnd(2,'0')):NaN};
 export async function renderQuotes(root,{onConverted,initialReference="",initialCaisses=null,getWriteHeaders,canWrite=false,isDirector=false,canConvert=isDirector,startOpen=false}={}){
- const status=el('p'),records=el('div'),editor=el('div'),search=el('input'),find=button('Rechercher les devis'),prev=button('Précédent'),next=button('Suivant');search.type='search';search.maxLength=200;status.setAttribute('role','status');
- root.classList.add('zp-quote-workspace');records.className='zp-quote-list';editor.className='zp-quote-editor zp-unified-entry';
+ const registerView=el('div'),draftEditor=el('section'),status=el('p'),records=el('div'),editor=el('div'),search=el('input'),find=button('Rechercher les devis'),prev=button('Précédent'),next=button('Suivant');search.type='search';search.maxLength=200;status.setAttribute('role','status');
+ registerView.className='zp-quote-register-view';root.classList.add('zp-quote-workspace');root.classList.remove('zp-quote-editing');draftEditor.className='zp-quote-editor zp-unified-entry';draftEditor.hidden=true;records.className='zp-quote-list';editor.className='zp-quote-editor zp-unified-entry';
  const filters=el('div');filters.className='zp-stock-filters';filters.append(label('Client ou référence du devis',search),find);
  const pagination=el('div');pagination.className='zp-stock-pagination';pagination.append(prev,next);
- const terms=el('details');terms.className='erp-report-detail';terms.append(el('summary','Informations sur les devis'),el('p','Validité : 48 h. PDF authentifié à l’émission. STAGING : sans valeur commerciale.'));const history=el('section');history.className='zp-unified-register';history.append(el('h3','Registre des devis'),filters,records,pagination);root.replaceChildren(el('h2','Devis et commande'),status,editor,history,terms);
+ const terms=el('details');terms.className='erp-report-detail';terms.append(el('summary','Informations sur les devis'),el('p','Validité : 48 h. PDF authentifié à l’émission. STAGING : sans valeur commerciale.'));const history=el('section');history.className='zp-unified-register';history.append(el('h3','Registre des devis'),filters,records,pagination);registerView.append(el('h2','Devis et commande'),editor,history,terms);root.replaceChildren(status,registerView,draftEditor);
  search.value=initialReference;let offset=0,query=initialReference,seq=0,defaultPrice=null;
  const showPreview=(id,name,expected)=>openPdfPreview(root,async()=>{const r=await fetch(api+'?pdf='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store'});if(!r.ok||!r.headers.get('content-type')?.startsWith('application/pdf'))throw Error('PDF indisponible');const bytes=await r.arrayBuffer();
  if(expected){
@@ -46,16 +46,17 @@ export async function renderQuotes(root,{onConverted,initialReference="",initial
    quoteDraft=value;draftRevision=d.revision;
   });draftQueue=run.catch(()=>{});return run;
  };
- if(canWrite){const create=button(quoteDraft?'Reprendre le brouillon':'Nouveau devis');create.className='erp-primary';root.insertBefore(create,editor);create.disabled=!draftReady;const retry=button('Recharger le brouillon');retry.hidden=draftReady;root.insertBefore(retry,editor);retry.onclick=async()=>{retry.disabled=true;try{await loadDraft();create.disabled=!draftReady;retry.hidden=draftReady;create.textContent=quoteDraft?'Reprendre le brouillon':'Nouveau devis';if(draftReady&&startOpen)create.click();}finally{retry.disabled=false;}};create.onclick=async event=>{
-  if(!draftReady||create.disabled)return;
-  const existing=editor.querySelector('.zp-unified-commercial-form');
-  if(existing){
-   const field=existing.querySelector('[name=customer_search]:not(:disabled)')||existing.querySelector('button[type=submit]:not([hidden]):not(:disabled)')||existing.querySelector('h3');
-   field.focus({preventScroll:true});
-   field.scrollIntoView?.({block:'center'});
-   return;
-  }
-if(!quoteDraft?.pending&&(!Number.isSafeInteger(defaultPrice)||defaultPrice<=0)){create.disabled=true;try{const response=await fetch(api+'?tariff=1',{credentials:'same-origin',cache:'no-store'});if(!response.ok)throw Error(response.status===401||response.status===403?'Accès au tarif refusé. Vérifiez votre session.':'Tarif indisponible (HTTP '+response.status+'). Réessayez.');const data=await response.json();if(data.success!==true||!Number.isSafeInteger(data.defaultPriceCentimes)||data.defaultPriceCentimes<=0)throw Error('Tarif officiel par caisse non configuré. Contactez la Direction.');defaultPrice=data.defaultPriceCentimes;status.textContent='';}catch(e){status.textContent=e.message||'Tarif indisponible. Réessayez.';return;}finally{create.disabled=false;}if(!root.isConnected||editor.querySelector('[name=caisses]'))return;}const form=el('form'),q=el('input'),findCustomer=button('Rechercher le client'),customer=el('select'),qty=el('input'),price=el('input'),total=el('p'),message=el('p'),save=el('button','Émettre le devis authentifié'),convert=el('button','Convertir en commande'),close=button('Fermer');convert.type='submit';convert.hidden=!canConvert;q.type='search';q.maxLength=200;q.name='customer_search';q.placeholder='Nom ou téléphone';customer.required=true;customer.disabled=true;customer.name='customer_id';qty.type='number';price.type='text';price.inputMode='decimal';price.maxLength=10;qty.name='caisses';price.name='price';qty.min='1';qty.max='10000000';qty.step='1';if(Number.isSafeInteger(initialCaisses)&&initialCaisses>0&&initialCaisses<=10000000)qty.value=String(initialCaisses);price.readOnly=true;if(defaultPrice!==null)price.value=(defaultPrice/100).toFixed(2);qty.required=price.required=true;save.type='submit';let run=0,pending=quoteDraft?.pending??null,timer=null,selected=quoteDraft?.customer_id??'',busy=false;
+ if(canWrite){const create=button(quoteDraft?'Reprendre le brouillon':'Nouveau devis');create.className='erp-primary';registerView.insertBefore(create,editor);create.disabled=!draftReady;const retry=button('Recharger le brouillon');retry.hidden=draftReady;registerView.insertBefore(retry,editor);retry.onclick=async()=>{retry.disabled=true;try{await loadDraft();create.disabled=!draftReady;retry.hidden=draftReady;create.textContent=quoteDraft?'Reprendre le brouillon':'Nouveau devis';if(draftReady&&startOpen)create.click();}finally{retry.disabled=false;}};const returnToRegister=()=>{
+  draftEditor.replaceChildren();
+  draftEditor.hidden=true;
+  registerView.hidden=false;
+  root.classList.remove('zp-quote-editing');
+  create.focus({preventScroll:true});
+  registerView.scrollIntoView?.({block:'start'});
+ };
+ create.onclick=async()=>{
+  if(!draftReady||create.disabled||!draftEditor.hidden)return;
+ if(!quoteDraft?.pending&&(!Number.isSafeInteger(defaultPrice)||defaultPrice<=0)){create.disabled=true;try{const response=await fetch(api+'?tariff=1',{credentials:'same-origin',cache:'no-store'});if(!response.ok)throw Error(response.status===401||response.status===403?'Accès au tarif refusé. Vérifiez votre session.':'Tarif indisponible (HTTP '+response.status+'). Réessayez.');const data=await response.json();if(data.success!==true||!Number.isSafeInteger(data.defaultPriceCentimes)||data.defaultPriceCentimes<=0)throw Error('Tarif officiel par caisse non configuré. Contactez la Direction.');defaultPrice=data.defaultPriceCentimes;status.textContent='';}catch(e){status.textContent=e.message||'Tarif indisponible. Réessayez.';return;}finally{create.disabled=false;}if(!root.isConnected||!draftEditor.hidden)return;}const form=el('form'),q=el('input'),findCustomer=button('Rechercher le client'),customer=el('select'),qty=el('input'),price=el('input'),total=el('p'),message=el('p'),save=el('button','Émettre le devis authentifié'),convert=el('button','Convertir en commande'),close=button('Fermer');convert.type='submit';convert.hidden=!canConvert;q.type='search';q.maxLength=200;q.name='customer_search';q.placeholder='Nom ou téléphone';customer.required=true;customer.disabled=true;customer.name='customer_id';qty.type='number';price.type='text';price.inputMode='decimal';price.maxLength=10;qty.name='caisses';price.name='price';qty.min='1';qty.max='10000000';qty.step='1';if(Number.isSafeInteger(initialCaisses)&&initialCaisses>0&&initialCaisses<=10000000)qty.value=String(initialCaisses);price.readOnly=true;if(defaultPrice!==null)price.value=(defaultPrice/100).toFixed(2);qty.required=price.required=true;save.type='submit';let run=0,pending=quoteDraft?.pending??null,timer=null,selected=quoteDraft?.customer_id??'',busy=false;
  const optional=el('details'),details={};optional.className='zp-stock-form';optional.append(el('summary','Coordonnées et livraison (facultatif)'));for(const [name,title,type,max] of [['email','Courriel','email',254],['phone','Téléphone','tel',40],['zone','Zone de livraison','text',120],['frequency','Fréquence','text',80]]){const input=el('input');input.name=name;input.type=type;input.maxLength=max;details[name]=input;optional.append(label(title,input))}optional.append(el('p','Seuls les champs renseignés seront imprimés sur le devis.'));
  if(quoteDraft){q.value=quoteDraft.query;qty.value=quoteDraft.caisses;for(const [name,input] of Object.entries(details))input.value=quoteDraft.details[name]??'';if(Object.values(quoteDraft.details).some(Boolean))optional.open=true;}
  if(pending)price.value=(pending.price_centimes/100).toFixed(2);
@@ -68,11 +69,19 @@ if(!quoteDraft?.pending&&(!Number.isSafeInteger(defaultPrice)||defaultPrice<=0))
  q.oninput=()=>{selected='';clearTimeout(timer);++run;customer.disabled=true;save.disabled=true;customer.replaceChildren();timer=setTimeout(customers,250)};findCustomer.onclick=customers;q.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();customers()}};customer.onchange=()=>{selected=customer.value;message.textContent=customer.value?'Client sélectionné : '+customer.selectedOptions[0].textContent:'Sélectionnez un client.'};
  const amounts=()=>{const n=Number(qty.value),p=cents(price.value);return Number.isSafeInteger(n)&&n>0&&n<=10000000&&Number.isSafeInteger(p)&&p>0&&n*p<=1e12?{caisses:n,price_centimes:p}:null};
  const refresh=()=>{const a=amounts();total.textContent=a?'Total : '+money(a.caisses*a.price_centimes):'Indiquez une quantité entière et un prix positif (2 décimales maximum).'};qty.oninput=price.oninput=refresh;
- form.className='zp-unified-commercial-form';total.className='zp-unified-amount';form.append(el('h3','Nouvelle opération commerciale'),label('Rechercher un client par nom ou téléphone',q),findCustomer,label('Client',customer),label('Quantité de caisses',qty),label('Prix par caisse (HTG)',price),total,optional,save,convert,close,message,draftStatus);form.querySelector('h3').tabIndex=-1;
- const entry=el('section');editor.replaceChildren(entry,form);
- if(event?.isTrusted){const field=pending?form.querySelector('h3'):q;field.focus({preventScroll:true});field.scrollIntoView?.({block:'center'});}
+ form.className='zp-unified-commercial-form';total.className='zp-unified-amount';form.append(label('Rechercher un client par nom ou téléphone',q),findCustomer,label('Client',customer),label('Quantité de caisses',qty),label('Prix par caisse (HTG)',price),total,optional,save,convert,message,draftStatus);
+ const header=el('header'),heading=el('h2',quoteDraft?'Reprendre le brouillon':'Nouveau devis'),entry=el('section');
+ heading.tabIndex=-1;
+ header.className='zp-quote-editor-header';
+ header.append(close,heading);
+ draftEditor.replaceChildren(header,entry,form);
+ registerView.hidden=true;
+ draftEditor.hidden=false;
+ root.classList.add('zp-quote-editing');
+ heading.focus({preventScroll:true});
+ heading.scrollIntoView?.({block:'start'});
  const inline=mountInlineCustomer(entry,{getWriteHeaders,canOpen:()=>!busy&&!pending,onCreated:row=>{clearTimeout(timer);++run;q.value=row.name;selected=row.id;const option=el('option',row.name+(row.contact?' · '+row.contact:''));option.value=row.id;customer.replaceChildren(option);customer.disabled=false;customer.value=row.id;save.disabled=false;message.textContent='Nouveau client enregistré et sélectionné : '+row.name;customer.focus();saveDraft().catch(()=>{});}});
- close.textContent='Retour';close.onclick=async()=>{if(busy||inline.isOpen())return;close.disabled=true;try{await saveDraft();clearTimeout(timer);++run;editor.replaceChildren();}catch(e){message.textContent=e.message;}finally{close.disabled=false;}};
+ close.textContent='Retour';close.onclick=async()=>{if(busy)return;if(inline.isOpen()){message.textContent='Terminez ou fermez la création du client avant de revenir au registre.';return;}close.disabled=true;try{await saveDraft();clearTimeout(timer);++run;returnToRegister();}catch(e){message.textContent=e.message;}finally{close.disabled=false;}};
  form.addEventListener('input',()=>{if(!pending&&!busy)saveDraft().catch(()=>{});});
  form.addEventListener('change',()=>{if(!pending&&!busy)saveDraft().catch(()=>{});});
  if(pending){const option=el('option','Client du devis en cours de confirmation');option.value=selected;customer.append(option);customer.value=selected;lock(true);message.textContent=pending.mode==='convert'?'Conversion précédente à reprendre avec les mêmes données.':'Émission précédente à vérifier. Reprenez avec les mêmes données.';}
@@ -92,7 +101,7 @@ if(!quoteDraft?.pending&&(!Number.isSafeInteger(defaultPrice)||defaultPrice<=0))
    const created=await post({...data,id:pending.id,requestId:pending.id});
    const result=await post({id:created.id||pending.id,requestId:pending.issueId,revision:0,...(immediate?{action:'accept',prepare:true}:{action:'issue'})});
    if(immediate&&!result.order_id)throw Error('Conversion non confirmée.');
-   await persistDraft(null);pending=null;create.textContent='Nouveau devis';editor.replaceChildren();
+   await persistDraft(null);pending=null;create.textContent='Nouveau devis';returnToRegister();
    if(immediate&&onConverted){await onConverted(result.order_id,({stock_insufficient:'Commande créée · stock insuffisant.',period_locked:'Commande créée · période verrouillée.',preparation_conflict:'Commande créée · préparation à contrôler.',invoice_required:'Commande créée · facture à préparer.'})[result.preparation_status]||'Commande créée · poursuivre le dossier.');return;}
    status.textContent=immediate?'Commande créée. Aucun devis authentifié.':'Devis émis et authentifié. Aperçu et téléchargement disponibles dans la liste.';await load(0);
   }catch(e){message.textContent=e.message+' · Reprenez le même dossier pour éviter un doublon.';}

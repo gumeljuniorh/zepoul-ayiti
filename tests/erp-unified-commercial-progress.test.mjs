@@ -49,7 +49,7 @@ test('a saved direct order keeps its confirmation and opens the exact draft',asy
  }
 });
 
-test('Nouveau devis focuses the open editor and keeps the quantity already entered',async()=>{
+test('Nouveau devis replaces the register with a dedicated screen and restores it with the draft',async()=>{
  const {renderQuotes}=await import('../cloudflare-staging/quotes-admin.mjs');
  const require=createRequire(process.env.ZEPOUL_ERP_TEST_DEPS||'/tmp/zepoul-erp-ui-tests/package.json');
  const {JSDOM}=require('jsdom');
@@ -61,16 +61,37 @@ test('Nouveau devis focuses the open editor and keeps the quantity already enter
    :{success:true,rows:[],defaultPriceCentimes:50000});
  try{
   const root=document.querySelector('main');
-  await renderQuotes(root,{canWrite:true,startOpen:true});
-  const create=[...root.querySelectorAll('button')].find(button=>button.textContent==='Nouveau devis');
+  let draft=null,revision=0;
+  const read=globalThis.fetch;
+  globalThis.fetch=async(path,options)=>{
+   if(path!=='/api/admin/quote-draft')return read(path);
+   if(options.method==='POST'){
+    const payload=JSON.parse(options.body);
+    assert.equal(payload.revision,revision);
+    draft=payload.draft;
+    revision++;
+   }
+   return Response.json({success:true,draft,revision});
+  };
+  await renderQuotes(root,{canWrite:true,getWriteHeaders:async()=>({})});
+  const register=root.querySelector('.zp-quote-register-view');
+  const create=register.querySelector('.erp-primary');
+  assert.equal(create.textContent,'Nouveau devis');
+  assert.equal(register.hidden,false);
+  create.click();
   const quantity=root.querySelector('input[name=caisses]');
   assert.ok(quantity);
+  assert.equal(register.hidden,true);
+  assert.equal(document.activeElement.textContent,'Nouveau devis');
   quantity.value='7';
-  create.focus();
+  root.querySelector('.zp-quote-editor-header button').click();
+  for(let i=0;i<30&&register.hidden;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(register.hidden,false);
+  assert.equal(document.activeElement,create);
+  assert.equal(create.textContent,'Reprendre le brouillon');
   create.click();
-  assert.equal(document.activeElement,root.querySelector('input[name=customer_search]'));
-  assert.equal(root.querySelector('input[name=caisses]'),quantity);
-  assert.equal(quantity.value,'7');
+  assert.equal(register.hidden,true);
+  assert.equal(root.querySelector('input[name=caisses]').value,'7');
  }finally{
   Object.assign(globalThis,restore);
   dom.window.close();
