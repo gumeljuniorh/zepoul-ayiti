@@ -39,8 +39,9 @@ test('responsive presentation and critical controls in isolated Chromium fixture
    if(route.request().method()!=='GET'){writes.push(p);if(key==='shell'&&p==='/api/admin/production'&&route.request().postDataJSON().action==='collection')return route.fulfill({json:{success:true}});return route.abort();}
    if(p.startsWith('/api/admin/'))reads.push(p+u.search);
    let data={success:true};
-   if(p==='/api/admin/me')data={...data,staff:{id:'self',role:'director',display_name:'Direction test'},permissions:['stock.read','stock.write','production.write','finance.write','finance.read']};
+   if(p==='/api/admin/me')data={...data,staff:{id:'self',role:'director',display_name:'Direction test'},permissions:['stock.read','stock.write','production.write','finance.write','finance.read','commercial.read','commercial.write']};
    else if(p==='/api/admin/inventory')data={...data,from:today.slice(0,7)+'-01',to:today,current:{physical_eggs:900,reserved_eggs:300,available_eggs:600},records:[]};
+   else if(p==='/api/admin/quote-draft')data={...data,revision:0,draft:null};
    else if(p==='/api/admin/quotes')data={...data,rows:[],defaultPriceCentimes:50000};
    else if(p==='/api/admin/customers')data={...data,rows:[],nextOffset:null};
    else if(p==='/api/admin/invoices')data={...data,records:[]};
@@ -165,6 +166,25 @@ test('responsive presentation and critical controls in isolated Chromium fixture
     await page.getByText('Indicateurs de la section',{exact:true}).click();
     await page.getByText('Prévision quotidienne · moyenne des 7 jours précédents',{exact:true}).waitFor();
     assert.equal(reads.filter(p=>p.startsWith('/api/admin/order-policies?summary=')).length,3,'three reports requested only when expanded');
+    if(width>760){
+     // A fixed sidebar click can leave the viewport deep in the preceding register.
+     await page.evaluate(()=>{const panel=document.querySelector('.erp-main-panel');panel.style.minHeight='2500px';window.scrollTo(0,1600);});
+     assert.ok(await page.evaluate(()=>window.scrollY)>1000);
+     await openSection('Ventes');
+     const quoteEditor=page.getByRole('heading',{name:'Nouveau devis',exact:true});
+     await quoteEditor.waitFor();
+     const client=page.locator('[name=customer_search]');
+     const clientBox=await client.boundingBox();
+     assert.ok(clientBox.y>0&&clientBox.y+clientBox.height<450,'client field sits in the top half of the viewport');
+     assert.equal(await page.getByRole('heading',{name:'Registre des devis'}).isVisible(),false);
+     await picker.selectOption({label:'Clients'});
+     await page.getByRole('heading',{name:'Clients',exact:true}).waitFor();
+     await picker.selectOption({label:'Devis'});
+     await quoteEditor.waitFor();
+     const selectedClientBox=await client.boundingBox();
+     assert.ok(selectedClientBox.y>0&&selectedClientBox.y+selectedClientBox.height<450,'Devis opens straight to the visible client field');
+
+    }
 
    }
    assert.deepEqual(errors,[],key+' runtime errors');assert.deepEqual(writes,key==='shell'?['/api/admin/production']:[],key+' unexpected write');

@@ -46,16 +46,16 @@ export async function renderQuotes(root,{onConverted,initialReference="",initial
    quoteDraft=value;draftRevision=d.revision;
   });draftQueue=run.catch(()=>{});return run;
  };
- if(canWrite){const create=button(quoteDraft?'Reprendre le brouillon':'Nouveau devis');create.className='erp-primary';registerView.insertBefore(create,editor);create.disabled=!draftReady;const retry=button('Recharger le brouillon');retry.hidden=draftReady;registerView.insertBefore(retry,editor);retry.onclick=async()=>{retry.disabled=true;try{await loadDraft();create.disabled=!draftReady;retry.hidden=draftReady;create.textContent=quoteDraft?'Reprendre le brouillon':'Nouveau devis';if(draftReady&&startOpen)create.click();}finally{retry.disabled=false;}};const returnToRegister=()=>{
+ if(canWrite){const create=button(quoteDraft?'Reprendre le brouillon':'Nouveau devis');create.className='erp-primary';registerView.insertBefore(create,editor);create.disabled=!draftReady;const retry=button('Recharger le brouillon');retry.hidden=draftReady;registerView.insertBefore(retry,editor);retry.onclick=async()=>{retry.disabled=true;try{await loadDraft();create.disabled=!draftReady;retry.hidden=draftReady;create.textContent=quoteDraft?'Reprendre le brouillon':'Nouveau devis';if(draftReady&&startOpen)await openEditor();}finally{retry.disabled=false;}};const returnToRegister=()=>{
   draftEditor.replaceChildren();
   draftEditor.hidden=true;
   registerView.hidden=false;
   root.classList.remove('zp-quote-editing');
   create.focus({preventScroll:true});
-  registerView.scrollIntoView?.({block:'start'});
+  root.scrollIntoView?.({block:'start',behavior:'instant'});
  };
- create.onclick=async()=>{
-  if(!draftReady||create.disabled||!draftEditor.hidden)return;
+ const openEditor=async()=>{
+  if(!root.isConnected||!draftReady||create.disabled||!draftEditor.hidden)return;
  if(!quoteDraft?.pending&&(!Number.isSafeInteger(defaultPrice)||defaultPrice<=0)){create.disabled=true;try{const response=await fetch(api+'?tariff=1',{credentials:'same-origin',cache:'no-store'});if(!response.ok)throw Error(response.status===401||response.status===403?'Accès au tarif refusé. Vérifiez votre session.':'Tarif indisponible (HTTP '+response.status+'). Réessayez.');const data=await response.json();if(data.success!==true||!Number.isSafeInteger(data.defaultPriceCentimes)||data.defaultPriceCentimes<=0)throw Error('Tarif officiel par caisse non configuré. Contactez la Direction.');defaultPrice=data.defaultPriceCentimes;status.textContent='';}catch(e){status.textContent=e.message||'Tarif indisponible. Réessayez.';return;}finally{create.disabled=false;}if(!root.isConnected||!draftEditor.hidden)return;}const form=el('form'),q=el('input'),findCustomer=button('Rechercher le client'),customer=el('select'),qty=el('input'),price=el('input'),total=el('p'),message=el('p'),save=el('button','Émettre le devis authentifié'),convert=el('button','Convertir en commande'),close=button('Fermer');convert.type='submit';convert.hidden=!canConvert;q.type='search';q.maxLength=200;q.name='customer_search';q.placeholder='Nom ou téléphone';customer.required=true;customer.disabled=true;customer.name='customer_id';qty.type='number';price.type='text';price.inputMode='decimal';price.maxLength=10;qty.name='caisses';price.name='price';qty.min='1';qty.max='10000000';qty.step='1';if(Number.isSafeInteger(initialCaisses)&&initialCaisses>0&&initialCaisses<=10000000)qty.value=String(initialCaisses);price.readOnly=true;if(defaultPrice!==null)price.value=(defaultPrice/100).toFixed(2);qty.required=price.required=true;save.type='submit';let run=0,pending=quoteDraft?.pending??null,timer=null,selected=quoteDraft?.customer_id??'',busy=false;
  const optional=el('details'),details={};optional.className='zp-stock-form';optional.append(el('summary','Coordonnées et livraison (facultatif)'));for(const [name,title,type,max] of [['email','Courriel','email',254],['phone','Téléphone','tel',40],['zone','Zone de livraison','text',120],['frequency','Fréquence','text',80]]){const input=el('input');input.name=name;input.type=type;input.maxLength=max;details[name]=input;optional.append(label(title,input))}optional.append(el('p','Seuls les champs renseignés seront imprimés sur le devis.'));
  if(quoteDraft){q.value=quoteDraft.query;qty.value=quoteDraft.caisses;for(const [name,input] of Object.entries(details))input.value=quoteDraft.details[name]??'';if(Object.values(quoteDraft.details).some(Boolean))optional.open=true;}
@@ -79,7 +79,7 @@ export async function renderQuotes(root,{onConverted,initialReference="",initial
  draftEditor.hidden=false;
  root.classList.add('zp-quote-editing');
  heading.focus({preventScroll:true});
- heading.scrollIntoView?.({block:'start'});
+ root.scrollIntoView?.({block:'start',behavior:'instant'});
  const inline=mountInlineCustomer(entry,{getWriteHeaders,canOpen:()=>!busy&&!pending,onCreated:row=>{clearTimeout(timer);++run;q.value=row.name;selected=row.id;const option=el('option',row.name+(row.contact?' · '+row.contact:''));option.value=row.id;customer.replaceChildren(option);customer.disabled=false;customer.value=row.id;save.disabled=false;message.textContent='Nouveau client enregistré et sélectionné : '+row.name;customer.focus();saveDraft().catch(()=>{});}});
  close.textContent='Retour';close.onclick=async()=>{if(busy)return;if(inline.isOpen()){message.textContent='Terminez ou fermez la création du client avant de revenir au registre.';return;}close.disabled=true;try{await saveDraft();clearTimeout(timer);++run;returnToRegister();}catch(e){message.textContent=e.message;}finally{close.disabled=false;}};
  form.addEventListener('input',()=>{if(!pending&&!busy)saveDraft().catch(()=>{});});
@@ -108,7 +108,10 @@ export async function renderQuotes(root,{onConverted,initialReference="",initial
   finally{busy=false;save.disabled=false;lock(!!pending);}
  };
 
- };if(startOpen&&draftReady&&!create.disabled)create.click();}
+ };
+ create.onclick=openEditor;
+ if(startOpen)await openEditor();
+ }
 }
 
 // Simulation only: does not call a write endpoint or allocate any reference.
