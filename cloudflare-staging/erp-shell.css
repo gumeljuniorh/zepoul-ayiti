@@ -517,3 +517,28 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
  #erp .zp-unified-dashboard-grid .zp-pilotage-primary{padding:12px}
 }
 @media screen and (max-width:360px){#erp .zp-unified-dashboard-grid{grid-template-columns:1fr}}
+
+/* Unified commercial dossier and register styling. Screen-only; no print/PDF changes. */
+@media screen{
+ #erp .zp-commercial-progress{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;list-style:none;padding:14px 0;margin:10px 0;border-block:1px solid var(--rule)}
+ #erp .zp-commercial-progress li{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;text-align:center;font-size:.76rem;color:var(--muted);overflow-wrap:anywhere;position:relative}
+ #erp .zp-commercial-progress li>span:first-child{display:grid;place-items:center;width:31px;height:31px;border-radius:50%;background:#edf1ee;color:#46594d;font-weight:700}
+ #erp .zp-commercial-progress li[data-state=done]>span:first-child{background:#20583e;color:white}
+ #erp .zp-commercial-progress li[data-state=current]>span:first-child{background:#e4f0e7;color:#20583e;outline:2px solid #20583e;outline-offset:2px}
+ #erp .zp-commercial-progress li[data-state=current]{font-weight:700;color:#183e2c}
+ #erp .zp-order-card .erp-order-summary{border-bottom:1px solid var(--rule);padding-bottom:12px}
+ #erp .zp-order-card .zp-order-amounts{border-radius:8px;padding:12px 16px}
+ #erp .zp-unified-charts{background:white;padding:14px 18px;border-radius:10px}
+ #erp .zp-unified-charts .erp-chart-grid{margin-top:14px}
+ #erp .zp-unified-content .zp-admin-workspace,#erp .zp-unified-content .zp-admin-list{max-width:none;min-width:0}
+ #erp .zp-unified-content .zp-admin-card{padding:16px 20px;background:white}
+ #erp .zp-unified-content .zp-admin-card>h3:first-child{margin-top:0}
+ #erp .zp-unified-content .zp-admin-card table{font-size:.86rem}
+ #erp .zp-unified-content .zp-stock-tabs-content{min-width:0}
+}
+@media screen and (max-width:760px){
+ #erp .zp-commercial-progress{gap:4px}
+ #erp .zp-commercial-progress li{font-size:.68rem}
+ #erp .zp-commercial-progress li>span:first-child{width:27px;height:27px}
+ #erp .zp-unified-content .zp-admin-card,#erp .zp-unified-charts{padding:12px}
+}

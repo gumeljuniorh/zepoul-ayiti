@@ -291,7 +291,7 @@ export async function mountERP(root,{getWriteHeaders}={}){
  const start=action(modules.has('dashboard')?'Tableau de bord':'Accueil',()=>select('home'));start.dataset.report='home';start.prepend(glyph('home'));buttons.push(start);nav.append(start);
  for(const [id,name,keys,icon] of sections){
   if(!keys.some(k=>modules.has(k)))continue;
-  const key=sectionKey(id,keys,modules),button=action(name,()=>select(key,{workspaceLanding:true}));button.dataset.report=key;button.prepend(glyph(icon));buttons.push(button);nav.append(button);
+  const key=sectionKey(id,keys,modules),button=action(name,()=>select(key,{workspaceLanding:true}));button.title=name;button.setAttribute('aria-label',name);button.dataset.report=key;button.prepend(glyph(icon));buttons.push(button);nav.append(button);
  }
  const mobile=node('nav');mobile.className='erp-mobile-nav';mobile.setAttribute('aria-label','Sections mobiles');
  for(const [id,label,icon] of [['home','Accueil','home'],['production','Production','egg'],['stocks','Stocks','box'],['sales','Ventes','cart']]){const entry=sections.find(s=>s[0]===id);if(id!=='home'&&!entry?.[2].some(k=>modules.has(k)))continue;const key=id==='home'?'home':sectionKey(id,entry[2],modules);const btn=action(label,()=>select(key,{workspaceLanding:true}));btn.dataset.mobileReport=key;btn.prepend(glyph(icon));mobile.append(btn);mobileButtons.push(btn);}

@@ -109,13 +109,13 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  };
  const funds=Object.fromEntries((d.funding||[]).map(r=>[r.code,r.balance_centimes]));
  const balances=permissions.has('finance.read')?el('details'):null;if(balances){balances.className='erp-report-detail';balances.append(el('summary','Soldes comptabilisés'),el('p','Caisse : '+money(funds['101'])+' · Banque HTG : '+money(funds['102'])),el('p','Vérifier le solde réel et le rapprochement avant toute dépense.'));}
- const workspace=el('div'),tabs=el('div');workspace.className='zp-stock-tabs-content';tabs.className='erp-accounting-tabs';tabs.setAttribute('role','tablist');root.append(tabs,workspace);if(balances&&(scope==='all'||scope==='procurement'))root.append(balances);
+ const workspace=el('div'),tabs=el('div');workspace.className='zp-stock-tabs-content';tabs.className='erp-accounting-tabs';tabs.setAttribute('role','tablist');const registerPicker=el('details'),registerTitle=el('summary');registerPicker.className='zp-unified-register-picker';registerPicker.append(registerTitle,tabs);root.append(registerPicker,workspace);if(balances&&(scope==='all'||scope==='procurement'))root.append(balances);
  const groups={};const labels={depot:'Dépôt',flock:'Cheptel',orders:'Approvisionnement',history:'Historique'};
  const visible=scope==='depot'?['depot','history']:scope==='production'?['flock']:scope==='procurement'?(financial?['orders','flock','history']:[]):financial?Object.keys(labels):['depot','flock','history'];
  const selected=tab;let active=visible.includes(selected)?selected:visible[0];
- const activate=key=>{if(!visible.includes(key))return;active=key;for(const [k,g] of Object.entries(groups)){g.panel.hidden=k!==key;g.button.setAttribute('aria-selected',String(k===key));}};
+ const activate=key=>{if(!visible.includes(key))return;active=key;registerTitle.textContent='Registres · '+labels[key];registerPicker.open=false;for(const [k,g] of Object.entries(groups)){g.panel.hidden=k!==key;g.button.setAttribute('aria-selected',String(k===key));}};
  for(const [key,label] of Object.entries(labels)){const button=el('button',label),panel=el('section');button.type='button';button.setAttribute('role','tab');panel.setAttribute('role','tabpanel');button.onclick=()=>activate(key);button.hidden=!visible.includes(key);tabs.append(button);workspace.append(panel);groups[key]={button,panel};}
- activate(active);
+ registerPicker.hidden=visible.length<=1;activate(active);
  const depot=groups.depot.panel,flock=groups.flock.panel,procurement=groups.orders.panel,history=groups.history.panel;
  const forms=el('div'),purchaseForms=el('div');forms.className=purchaseForms.className='zp-stock-actions';depot.append(el('h3','Opérations du dépôt'),forms);procurement.append(el('h3','Achats et règlements fournisseurs'),purchaseForms);
  const reveal=node=>{for(let p=node;p&&p!==root;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;};

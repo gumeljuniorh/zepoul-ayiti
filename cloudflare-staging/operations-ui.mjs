@@ -30,6 +30,23 @@ async function previewNative(kind,id,reference,title){const {openPdfPreview}=awa
 function nativeActions(parent,kind,id,reference,title){const b=element('button','Aperçu · '+title);b.type='button';b.onclick=()=>previewNative(kind,id,reference,title);const a=element('a','Télécharger PDF · '+title);a.href=nativeUrl(kind,id)+'&download=1';a.download=(reference||kind)+'.pdf';parent.append(b,document.createTextNode(' '),a);}
 export async function previewInvoice(id,reference){const {openPdfPreview}=await import('../verification/pdf-preview.mjs');return openPdfPreview(document.body,async()=>{const r=await fetch(invoiceUrl(id),{credentials:'same-origin',cache:'no-store'});if(r.status===425)throw Error('Facture émise. Authentification automatique en attente ; actualisez le dossier.');if(r.status===410)throw Error('Facture révoquée, expirée ou remplacée. Consultez la Direction.');if(r.status===409)throw Error('Facture annulée ou source non admissible.');if(!r.ok||!r.headers.get('content-type')?.startsWith('application/pdf'))throw Error('Facture indisponible');return new Uint8Array(await r.arrayBuffer())},(reference||'facture')+'.pdf',{title:'Aperçu de la facture',allowPrint:true});}
 function invoiceActions(parent,id,reference){const b=element('button','Aperçu de la facture');b.type='button';b.onclick=()=>previewInvoice(id,reference);const a=element('a','Télécharger la facture PDF');a.href=invoiceUrl(id)+'&download=1';a.download=(reference||'facture')+'.pdf';parent.append(b,document.createTextNode(' '),a);}
+// Presentation only. Never infer authorization from this progress display.
+export function commercialProgress(row){
+ const cancelled=row.status==='cancelled'||row.next_action==='cancelled';
+ const released=Number.isSafeInteger(row.eggs)&&row.eggs>0&&Number.isSafeInteger(row.delivered_eggs)&&row.delivered_eggs>=row.eggs;
+ const confirmed=['confirmed','fulfilled'].includes(row.status)||released;
+ const paid=confirmed&&row.balance_due===0;
+ const authenticated=paid&&row.invoice_authentication==='valid';
+ const states=[confirmed?'done':'current',paid?'done':confirmed?'current':'pending',authenticated?'done':paid?'current':'pending',released?'done':authenticated?'current':'pending'];
+ if(cancelled)return states.map(()=> 'pending');
+ return states;
+}
+function progressDisplay(row){
+ const list=element('ol');list.className='zp-commercial-progress';list.setAttribute('aria-label','Avancement du dossier commercial');
+ const states=commercialProgress(row);
+ ['Commande','Paiement','Facturation','Remise'].forEach((label,i)=>{const li=element('li');li.dataset.state=states[i];if(states[i]==='current')li.setAttribute('aria-current','step');const mark=element('span',states[i]==='done'?'✓':String(i+1));mark.setAttribute('aria-hidden','true');li.append(mark,element('span',label+' · '+({done:'Terminée',current:'À traiter',pending:'En attente'})[states[i]]));list.append(li)});
+ return list;
+}
 export async function renderWorkspace(root,key,permissions,getWriteHeaders,notice='',filters={q:'',state:'all',offset:0}){
  if(key==='payments'&&!filters.legacyPayments)return renderEncashments(root,{permissions,openFolder:filters.openFolder,openLegacy:permissions.has('payment.approve')&&typeof getWriteHeaders==='function'?()=>renderWorkspace(root,key,permissions,getWriteHeaders,'',{...filters,legacyPayments:true}):undefined});
  const [title,,right]=workspaces[key];
@@ -279,7 +296,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  if(!data.rows.length)list.append(element('p','Aucun enregistrement.'));
  for(const row of data.rows){
   const card=element('article'),details=element('dl');if(row.id)card.dataset.recordId=row.id;
-  if(key==='orders'){card.classList.add('zp-order-card');const summary=element('div');summary.className='erp-order-summary';const ref=row.display_reference||row.quote_reference||row.id;summary.append(element('h3',row.customer_name||'Client indisponible'),element('p',ref+' · '+(row.invoice_reference||'Facture à émettre')));const state=element('p',row.status==='cancelled'?'Annulée':row.status==='fulfilled'?'Retrait / livraison effectué':row.next_action==='pickup'?'Payée · En attente de retrait':row.next_action==='delivery'?'Payée · En attente de livraison':row.status==='confirmed'&&row.balance_due===0?'Vente réglée · remise à effectuer':row.invoice_id?'Facture émise · paiement à vérifier':'À facturer');state.className='erp-order-state';summary.append(state);card.append(summary,orderAmounts(row));const panel=element('details');panel.className='erp-report-detail';panel.append(element('summary','Détails du dossier'),details);card.append(panel);if(row.status==='confirmed')card.append(element('p','Confirmée'));}else card.append(details);list.append(card);
+  if(key==='orders'){card.classList.add('zp-order-card');const summary=element('div');summary.className='erp-order-summary';const ref=row.display_reference||row.quote_reference||row.id;summary.append(element('h3',row.customer_name||'Client indisponible'),element('p',ref+' · '+(row.invoice_reference||'Facture à émettre')));const state=element('p',row.status==='cancelled'?'Annulée':row.status==='fulfilled'?'Retrait / livraison effectué':row.next_action==='pickup'?'Payée · En attente de retrait':row.next_action==='delivery'?'Payée · En attente de livraison':row.status==='confirmed'&&row.balance_due===0?'Vente réglée · remise à effectuer':row.invoice_id?'Facture émise · paiement à vérifier':'À facturer');state.className='erp-order-state';summary.append(state);card.append(summary);if(focused&&row.status!=='cancelled'&&row.next_action!=='cancelled')card.append(progressDisplay(row));card.append(orderAmounts(row));const panel=element('details');panel.className='erp-report-detail';panel.append(element('summary','Détails du dossier'),details);card.append(panel);if(row.status==='confirmed')card.append(element('p','Confirmée'));}else card.append(details);list.append(card);
   for(const [field,v] of Object.entries(row)){
    if(labels[field])details.append(element('dt',key==='orders'&&field==='eggs'?'Quantité commandée':field==='unit_price_centimes'&&row.pricing_unit==='caisse'?'Prix par caisse':labels[field]),element('dd',field==='customer_id'?(row.customer_name||'Client indisponible'):field==='id'&&key==='orders'?(row.display_reference||v):field==='invoice_id'?(row.invoice_reference||v||'—'):field==='pricing_unit'?(v==='caisse'?'Caisse':'Œuf (historique)'):key==='orders'&&field==='eggs'?commercialCaisses(v):value(field,v)));
   }
