@@ -60,7 +60,7 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    const current=data.current||{},metrics=data.metrics;
    const currentSection=el('section');currentSection.className='zp-pilotage-current';
    currentSection.append(el('h3','Situation actuelle'),el('p','Stock et production du jour · indépendants de la période sélectionnée.'));
-   const summary=el('div');summary.className='zp-pilotage-grid';
+   const summary=el('div');summary.className='zp-pilotage-grid zp-unified-dashboard-grid';
    const eggValue=n=>Number.isSafeInteger(n)&&n>=0?number.format(Math.floor(n/30))+' caisses'+(n%30?' + '+number.format(n%30)+' œufs':''):'Non disponible';
    const makeMetric=(title,value,caption,key,primary=false)=>{
     const card=el('article');card.className='zp-pilotage-metric'+(primary?' zp-pilotage-primary':'');card.append(el('p',title),el('strong',value));

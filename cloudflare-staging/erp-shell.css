@@ -474,3 +474,46 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
 }
 @media screen and (max-width:360px){#erp .zp-workspace-operations{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){#erp *{scroll-behavior:auto!important}}
+
+/* Unified workspace: one contextual register selector, real operational forms, compact enterprise surfaces. Screen only. */
+@media screen {
+ #erp>.erp-main-panel>.zp-unified-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 16px;margin:0 auto 16px;background:#fff;border:1px solid var(--rule);border-radius:10px;max-width:1480px}
+ #erp .zp-unified-heading{display:flex;align-items:center;gap:10px;font-weight:700;color:#183e2c;font-size:1.03rem;min-width:0}
+ #erp .zp-unified-heading svg{color:#20583e}
+ #erp .zp-unified-picker{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:.8rem;min-width:0}
+ #erp .zp-unified-picker select{width:clamp(170px,24vw,330px);min-height:40px;font-weight:600}
+ #erp .zp-unified-content{min-width:0}
+ #erp .zp-unified-entry:not(:empty),#erp .zp-unified-register{background:#fff;border:1px solid var(--rule);border-radius:10px;padding:16px 20px;margin-block:12px 18px;max-width:none}
+ #erp .zp-unified-entry:empty{display:none}
+ #erp .zp-unified-register>h3,#erp .zp-unified-entry>h3{margin-top:0}
+ #erp .zp-unified-commercial-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 16px;max-width:none}
+ #erp .zp-unified-commercial-form>h3,#erp .zp-unified-commercial-form>details,#erp .zp-unified-commercial-form>p{grid-column:1/-1}
+ #erp .zp-unified-commercial-form>label:has([name=customer_id]){grid-column:1/-1}
+ #erp .zp-unified-commercial-form>button{justify-self:stretch;min-height:44px}
+ #erp .zp-unified-commercial-form>.zp-unified-amount{background:#eaf3ec;border:1px solid #c8dfce;padding:16px;border-radius:8px;color:#183e2c;font-weight:750;font-size:1.28rem;margin:2px 0}
+ #erp .zp-unified-queue{max-width:1480px;margin:20px auto 0}
+ #erp .zp-unified-register-picker{border:1px solid var(--rule);border-radius:9px;background:#fff;margin-bottom:12px;padding:10px 14px}
+ #erp .zp-unified-register-picker>summary{cursor:pointer;color:#20583e;font-weight:650;padding:6px 0}
+ #erp .zp-unified-register-picker .erp-accounting-tabs{margin-top:10px;display:flex;flex-wrap:wrap;gap:8px}
+ #erp .zp-unified-dashboard-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+ #erp .zp-unified-dashboard-grid .zp-pilotage-primary{grid-column:auto;background:#fff;border:1px solid var(--rule);border-top:3px solid #20583e;color:var(--ink);padding:16px}
+ #erp .zp-unified-dashboard-grid .zp-pilotage-primary>p,#erp .zp-unified-dashboard-grid .zp-pilotage-primary>small{color:var(--muted)}
+ #erp .zp-unified-dashboard-grid .zp-pilotage-primary>strong{color:#20583e;font-size:clamp(1.05rem,1.7vw,1.65rem)}
+ #erp .zp-unified-dashboard-grid .zp-pilotage-primary>button{color:#20583e;border-bottom-color:var(--rule)}
+ #erp .zp-unified-content :is(.zp-stock-form,.erp-accounting,.zp-admin-card,.zp-cash-workspace){min-width:0}
+ #erp .zp-unified-content .table-wrap{max-width:100%;overflow-x:auto}
+ #erp .zp-unified-content .table-wrap th{white-space:normal}
+ #erp .zp-unified-content button[hidden],#erp .zp-unified-content [hidden]{display:none!important}
+}
+@media screen and (max-width:1150px){#erp .zp-unified-dashboard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media screen and (max-width:760px){
+ #erp>.erp-main-panel>.zp-unified-toolbar{align-items:stretch;flex-direction:column;gap:8px;padding:12px;margin-bottom:12px}
+ #erp .zp-unified-picker{display:grid;grid-template-columns:1fr;gap:4px}
+ #erp .zp-unified-picker select{width:100%;min-height:44px;font-size:16px}
+ #erp .zp-unified-entry:not(:empty),#erp .zp-unified-register{padding:12px}
+ #erp .zp-unified-commercial-form{grid-template-columns:minmax(0,1fr)}
+ #erp .zp-unified-commercial-form>*{grid-column:1/-1}
+ #erp .zp-unified-register-picker .erp-accounting-tabs button{flex:1 1 45%;min-width:0;white-space:normal;min-height:44px}
+ #erp .zp-unified-dashboard-grid .zp-pilotage-primary{padding:12px}
+}
+@media screen and (max-width:360px){#erp .zp-unified-dashboard-grid{grid-template-columns:1fr}}
