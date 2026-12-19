@@ -35,21 +35,21 @@ function action(title,run){
  const b=node('button',title);b.type='button';b.onclick=run;return b;
 }
 export const sections=[
- ['sales','Ventes',['orders','quotes','manage-orders','web-requests','customers','handover','cash-lookup','my-cashier','manage-payments','invoices','history','price-calculator'],'cart'],
+ ['sales','Ventes',['orders','quotes','manage-orders','web-requests','customers','handover','cash-register','cash-lookup','my-cashier','manage-payments','invoices','history','price-calculator'],'cart'],
  ['production','Production',['production','farm-flock'],'egg'],
  ['stocks','Stocks et approvisionnements',['inventory','farm-inputs','farm-depot','manage-movements','manage-suppliers'],'box'],
- ['accounting','Comptabilité et trésorerie',['finance','cash-register','manage-sales','manage-expenses','manage-ledger','trial','income','balance'],'coins'],
+ ['accounting','Comptabilité et trésorerie',['finance','manage-sales','manage-expenses','manage-ledger','trial','income','balance'],'coins'],
  ['administration','Administration',['staff','manage-policy','manage-individual-policy','issue-documents','document-approvals','manage-documents','verify'],'users'],
  ['audit','Audit et contrôle',['internal-controls','audit'],'chart'],
  ['settings','Paramètres',['settings','pricing'],'settings']
 ];
-const legacySections={procurement:'stocks',delivery:'sales',cash:'accounting',personnel:'administration',documents:'administration',reports:'audit'};
+const legacySections={procurement:'stocks',delivery:'sales',cash:'sales',personnel:'administration',documents:'administration',reports:'audit'};
 export const canonicalSection=key=>key?.startsWith('section-')&&Object.hasOwn(legacySections,key.slice(8))?'section-'+legacySections[key.slice(8)]:key;
 const sectionKey=(id,keys,modules)=>{const allowed=keys.filter(k=>modules.has(k));return allowed.length===1?allowed[0]:'section-'+id};
 export function workspaceEntry(id,modules,permissions){
  const group=sections.find(s=>s[0]===id);
  if(!group)return null;
- const preferred=id==='sales'?(permissions.has('commercial.write')?['quotes','orders','manage-orders']:['manage-orders','history','quotes']):id==='stocks'?['inventory','farm-inputs','farm-depot']:id==='accounting'?['finance','cash-register']:id==='administration'?['staff','verify']:id==='audit'?['internal-controls','audit']:group[2];
+ const preferred=id==='sales'?(permissions.has('commercial.write')?['quotes','orders','manage-orders']:['manage-orders','history','quotes']):id==='stocks'?['inventory','farm-inputs','farm-depot']:id==='accounting'?['finance']:id==='administration'?['staff','verify']:id==='audit'?['internal-controls','audit']:group[2];
  return [...preferred,...group[2]].find(k=>group[2].includes(k)&&modules.has(k))||null;
 }
 function workspaceToolbar(group,key,modules,select,options={}){
