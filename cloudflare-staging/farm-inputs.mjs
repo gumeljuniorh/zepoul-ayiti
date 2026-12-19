@@ -117,6 +117,8 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    purchaseRevision=v.revision;purchaseDraft=value;purchaseOutcome=v.outcome;
   });purchaseQueue=run.catch(()=>{});return run;
  };
+ // Finish a confirmed prior write automatically, without posting it again.
+ if(purchaseReady&&purchaseOutcome==='recorded'&&purchaseDraft?.pending){const recorded=JSON.parse(purchaseDraft.pending);try{await persistPurchase(null);lastSaved=recorded;status.textContent='Réception enregistrée. Stock et comptabilité mis à jour.';tab='orders';}catch{/* Keep the explicit recovery control if clearing the draft fails. */}}
  // Keep current form visible while fresh data loads.
  root.replaceChildren(heading,status);
  if(lastSaved?.action==='purchase'){
@@ -216,10 +218,9 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   }
   const isFeedPurchase=()=>action==='purchase'&&d.items.find(x=>x.id===inputs.item_id.value)?.category==='feed';
   if(action==='purchase'){
-   const price=el('input'),l=el('label','Prix unitaire (HTG, facultatif)'),ok=el('input'),receipt=el('label','Marchandises réellement reçues et quantités contrôlées');
+   const price=el('input'),l=el('label','Prix unitaire (HTG, facultatif)');
    price.name='unit_cost';price.inputMode='decimal';price.required=true;l.append(price);
-   ok.type='checkbox';ok.name='received';ok.required=true;receipt.prepend(ok);
-   f.insertBefore(l,inputs.bag_kg.parentNode);f.append(receipt);
+   f.insertBefore(l,inputs.bag_kg.parentNode);
    const count=f.elements.bag_count,weight=inputs.bag_kg;
    let previousItem=inputs.item_id.value;
    const total=()=>{
@@ -305,7 +306,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
     const picker=inputs.supplier_id.parentNode.nextElementSibling;if(picker?.querySelector('[aria-label="Rechercher un fournisseur"]')){const details=el('details');details.style.gridColumn='1 / -1';details.append(el('summary','Rechercher ou ajouter un fournisseur'));picker.before(details);details.append(picker);}
    }
   }
-  const submit=el('button','Enregistrer'),result=el('p');submit.type='submit';result.setAttribute('role','status');f.dataset.action=action;f.append(submit,result);if(['purchase','payment'].includes(action))purchaseForms.append(section);else if(['item','packaging','issue'].includes(action))forms.append(section);let pending=null,completed=false,restoring=false;
+  const submit=el('button',action==='purchase'?'Enregistrer l’achat reçu':'Enregistrer'),result=el('p');submit.type='submit';result.setAttribute('role','status');f.dataset.action=action;f.append(submit,result);if(['purchase','payment'].includes(action))purchaseForms.append(section);else if(['item','packaging','issue'].includes(action))forms.append(section);let pending=null,completed=false,restoring=false;
   const durable=action==='purchase';
   const fieldNames=['item_id','supplier_id','day','reference','lot','expiry','quantity','bag_kg','bag_count','unit_cost','cost','transport_cost','other_cost','settlement_account'];
   // Preserve the price basis in the existing string draft field; old unmarked prices were per stock unit.
@@ -313,7 +314,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   const lockPurchase=()=>{for(const n of f.querySelectorAll('input,select'))n.disabled=true;f.noValidate=true;submit.textContent='Vérifier / reprendre la réception';};
   let draftStatus;
   if(durable){
-   draftStatus=el('p','Brouillon d’achat');draftStatus.setAttribute('role','status');f.append(draftStatus);
+   draftStatus=el('p','');draftStatus.setAttribute('role','status');f.append(draftStatus);
    if(!purchaseReady||purchaseOutcome==='conflict'){submit.disabled=true;draftStatus.textContent='Brouillon indisponible ou conflit. Actualisez ou contactez la Direction.';}
    else if(purchaseOutcome==='recorded'&&purchaseDraft?.pending){
     lockPurchase();submit.disabled=true;draftStatus.textContent='Achat précédent enregistré. Ne saisissez pas une seconde réception.';
@@ -334,9 +335,9 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
      pending={body:purchaseDraft.pending};lockPurchase();
      draftStatus.textContent='Réception confirmée par l’agent, résultat à vérifier. Reprenez le même enregistrement sans réception supplémentaire.';
     }else{
-     const saveDraft=()=>{if(restoring||pending||completed||submit.disabled)return;f.elements.received.checked=false;draftStatus.textContent='Sauvegarde…';persistPurchase(snapshot()).then(()=>{draftStatus.textContent='Brouillon enregistré.'},e=>{draftStatus.textContent=e.message});};
+     const saveDraft=()=>{if(restoring||pending||completed||submit.disabled)return;draftStatus.textContent='';persistPurchase(snapshot()).catch(e=>{draftStatus.textContent=e.message;});};
      for(const k of fieldNames){f.elements[k].addEventListener('input',saveDraft);f.elements[k].addEventListener('change',saveDraft);}
-     draftStatus.textContent=purchaseDraft?'Brouillon repris. Confirmez la réception réelle.':'Aucun brouillon.';
+     draftStatus.textContent=purchaseDraft?'Saisie récupérée. Enregistrez l’achat reçu pour le comptabiliser.':'';
     }
    }
   }
@@ -346,7 +347,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    const values=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value.trim()]));const payload=recovered?JSON.parse(recovered):{action,...convert(values)},fingerprint=JSON.stringify(payload);
    if(pending&&!recovered&&pending.fingerprint!==fingerprint){result.textContent='La réponse précédente est incertaine. Rétablissez les mêmes valeurs et réessayez avant toute nouvelle opération.';return;}
    if(!pending)pending={fingerprint,body:JSON.stringify({...payload,id:crypto.randomUUID()})};submit.disabled=true;result.textContent='Enregistrement…';
-   if(durable){await persistPurchase(recovered&&purchaseDraft?.pending?purchaseDraft:snapshot(pending.body));lockPurchase();draftStatus.textContent='Identifiant de réception sauvegardé.';}
+   if(durable){await persistPurchase(recovered&&purchaseDraft?.pending?purchaseDraft:snapshot(pending.body));lockPurchase();draftStatus.textContent='Enregistrement de l’achat…';}
    const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const response=await fetch(api,{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:pending.body});
    const saved=await response.json();if(!response.ok||!saved.success){if(!durable&&[400,403,404,409,415,422].includes(response.status))pending=null;throw Error(saved.message||(response.status===403?'Accès refusé.':'Opération refusée : vérifiez les données, les doublons, le stock ou la période.'));}
    const id=saved.id||JSON.parse(pending.body).id;const confirmed={...payload,id};completed=true;pending=null;result.textContent='Opération enregistrée.';if(durable){try{await persistPurchase(null);}catch{result.textContent='Achat enregistré. Brouillon à rapprocher à la prochaine ouverture.';}}
@@ -444,7 +445,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  const fp=d.flockPurchases||[];const flockHistory=el('details');flockHistory.hidden=scope==='production';flockHistory.append(el('summary','Historique des achats · '+fp.length));flockSection.append(flockHistory);flockHistory.append(table('Achats de poules reçus',['Date','Fournisseur','Référence','Lot / type','Nombre reçu',...(financial?['Marchandises','Transport','Autres frais','Coût total','Reste dû']:[])],fp.map(x=>[x.day,x.supplier_name,x.reference,x.lot+' · '+x.breed,x.quantity,...(financial?[money(x.goods_centimes),money(x.transport_centimes),money(x.other_centimes),money(x.cost_centimes),money(x.payable_centimes)]:[])])));
  if(scope!=='production'&&d.flockWrite&&financeWrite&&fp.some(x=>x.payable_centimes>0)){flockSection.append(form('Régler une dette sur achat de poules','flock-payment',[['hen_purchase','Achat à régler','select',opts(fp.filter(x=>x.payable_centimes>0),x=>x.reference+' · '+x.lot+' · '+money(x.payable_centimes))],['hen_payment','Montant payé (HTG)','text','decimal'],['hen_cash','Compte','select',{'101':'Caisse','102':'Banque HTG'}],['hen_proof','Référence du paiement','text']],v=>({day:day(),purchase_id:v.hen_purchase,amount_centimes:scaled(v.hen_payment,2),cash_account:v.hen_cash,reference:v.hen_proof,confirmed:true})));flockHistory.append(table('Historique des règlements des poules',['Date','Fournisseur','Lot','Référence','Montant'],(d.flockPayments||[]).map(x=>[x.day,x.supplier_name,x.lot,x.reference,money(x.amount_centimes)])));}
  if(stockWrite)form('Nouvel article','item',[['name','Nom de l’article','text'],['category','Catégorie','select',cats],['unit','Unité de gestion','select',units],['threshold','Seuil d’alerte','text','decimal',false,'0']],v=>({name:v.name,category:v.category,unit:v.unit,threshold_milli:scaled(v.threshold,3)}));
- if(procurementWrite)form('Saisir un achat fournisseur','purchase',[['item_id','Article','select',itemOptions],['supplier_id','Fournisseur','select',opts(d.suppliers,x=>x.name)],['day','Date d’achat','date',null,false,day()],['reference','Référence facture / reçu','text'],['lot','Numéro de lot','text',null,true],['expiry','Date d’expiration (obligatoire pour médicaments et vaccins)','date',null,true],['quantity','Quantité (unité de l’article)','text','decimal'],['bag_kg','Poids réel d’un sac (kg, facultatif)','text','decimal',true],['cost','Montant des marchandises hors frais (HTG)','text','decimal'],['transport_cost','Transport facturé avec l’achat (HTG)','text','decimal',true,'0'],['other_cost','Autres frais directs facturés (HTG)','text','decimal',true,'0'],['settlement_account','Mode de paiement','select',{'101':'Caisse','102':'Banque HTG','201':'À crédit'}]],v=>({item_id:v.item_id,supplier_id:v.supplier_id,day:v.day,reference:v.reference||('ACH-'+crypto.randomUUID()),lot:v.lot,expiry:v.expiry||null,quantity_milli:scaled(v.quantity,3),...(v.bag_kg?{grams_per_bag:scaled(v.bag_kg,3)}:{}),...breakdown(v),settlement_account:v.settlement_account,received:true}));
+ if(procurementWrite)form('Saisir un achat fournisseur','purchase',[['item_id','Article','select',itemOptions],['supplier_id','Fournisseur','select',opts(d.suppliers,x=>x.name)],['day','Date d’achat','date',null,false,day()],['reference','Référence facture / reçu','text'],['lot','Numéro de lot','text',null,true],['expiry','Date d’expiration (obligatoire pour médicaments et vaccins)','date',null,true],['quantity','Quantité (unité de l’article)','text','decimal'],['bag_kg','Poids réel d’un sac (kg, facultatif)','text','decimal',true],['cost','Montant des marchandises hors frais (HTG)','text','decimal'],['transport_cost','Transport facturé avec l’achat (HTG)','text','decimal',true,'0'],['other_cost','Autres frais directs facturés (HTG)','text','decimal',true,'0'],['settlement_account','Paiement effectué / à crédit','select',{'101':'Payé · Caisse','102':'Payé · Banque HTG','201':'À crédit · non payé'}]],v=>({item_id:v.item_id,supplier_id:v.supplier_id,day:v.day,reference:v.reference||('ACH-'+crypto.randomUUID()),lot:v.lot,expiry:v.expiry||null,quantity_milli:scaled(v.quantity,3),...(v.bag_kg?{grams_per_bag:scaled(v.bag_kg,3)}:{}),...breakdown(v),settlement_account:v.settlement_account,received:true}));
  if(stockWrite&&d.lots.some(x=>['kg','g'].includes(x.unit)&&!x.grams_per_bag))form('Renseigner le poids des sacs existants','packaging',[['lot_id','Lot','select',opts(d.lots.filter(x=>['kg','g'].includes(x.unit)&&!x.grams_per_bag),x=>x.item_name+' · '+x.reference)],['bag_kg','Kg par sac','text','decimal']],v=>({lot_id:v.lot_id,grams_per_bag:scaled(v.bag_kg,3)}));
  if(stockWrite)form(scope==='depot'?'Sortie de matériel ou perte':'Consommation ou perte','issue',[['lot_id','Lot disponible','select',lotOptions],['day','Date de sortie','date',null,false,day()],['quantity','Quantité','text','decimal'],['kind','Motif de mouvement','select',{consumption:'Consommation de matériel',loss:'Perte / destruction'}],['reason','Justification / destination','text']],v=>{const lot=d.lots.find(x=>x.id===v.lot_id);if(scope==='depot'&&v.kind==='consumption'&&['feed','medicine','vaccine'].includes(lot?.category))throw Error('Enregistrez les aliments et les soins réels dans Production. Le stock sera déduit automatiquement.');return {lot_id:v.lot_id,day:v.day,quantity_milli:scaled(v.quantity,3),kind:v.kind,reason:v.reason}});
  if(procurementWrite&&Object.keys(debts).length)form('Régler une dette fournisseur','payment',[['lot_id','Achat à régler','select',debts],['day','Date du paiement','date',null,false,day()],['amount','Montant payé (HTG)','text','decimal'],['cash_account','Compte de paiement','select',{'101':'Caisse','102':'Banque HTG'}],['reference','Référence paiement','text']],v=>({lot_id:v.lot_id,day:v.day,amount_centimes:scaled(v.amount,2),cash_account:v.cash_account,reference:v.reference}));
