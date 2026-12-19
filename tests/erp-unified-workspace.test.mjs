@@ -28,3 +28,5 @@ test('all operational additions offered by server remain selectable, even with p
  }
  const audit=sectionAccessChoices({base:[],read:['audit.read'],operate:[]},[]);assert.ok(audit.options.some(([v])=>v==='read'));assert.ok(!audit.options.some(([v])=>v==='operate'));
 });
+
+ test('stock entry prioritizes single purchase workflow only for authorized procurement writers',()=>{const m=modules('inventory','farm-inputs','farm-depot');assert.equal(workspaceEntry('stocks',m,permissions('procurement.write')),'farm-inputs');assert.equal(workspaceEntry('stocks',m,permissions('stock.read')),'inventory');assert.equal(workspaceEntry('stocks',modules('farm-depot'),permissions('procurement.write')),'farm-depot');});
