@@ -10,3 +10,21 @@ test('section entry never grants an operation not supplied by permission filteri
 
 // Permanent architecture invariant: operational cash register belongs only to Ventes.
 test('Caisse is permanently owned by Ventes, never Comptabilité',()=>{const sales=sections.find(s=>s[0]==='sales')[2],accounting=sections.find(s=>s[0]==='accounting')[2];for(const key of ['cash-register','cash-lookup','my-cashier']){assert.ok(sales.includes(key));assert.ok(!accounting.includes(key));}assert.equal(canonicalSection('section-cash'),'section-sales');assert.equal(workspaceEntry('sales',modules('cash-register'),permissions()),'cash-register');assert.equal(workspaceEntry('accounting',modules('cash-register'),permissions()),null);});
+
+import {sectionAccessChoices} from '../cloudflare-staging/staff-admin.mjs';
+test('native production, stock and delivery rights are not presented as missing additions',()=>{
+ for(const base of [['stock.read','production.write'],['stock.read','stock.write'],['handover.write']]){
+  const c=sectionAccessChoices({base,read:[],operate:[]},[]);
+  assert.equal(c.eligible,false);assert.equal(c.level,'none');assert.match(c.options[0][1],/Droits de base/);
+ }
+});
+test('all operational additions offered by server remain selectable, even with partial native rights',()=>{
+ for(const [read,operate] of [[['stock.read'],['production.write']],[['stock.read'],['stock.write']],[[],['handover.write']],[['finance.read'],['finance.write']],[['commercial.read'],['commercial.write']],[['documents.read'],['documents.write']],[['procurement.read'],['procurement.write']],[['personnel.read'],['personnel.write']],[['settings.read'],['settings.write']]]){
+  const section={base:[],read,operate},c=sectionAccessChoices(section,[]);
+  assert.equal(c.eligible,true);assert.equal(c.level,'none');assert.ok(c.options.some(([v])=>v==='operate'));
+  assert.equal(sectionAccessChoices(section,[...read,...operate]).level,'operate');
+  if(read.length)assert.equal(sectionAccessChoices(section,read).level,'read');
+  const partial=sectionAccessChoices({base:read,read:[],operate},[]);assert.equal(partial.eligible,true);assert.ok(partial.options.some(([v])=>v==='operate'));
+ }
+ const audit=sectionAccessChoices({base:[],read:['audit.read'],operate:[]},[]);assert.ok(audit.options.some(([v])=>v==='read'));assert.ok(!audit.options.some(([v])=>v==='operate'));
+});
