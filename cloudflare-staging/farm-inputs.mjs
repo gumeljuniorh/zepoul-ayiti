@@ -171,7 +171,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   const sync=()=>{
    name.setCustomValidity('');const matches=match();const value=cleanName(name.value);
    if(matches.length>1){name.setCustomValidity('Plusieurs fiches correspondent à ce nom.');feedback.textContent='Vérifiez le nom exact.';setId('');return;}
-   if(matches.length===1){if(metadata){metadata.hidden=true;metadata.style.display='none';if(category)category.required=unit.required=false;unit.setCustomValidity('');}setId(matches[0].id);feedback.textContent='Fiche existante';return;}
+   if(matches.length===1){if(metadata){metadata.hidden=true;metadata.style.display='none';if(category){category.required=unit.required=false;unit.setCustomValidity('');}}setId(matches[0].id);feedback.textContent='Fiche existante';return;}
    if(!value){if(!supplier){metadata.hidden=true;metadata.style.display='none';category.required=unit.required=false;unit.setCustomValidity('');}setId('');feedback.textContent='';return;}
    if(supplier){setId('');feedback.textContent='Nouveau fournisseur · ajouté automatiquement à l’enregistrement.';return;}
    metadata.hidden=false;metadata.style.display='';category.required=unit.required=true;unit.setCustomValidity(category.value==='feed'&&unit.value&&!['kg','g'].includes(unit.value)?'Utilisez kg ou g pour les aliments.':'');
