@@ -201,10 +201,11 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    ok.type='checkbox';ok.name='received';ok.required=true;receipt.prepend(ok);
    f.insertBefore(l,inputs.cost.parentNode);f.append(receipt);
    const count=f.elements.bag_count,weight=inputs.bag_kg;
-   let previousBasis=isFeedPurchase();
+   let previousItem=inputs.item_id.value;
    const total=()=>{
     const feed=isFeedPurchase();
-    l.firstChild.textContent=feed?'Prix par sac (HTG)':'Prix unitaire (HTG, facultatif)';
+    const item=d.items.find(x=>x.id===inputs.item_id.value);
+    l.firstChild.textContent=feed?'Prix par sac (HTG)':item?'Prix par '+(units[item.unit]||item.unit)+' (HTG, facultatif)':'Prix unitaire (HTG, facultatif)';
     count.parentNode.firstChild.textContent=feed?'Nombre de sacs':'Nombre de sacs (facultatif)';
     weight.parentNode.firstChild.textContent=feed?'Poids réel d’un sac (kg)':'Poids réel d’un sac (kg, facultatif)';
     price.required=feed;count.required=feed;weight.required=feed;
@@ -224,7 +225,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    };
    price.oninput=inputs.quantity.oninput=total;
    count.addEventListener('input',total);weight.addEventListener('input',total);
-   inputs.item_id.addEventListener('change',()=>{const feed=isFeedPurchase();if(previousBasis!==feed){price.value='';inputs.cost.value='';previousBasis=feed;}total();});
+   inputs.item_id.addEventListener('change',()=>{if(previousItem!==inputs.item_id.value){price.value='';inputs.cost.value='';previousItem=inputs.item_id.value;}total();});
    total();
   }
   if(action==='purchase'||action==='flock-purchase'&&inputs.hen_unit_price){
@@ -252,8 +253,18 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   if(action==='flock-purchase'&&inputs.fpo_receive){const hint=el('p');const calc=()=>{const order=(d.flockOrders||[]).find(x=>x.id===inputs.fpo_receive.value);if(!order){hint.textContent='Sélectionnez la commande.';return;}try{const n=scaled(inputs.hen_count.value,0);if(!n||n>order.remaining)throw Error();const cost=n*order.unit_centimes;hint.textContent='Réception : '+money(cost)+' · Avance imputée : '+money(Math.min(cost,order.unapplied))+' · Reste dû : '+money(cost-Math.min(cost,order.unapplied));}catch{hint.textContent='Quantité restante : '+order.remaining+' poules.'}};inputs.fpo_receive.onchange=inputs.hen_count.oninput=calc;f.append(hint);calc();}
   if(action==='po'){
    const total=el('p','');f.append(total);
-   const calc=()=>{try{total.textContent='Montant commandé · '+money(Number((BigInt(scaled(inputs.po_quantity.value,3))*BigInt(scaled(inputs.po_price.value,2))+500n)/1000n))}catch{total.textContent='Indiquez quantité et prix unitaire.'}};
+   const item=()=>d.items.find(x=>x.id===inputs.po_item.value);
+   let previousItem=inputs.po_item.value;
+   const calc=()=>{const article=item(),unit=article?(units[article.unit]||article.unit):'unité';
+    inputs.po_quantity.parentNode.firstChild.textContent='Quantité commandée ('+unit+')';
+    inputs.po_price.parentNode.firstChild.textContent='Prix convenu par '+unit+' (HTG)';
+    inputs.po_price.setCustomValidity('');
+    try{const q=scaled(inputs.po_quantity.value,3),p=scaled(inputs.po_price.value,2),n=(BigInt(q)*BigInt(p)+500n)/1000n;if(q<1||p<1||n<1n||n>1000000000n)throw Error();
+     total.textContent='Montant commandé · '+money(Number(n))+(article?.category==='feed'?' · Commande historique par unité de stock : ne pas saisir un prix par sac ici. Pour un achat par sac, utilisez la réception d’achat fournisseur.':'');
+    }catch{total.textContent=article?.category==='feed'?'Commande par '+unit+' : le prix par sac est disponible dans la réception d’achat fournisseur.':'Indiquez la quantité et le prix par '+unit+'.';if(inputs.po_price.value&&inputs.po_quantity.value)inputs.po_price.setCustomValidity('Quantité, prix ou montant hors limite.');}
+   };
    inputs.po_quantity.oninput=inputs.po_price.oninput=calc;
+   inputs.po_item.addEventListener('change',()=>{if(previousItem!==inputs.po_item.value){inputs.po_price.value='';previousItem=inputs.po_item.value;}calc();});calc();
   }
   if(['purchase','payment','advance'].includes(action)){const hint=el('p');hint.setAttribute('role','status');f.append(hint);const account=inputs.settlement_account||inputs.cash_account||inputs.advance_cash,amount=inputs.cost||inputs.amount||inputs.advance_amount;const update=()=>{if(account.value==='201'){hint.textContent='À crédit : aucune sortie immédiate de trésorerie.';return}const balance=funds[account.value];if(!Number.isSafeInteger(balance)){hint.textContent='Solde comptabilisé indisponible.';return}try{const n=action==='purchase'?acquisitionCost(scaled(amount.value,2),optionalMoney(inputs.transport_cost.value),optionalMoney(inputs.other_cost.value)).cost_centimes:scaled(amount.value,2);hint.textContent='Solde comptabilisé : '+money(balance)+(n>balance?' · Attention : montant supérieur au solde. Vérifiez le financement.':' · Après paiement : '+money(balance-n));}catch{hint.textContent='Solde comptabilisé : '+money(balance)}};f.addEventListener('input',update);f.addEventListener('change',update);update()}
   const submit=el('button','Enregistrer'),result=el('p');submit.type='submit';result.setAttribute('role','status');f.dataset.action=action;f.append(submit,result);if(['purchase','payment'].includes(action))purchaseForms.append(section);else if(['item','packaging','issue'].includes(action))forms.append(section);let pending=null,completed=false,restoring=false;
@@ -340,7 +351,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
 
  const orderPanel=el('details');orderPanel.hidden=scope==='production';orderPanel.append(el('summary','Commandes et avances de poules'));flockSection.append(orderPanel);const fpo=d.flockOrders||[],openOrders=fpo.filter(x=>x.remaining>0);
  if(d.flockWrite&&financeWrite){
- orderPanel.append(form('Commander des poules','flock-po',[['fpo_supplier','Fournisseur','select',opts(d.suppliers,x=>x.name)],['fpo_ref','Référence commande fournisseur','text'],['fpo_breed','Race / type','text'],['fpo_qty','Nombre commandé','text','decimal'],['fpo_price','Prix unitaire HTG','text','decimal'],['fpo_due','Date de réception prévue','date',null,false,day()]],v=>({day:day(),due:v.fpo_due,supplier_id:v.fpo_supplier,reference:v.fpo_ref,breed:v.fpo_breed,quantity:scaled(v.fpo_qty,0),unit_centimes:scaled(v.fpo_price,2)})));
+ orderPanel.append(form('Commander des poules','flock-po',[['fpo_supplier','Fournisseur','select',opts(d.suppliers,x=>x.name)],['fpo_ref','Référence commande fournisseur','text'],['fpo_breed','Race / type','text'],['fpo_qty','Nombre commandé','text','decimal'],['fpo_price','Prix par poule (HTG)','text','decimal'],['fpo_due','Date de réception prévue','date',null,false,day()]],v=>({day:day(),due:v.fpo_due,supplier_id:v.fpo_supplier,reference:v.fpo_ref,breed:v.fpo_breed,quantity:scaled(v.fpo_qty,0),unit_centimes:scaled(v.fpo_price,2)})));
  const canAdvance=openOrders.filter(x=>x.total_centimes-x.charged-x.unapplied>0);
  if(canAdvance.length)orderPanel.append(form('Verser une avance sur commande de poules','flock-advance',[['fpo_advance','Commande','select',opts(canAdvance,x=>x.reference+' · '+money(x.total_centimes-x.charged-x.unapplied)+' maximum')],['fpo_amount','Montant réellement versé (HTG)','text','decimal'],['fpo_cash','Compte','select',{'101':'Caisse','102':'Banque HTG'}],['fpo_proof','Référence du paiement','text']],v=>({day:day(),po:v.fpo_advance,amount:scaled(v.fpo_amount,2),cash:v.fpo_cash,proof:v.fpo_proof,executed:true})));
  if(d.flock&&openOrders.length)orderPanel.append(form('Réceptionner une commande de poules','flock-purchase',[['fpo_receive','Commande','select',opts(openOrders,x=>x.reference+' · '+x.remaining+' poules restantes')],['hen_reference','Référence facture / reçu fournisseur','text'],['hen_lot','Identification du lot reçu','text'],['hen_count','Nombre de poules reçues','text','decimal']],v=>{const o=openOrders.find(x=>x.id===v.fpo_receive),n=scaled(v.hen_count,0);if(!o||n<=0||n>o.remaining)throw Error('Quantité incompatible avec la commande.');return {po:o.id,day:day(),supplier_id:o.supplier_id,reference:v.hen_reference,lot:v.hen_lot,breed:o.breed,quantity:n,cost_centimes:n*o.unit_centimes,settlement_account:'201',received:true}}));
@@ -427,7 +438,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    for(const x of plan.rows){
     const card=el('article');card.append(el('h4',x.name+' · '+units[x.unit]),el('p','Disponible '+qty(x.usable_milli)+' · Seuil '+qty(x.threshold_milli)+' · Attendu '+qty(x.expected_milli)+' · En retard '+qty(x.overdue_milli)),el('p','Complément indicatif à examiner : '+qty(x.suggested_milli)+' '+units[x.unit]));
     const orderForm=panel.querySelector('form:has([name=po_item])');
-    if(procurementWrite&&orderForm&&Object.hasOwn(itemOptions,x.id)&&Number.isSafeInteger(x.suggested_milli)&&x.suggested_milli>0&&x.suggested_milli<=1000000000){const b=el('button','Établir le bon de commande');b.type='button';b.onclick=()=>{panel.open=true;reveal(orderForm);orderForm.elements.po_item.value=x.id;orderForm.elements.po_quantity.value=String(x.suggested_milli/1000);orderForm.elements.po_quantity.dispatchEvent(new Event('input'));orderForm.elements.po_supplier.focus()};card.append(b)}
+    if(procurementWrite&&orderForm&&Object.hasOwn(itemOptions,x.id)&&Number.isSafeInteger(x.suggested_milli)&&x.suggested_milli>0&&x.suggested_milli<=1000000000){const b=el('button','Établir le bon de commande');b.type='button';b.onclick=()=>{panel.open=true;reveal(orderForm);orderForm.elements.po_item.value=x.id;orderForm.elements.po_item.dispatchEvent(new Event('change',{bubbles:true}));orderForm.elements.po_quantity.value=String(x.suggested_milli/1000);orderForm.elements.po_quantity.dispatchEvent(new Event('input'));orderForm.elements.po_supplier.focus()};card.append(b)}
     proposalBody.append(card);
    }
    proposalsLoaded=true;
