@@ -162,7 +162,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   select.required=false;select.hidden=true;select.style.display='none';select.tabIndex=-1;label.append(name,list,feedback);let category,unit,provisional=null,pending=null;
   if(!supplier){
    const choices=(title,options)=>{const l=el('label',title),s=el('select'),blank=el('option','Sélectionner…');blank.value='';s.append(blank);for(const [value,caption] of Object.entries(options)){const o=el('option',caption);o.value=value;s.append(o);}l.append(s);metadata.append(l);return s;};
-   category=choices('Catégorie du nouvel article',cats);unit=choices('Unité de gestion',units);metadata.hidden=true;label.after(metadata);
+   category=choices('Catégorie du nouvel article',cats);unit=choices('Unité de gestion',units);metadata.hidden=true;metadata.style.display='none';label.after(metadata);
   }
   const refresh=()=>{list.replaceChildren(...rows().map(row=>{const o=el('option');o.value=row.name;return o;}));};
   pickerRefresh.push(refresh);refresh();
@@ -171,18 +171,18 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   const sync=()=>{
    name.setCustomValidity('');const matches=match();const value=cleanName(name.value);
    if(matches.length>1){name.setCustomValidity('Plusieurs fiches correspondent à ce nom.');feedback.textContent='Vérifiez le nom exact.';setId('');return;}
-   if(matches.length===1){if(metadata){metadata.hidden=true;if(category)category.required=unit.required=false;}setId(matches[0].id);feedback.textContent='Fiche existante';return;}
-   if(!value){if(!supplier){metadata.hidden=true;category.required=unit.required=false;}setId('');feedback.textContent='';return;}
+   if(matches.length===1){if(metadata){metadata.hidden=true;metadata.style.display='none';if(category)category.required=unit.required=false;unit.setCustomValidity('');}setId(matches[0].id);feedback.textContent='Fiche existante';return;}
+   if(!value){if(!supplier){metadata.hidden=true;metadata.style.display='none';category.required=unit.required=false;unit.setCustomValidity('');}setId('');feedback.textContent='';return;}
    if(supplier){setId('');feedback.textContent='Nouveau fournisseur · ajouté automatiquement à l’enregistrement.';return;}
-   metadata.hidden=false;category.required=unit.required=true;
+   metadata.hidden=false;metadata.style.display='';category.required=unit.required=true;unit.setCustomValidity(category.value==='feed'&&unit.value&&!['kg','g'].includes(unit.value)?'Utilisez kg ou g pour les aliments.':'');
    if(!category.value||!unit.value){setId('');feedback.textContent='Choisissez la catégorie et l’unité pour ce nouvel article.';return;}
    if(!provisional||provisional.name!==value||provisional.category!==category.value||provisional.unit!==unit.value){if(provisional)provisionalItems.delete(provisional.id);provisional={id:crypto.randomUUID(),name:value,category:category.value,unit:unit.value,threshold_milli:0};provisionalItems.set(provisional.id,provisional);}
    setId(provisional.id);feedback.textContent='Nouvel article · ajouté automatiquement à l’enregistrement.';
   };
   name.addEventListener('input',sync);name.addEventListener('change',sync);
   if(!supplier){category.addEventListener('change',sync);unit.addEventListener('change',()=>{if(category.value==='feed'&&!['kg','g'].includes(unit.value)){unit.setCustomValidity('Utilisez kg ou g pour les aliments.');}else unit.setCustomValidity('');sync();});category.addEventListener('change',()=>unit.setCustomValidity(category.value==='feed'&&unit.value&&!['kg','g'].includes(unit.value)?'Utilisez kg ou g pour les aliments.':''));}
-  select.addEventListener('change',()=>{const row=rows().find(x=>x.id===select.value);if(row&&supplierKey(name.value)!==supplierKey(row.name)){name.value=row.name;if(!supplier){metadata.hidden=true;category.required=unit.required=false;}feedback.textContent='Fiche existante';}});
-  function accept(row){if(!rows().some(x=>x.id===row.id))rows().push(row);for(const refresh of pickerRefresh)refresh();name.value=row.name;setId(row.id);if(!supplier){metadata.hidden=true;category.required=unit.required=false;}pending=null;feedback.textContent='Fiche enregistrée : '+row.name;return row.id;}
+  select.addEventListener('change',()=>{const row=rows().find(x=>x.id===select.value);if(row&&supplierKey(name.value)!==supplierKey(row.name)){name.value=row.name;if(!supplier){metadata.hidden=true;metadata.style.display='none';category.required=unit.required=false;unit.setCustomValidity('');}feedback.textContent='Fiche existante';}});
+  function accept(row){if(!rows().some(x=>x.id===row.id))rows().push(row);for(const refresh of pickerRefresh)refresh();name.value=row.name;setId(row.id);if(!supplier){metadata.hidden=true;metadata.style.display='none';category.required=unit.required=false;unit.setCustomValidity('');}pending=null;feedback.textContent='Fiche enregistrée : '+row.name;return row.id;}
   return {
    draftValue:()=>{const row=rows().find(x=>x.id===select.value);if(row)return row.id;if(supplier)return name.value?'name:'+cleanName(name.value):'';return name.value?'new:'+JSON.stringify([cleanName(name.value),category.value,unit.value]):'';},
    restore:value=>{if(supplier&&value.startsWith('name:'))name.value=value.slice(5);else if(!supplier&&value.startsWith('new:')){try{const [n,c,u]=JSON.parse(value.slice(4));name.value=n;category.value=c;unit.value=u;}catch{}}else{name.value=rows().find(x=>x.id===value)?.name||'';select.value=value;}sync();},
@@ -257,7 +257,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    };
    price.oninput=inputs.quantity.oninput=total;
    count.addEventListener('input',total);weight.addEventListener('input',total);
-   inputs.item_id.addEventListener('change',()=>{if(previousItem!==inputs.item_id.value){price.value='';inputs.cost.value='';previousItem=inputs.item_id.value;}total();});
+   inputs.item_id.addEventListener('change',()=>{if(previousItem!==inputs.item_id.value){const before=itemFor(previousItem),after=itemFor(inputs.item_id.value);if(!before||!after||supplierKey(before.name)!==supplierKey(after.name)||before.category!==after.category||before.unit!==after.unit){price.value='';inputs.cost.value='';}previousItem=inputs.item_id.value;}total();});
    total();
   }
   if(action==='purchase'||action==='flock-purchase'&&inputs.hen_unit_price){
@@ -487,7 +487,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    for(const x of plan.rows){
     const card=el('article');card.append(el('h4',x.name+' · '+units[x.unit]),el('p','Disponible '+qty(x.usable_milli)+' · Seuil '+qty(x.threshold_milli)+' · Attendu '+qty(x.expected_milli)+' · En retard '+qty(x.overdue_milli)),el('p','Complément indicatif à examiner : '+qty(x.suggested_milli)+' '+units[x.unit]));
     const orderForm=panel.querySelector('form:has([name=po_item])');
-    if(procurementWrite&&orderForm&&Object.hasOwn(itemOptions,x.id)&&Number.isSafeInteger(x.suggested_milli)&&x.suggested_milli>0&&x.suggested_milli<=1000000000){const b=el('button','Établir le bon de commande');b.type='button';b.onclick=()=>{panel.open=true;reveal(orderForm);orderForm.elements.po_item.value=x.id;orderForm.elements.po_item.dispatchEvent(new Event('change',{bubbles:true}));orderForm.elements.po_quantity.value=d.items.find(a=>a.id===x.id)?.category==='feed'?'':String(x.suggested_milli/1000);orderForm.elements.po_quantity.dispatchEvent(new Event('input'));orderForm.elements.po_supplier.focus()};card.append(b)}
+    if(procurementWrite&&orderForm&&Object.hasOwn(itemOptions,x.id)&&Number.isSafeInteger(x.suggested_milli)&&x.suggested_milli>0&&x.suggested_milli<=1000000000){const b=el('button','Établir le bon de commande');b.type='button';b.onclick=()=>{panel.open=true;reveal(orderForm);orderForm.elements.po_item.value=x.id;orderForm.elements.po_item.dispatchEvent(new Event('change',{bubbles:true}));orderForm.elements.po_quantity.value=d.items.find(a=>a.id===x.id)?.category==='feed'?'':String(x.suggested_milli/1000);orderForm.elements.po_quantity.dispatchEvent(new Event('input'));orderForm.querySelector('[aria-label="Fournisseur"]')?.focus()};card.append(b)}
     proposalBody.append(card);
    }
    proposalsLoaded=true;
