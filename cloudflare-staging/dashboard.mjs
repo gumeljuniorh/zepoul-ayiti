@@ -63,7 +63,7 @@ function productionSalesChart(trends){
  const legend=el('div');legend.className='erp-chart-legend';if(amounts.length){const a=el('span','Ventes · HTG (axe gauche)');a.className='erp-legend-sales';legend.append(a);}if(counts.length){const b=el('span','Production · œufs (axe droit)');b.className='erp-legend-profit';legend.append(b);}card.append(svg,legend);return card;
 }
 
-export async function renderDashboard(container,endpoint='/api/admin/dashboard',{select,modules,canReadProduction=false}={}){
+export async function renderDashboard(container,endpoint='/api/admin/dashboard',{select,modules,canReadProduction=false,permissions=new Set()}={}){
  const origin=container.ownerDocument.defaultView.location.origin;const url=new URL(endpoint,origin);if(url.origin!==origin)throw Error('invalid origin');
  const heading=el('h2','Tableau de bord'),form=el('form'),from=el('input'),to=el('input'),group=el('select'),submit=el('button','Actualiser'),status=el('p','Chargement…'),content=el('section');
  from.type=to.type='date';from.required=to.required=true;const now=new Date();to.value=isoDate(now);from.value=to.value.slice(0,7)+'-01';
@@ -100,7 +100,21 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    const eggCaption=n=>Number.isSafeInteger(n)&&n>=0?number.format(n)+' œufs':'Quantité non disponible';
    summary.append(makeMetric('Œufs disponibles à la vente',eggValue(current.available_eggs),eggCaption(current.available_eggs),'inventory',true),makeMetric('Production du jour',eggValue(daily?.eggs),eggCaption(daily?.eggs),'production'),makeMetric('Œufs réservés',eggValue(current.reserved_eggs),eggCaption(current.reserved_eggs),'inventory'),makeMetric('Effectif du jour',Number.isSafeInteger(procurement?.flock?.after_count)?number.format(procurement.flock.after_count)+' poules':Number.isSafeInteger(daily?.active_hens)&&daily.active_hens>=0?number.format(daily.active_hens)+' poules':'Non disponible','Dernier effectif enregistré','production'));
    currentSection.append(summary);content.append(currentSection);
-   const liabilities=el('section');liabilities.className='zp-pilotage-depot';liabilities.append(el('h3','Créances et dettes'));const liabilitiesGrid=el('div');liabilitiesGrid.className='zp-pilotage-grid zp-depot-metrics';liabilitiesGrid.append(makeMetric('Dettes fournisseurs',format('supplier_debt_centimes',current.supplier_debt_centimes),'Solde du compte 201 · tous achats à crédit, moins règlements','finance',true),makeMetric('Créances clients',format('outstanding_centimes',current.outstanding_centimes),'Solde actuel · indépendant de la période','finance'));liabilities.append(liabilitiesGrid);content.append(liabilities);
+   const liabilities=el('section');liabilities.className='zp-pilotage-depot';liabilities.append(el('h3','Créances et dettes'));const liabilitiesGrid=el('div');liabilitiesGrid.className='zp-pilotage-grid zp-depot-metrics';liabilitiesGrid.append(makeMetric('Dettes fournisseurs',format('supplier_debt_centimes',current.supplier_debt_centimes),'Solde du compte 201 · tous achats à crédit, moins règlements','finance',true),makeMetric('Créances clients',format('outstanding_centimes',current.outstanding_centimes),'Solde actuel · indépendant de la période','finance'));liabilities.append(liabilitiesGrid);
+   if(procurement&&Number.isSafeInteger(current.supplier_debt_centimes)&&current.supplier_debt_centimes>0){
+    const open=[...(procurement.lots||[]).map(x=>({...x,paymentAction:'payment'})),...(procurement.flockPurchases||[]).map(x=>({...x,item_name:x.quantity+' poules · '+x.breed,paymentAction:'flock-payment'}))].filter(x=>Number.isSafeInteger(x.payable_centimes)&&x.payable_centimes>0);
+    open.sort((a,b)=>String(a.supplier_name).localeCompare(String(b.supplier_name),'fr')||String(a.day).localeCompare(String(b.day))||String(a.id).localeCompare(String(b.id)));
+    liabilities.append(el('h4','Achats fournisseurs à régler'));
+    const ledger=el('div');ledger.className='zp-depot-preview';
+    for(const x of open){const row=el('article'),label=el('div'),amount=el('div');label.append(el('strong',x.supplier_name),el('small',x.item_name+' · '+x.reference+' · '+displayDay(x.day)));amount.append(el('strong',format('supplier_debt_centimes',x.payable_centimes)));
+     const allowed=x.paymentAction==='payment'?permissions.has('procurement.write'):permissions.has('finance.write')&&procurement.flockWrite===true;
+     if(select&&modules?.has('farm-inputs')&&allowed){const button=el('button','Régler');button.type='button';button.setAttribute('aria-label','Régler '+x.supplier_name+' · '+x.reference);button.onclick=()=>select('farm-inputs',{tab:x.paymentAction==='flock-payment'?'flock':'orders',supplierPayment:{action:x.paymentAction,lot:x.id}});amount.append(button);}
+     row.append(label,amount);ledger.append(row);}
+    liabilities.append(ledger);
+    const listed=open.reduce((sum,x)=>sum+x.payable_centimes,0);
+    if(!open.length||listed!==current.supplier_debt_centimes)liabilities.append(el('p','Détail partiel ou non rapproché : consulter le compte fournisseurs. Le solde comptable reste la référence.'));
+   }
+   content.append(liabilities);
    if(canReadProduction){
     const section=el('section');section.className='zp-pilotage-depot';section.append(el('h3','Aliments et intrants'));
     if(!depot){section.append(el('p','Situation du dépôt non disponible.'));}
