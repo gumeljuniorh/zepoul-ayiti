@@ -19,6 +19,8 @@ export function bagQuantityMilli(count,weightKg,unit){
  if(total>1000000000n)throw Error('Quantité hors limite.');
  return Number(total);
 }
+// Feed purchases are priced by whole bag, never by weight. Stock still uses the real weight.
+export function bagPurchaseCost(count,price){const n=scaled(count,0),p=scaled(price,2),total=BigInt(n)*BigInt(p);if(n<1||p<1||total>1000000000n)throw Error('Vérifiez le nombre de sacs et le prix par sac.');return Number(total);}
 export function bagBalance(lot){if(!Number.isSafeInteger(lot.grams_per_bag)||lot.grams_per_bag<=0||!['kg','g'].includes(lot.unit))return 'Conditionnement non renseigné';const grams=lot.unit==='kg'?lot.available_milli:lot.available_milli/1000;const bags=Math.floor(grams/lot.grams_per_bag);return qty(lot.grams_per_bag)+' kg/sac · '+bags+' équiv. sacs + '+new Intl.NumberFormat('fr-FR',{maximumFractionDigits:3}).format((grams-bags*lot.grams_per_bag)/1000)+' kg';}
 export function renderDepotSummary(root,data,{expanded=false}={}){
  const panel=el(expanded?'section':'details');panel.className='zp-depot-summary';if(!expanded)panel.open=true;
@@ -192,21 +194,38 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
     try{const total=bagQuantityMilli(count.value,weight.value,unit());quantity.value=String(total/1000);hint.textContent='Quantité calculée : '+qty(total)+' '+units[unit()];quantity.dispatchEvent(new Event('input'));}catch(e){quantity.value='';hint.textContent=e.message;count.setCustomValidity(e.message);}
    };count.addEventListener('input',calculate);weight.addEventListener('input',calculate);inputs.item_id?.addEventListener('change',calculate);calculate();
   }
+  const isFeedPurchase=()=>action==='purchase'&&d.items.find(x=>x.id===inputs.item_id.value)?.category==='feed';
   if(action==='purchase'){
    const price=el('input'),l=el('label','Prix unitaire (HTG, facultatif)'),ok=el('input'),receipt=el('label','Marchandises réellement reçues et quantités contrôlées');
    price.name='unit_cost';price.inputMode='decimal';l.append(price);
    ok.type='checkbox';ok.name='received';ok.required=true;receipt.prepend(ok);
    f.insertBefore(l,inputs.cost.parentNode);f.append(receipt);
+   const count=f.elements.bag_count,weight=inputs.bag_kg;
+   let previousBasis=isFeedPurchase();
    const total=()=>{
-    inputs.cost.readOnly=!!price.value.trim();price.setCustomValidity('');
+    const feed=isFeedPurchase();
+    l.firstChild.textContent=feed?'Prix par sac (HTG)':'Prix unitaire (HTG, facultatif)';
+    count.parentNode.firstChild.textContent=feed?'Nombre de sacs':'Nombre de sacs (facultatif)';
+    weight.parentNode.firstChild.textContent=feed?'Poids réel d’un sac (kg)':'Poids réel d’un sac (kg, facultatif)';
+    price.required=feed;count.required=feed;weight.required=feed;
+    inputs.cost.readOnly=feed||!!price.value.trim();price.setCustomValidity('');
     if(!inputs.cost.readOnly)return;
     try{
-     const n=(BigInt(scaled(inputs.quantity.value,3))*BigInt(scaled(price.value,2))+500n)/1000n;
+     let n;
+     if(feed){
+      const item=d.items.find(x=>x.id===inputs.item_id.value);
+      const expected=bagQuantityMilli(count.value,weight.value,item.unit);
+      if(scaled(inputs.quantity.value,3)!==expected)throw Error();
+      n=BigInt(bagPurchaseCost(count.value,price.value));
+     }else n=(BigInt(scaled(inputs.quantity.value,3))*BigInt(scaled(price.value,2))+500n)/1000n;
      if(n<=0n||n>1000000000n)throw Error();
      inputs.cost.value=(Number(n)/100).toFixed(2);
-    }catch{inputs.cost.value='';price.setCustomValidity('Vérifiez la quantité et le prix unitaire.')}
+    }catch{inputs.cost.value='';if(price.value.trim())price.setCustomValidity(feed?'Vérifiez le nombre de sacs, leur poids réel et le prix par sac.':'Vérifiez la quantité et le prix unitaire.')}
    };
    price.oninput=inputs.quantity.oninput=total;
+   count.addEventListener('input',total);weight.addEventListener('input',total);
+   inputs.item_id.addEventListener('change',()=>{const feed=isFeedPurchase();if(previousBasis!==feed){price.value='';inputs.cost.value='';previousBasis=feed;}total();});
+   total();
   }
   if(action==='purchase'||action==='flock-purchase'&&inputs.hen_unit_price){
    const hint=el('p');hint.setAttribute('role','status');const note=el('p','Frais inclus dans la même facture et le même paiement uniquement. Ne pas les comptabiliser deux fois.');
@@ -240,7 +259,8 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   const submit=el('button','Enregistrer'),result=el('p');submit.type='submit';result.setAttribute('role','status');f.dataset.action=action;f.append(submit,result);if(['purchase','payment'].includes(action))purchaseForms.append(section);else if(['item','packaging','issue'].includes(action))forms.append(section);let pending=null,completed=false,restoring=false;
   const durable=action==='purchase';
   const fieldNames=['item_id','supplier_id','day','reference','lot','expiry','quantity','bag_kg','bag_count','unit_cost','cost','transport_cost','other_cost','settlement_account'];
-  const snapshot=(body=null)=>({fields:Object.fromEntries(fieldNames.map(k=>[k,f.elements[k].value])),pending:body});
+  // Preserve the price basis in the existing string draft field; old unmarked prices were per stock unit.
+  const snapshot=(body=null)=>({fields:Object.fromEntries(fieldNames.map(k=>[k,k==='unit_cost'&&isFeedPurchase()?'sac:'+f.elements[k].value:f.elements[k].value])),pending:body});
   const lockPurchase=()=>{for(const n of f.querySelectorAll('input,select'))n.disabled=true;f.noValidate=true;submit.textContent='Vérifier / reprendre la réception';};
   let draftStatus;
   if(durable){
@@ -252,9 +272,14 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    }else{
     if(purchaseDraft){
      restoring=true;
-     for(const k of fieldNames)f.elements[k].value=purchaseDraft.fields[k]??'';
+     for(const k of fieldNames)if(k!=='unit_cost')f.elements[k].value=purchaseDraft.fields[k]??'';
      f.elements.item_id.dispatchEvent(new Event('change',{bubbles:true}));
+     const savedPrice=purchaseDraft.fields.unit_cost??'',feed=isFeedPurchase();
+     f.elements.unit_cost.value=feed?(savedPrice.startsWith('sac:')?savedPrice.slice(4):''):savedPrice.startsWith('sac:')?'':savedPrice;
+     if(!feed)f.elements.cost.value=purchaseDraft.fields.cost??'';
      f.elements.unit_cost.dispatchEvent(new Event('input',{bubbles:true}));
+     if(purchaseDraft.pending)f.elements.cost.value=purchaseDraft.fields.cost??'';
+     if(feed&&!savedPrice.startsWith('sac:')&&!purchaseDraft.pending){const oldAmount=purchaseDraft.fields.cost;f.append(el('p','Ancien brouillon : le prix par sac doit être ressaisi et vérifié'+(oldAmount?' (ancien montant marchandises : '+oldAmount+' HTG).':'.')));}
      restoring=false;
     }
     if(purchaseDraft?.pending){
