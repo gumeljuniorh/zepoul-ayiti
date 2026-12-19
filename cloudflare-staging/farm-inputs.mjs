@@ -144,79 +144,90 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  const reveal=node=>{for(let p=node;p&&p!==root;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;};
 
  const opts=(rows,fn)=>Object.fromEntries(rows.map(x=>[x.id,fn(x)]));
- // One official supplier register shared by every purchase form.
- const supplierPickers=[];
+ // Visible name entry with suggestions. Existing IDs remain the canonical purchase fields.
  const supplierKey=value=>String(value??'').normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('fr');
- function supplierPicker(form,select,label){
-  const controls=el('div'),search=el('input'),create=el('button','Ajouter un fournisseur'),editor=el('div'),contact=el('input'),save=el('button','Enregistrer le fournisseur'),cancel=el('button','Annuler'),feedback=el('p');
-  search.type='search';search.placeholder='Saisir ou rechercher le nom';search.maxLength=128;search.setAttribute('aria-label','Rechercher un fournisseur');
-  create.type=save.type=cancel.type='button';contact.type='text';contact.maxLength=128;contact.placeholder='Contact du fournisseur';contact.setAttribute('aria-label','Contact du fournisseur');
-  feedback.setAttribute('role','status');editor.hidden=true;editor.append(contact,save,cancel);controls.append(search,create,editor,feedback);label.after(controls);
-  let pendingSupplier=null,busy=false;
-  const refresh=(filter=true)=>{
-   const selected=select.value,term=filter?supplierKey(search.value):'';
-   const blank=el('option','Sélectionner…');blank.value='';const options=[blank];
-   for(const row of d.suppliers){if(row.id!==selected&&term&&!supplierKey(row.name).includes(term))continue;const o=el('option',row.name);o.value=row.id;options.push(o);}
-   select.replaceChildren(...options);select.value=selected;
+ const cleanName=value=>String(value??'').normalize('NFKC').trim().replace(/\s+/g,' ');
+ const provisionalItems=new Map(),itemFor=id=>d.items.find(x=>x.id===id)||provisionalItems.get(id);
+ const pickerRefresh=[];
+ async function writeReference(url,payload){
+  const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
+  const r=await fetch(url,{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:JSON.stringify(payload)}),v=await r.json();
+  if(!r.ok||v.success!==true||v.id!==payload.id)throw Error(r.status===409?'Fiche déjà présente ou modifiée. Vérifiez le nom et réessayez.':'Enregistrement non confirmé. Réessayez sans changer le nom.');
+ }
+ function namePicker(select,label,kind){
+  const supplier=kind==='supplier',rows=()=>supplier?d.suppliers:d.items;
+  const name=el('input'),list=el('datalist'),feedback=el('small'),metadata=el('div');
+  const labelText=label.firstChild.textContent;name.type='text';name.required=true;name.maxLength=supplier?128:120;name.autocomplete='off';name.placeholder=supplier?'Saisir le nom du fournisseur':'Saisir le nom de l’article';
+  name.setAttribute('aria-label',labelText);list.id='lookup-'+crypto.randomUUID();name.setAttribute('list',list.id);feedback.setAttribute('role','status');
+  select.required=false;select.hidden=true;select.style.display='none';select.tabIndex=-1;label.append(name,list,feedback);let category,unit,provisional=null,pending=null;
+  if(!supplier){
+   const choices=(title,options)=>{const l=el('label',title),s=el('select'),blank=el('option','Sélectionner…');blank.value='';s.append(blank);for(const [value,caption] of Object.entries(options)){const o=el('option',caption);o.value=value;s.append(o);}l.append(s);metadata.append(l);return s;};
+   category=choices('Catégorie du nouvel article',cats);unit=choices('Unité de gestion',units);metadata.hidden=true;label.after(metadata);
+  }
+  const refresh=()=>{list.replaceChildren(...rows().map(row=>{const o=el('option');o.value=row.name;return o;}));};
+  pickerRefresh.push(refresh);refresh();
+  const setId=id=>{if(![...select.options].some(o=>o.value===id)){const o=el('option',name.value);o.value=id;select.append(o);}const changed=select.value!==id;select.value=id;if(changed)select.dispatchEvent(new Event('change',{bubbles:true}));};
+  const match=()=>rows().filter(x=>supplierKey(x.name)===supplierKey(name.value));
+  const sync=()=>{
+   name.setCustomValidity('');const matches=match();const value=cleanName(name.value);
+   if(matches.length>1){name.setCustomValidity('Plusieurs fiches correspondent à ce nom.');feedback.textContent='Vérifiez le nom exact.';setId('');return;}
+   if(matches.length===1){if(metadata){metadata.hidden=true;if(category)category.required=unit.required=false;}setId(matches[0].id);feedback.textContent='Fiche existante';return;}
+   if(!value){if(!supplier){metadata.hidden=true;category.required=unit.required=false;}setId('');feedback.textContent='';return;}
+   if(supplier){setId('');feedback.textContent='Nouveau fournisseur · ajouté automatiquement à l’enregistrement.';return;}
+   metadata.hidden=false;category.required=unit.required=true;
+   if(!category.value||!unit.value){setId('');feedback.textContent='Choisissez la catégorie et l’unité pour ce nouvel article.';return;}
+   if(!provisional||provisional.name!==value||provisional.category!==category.value||provisional.unit!==unit.value){if(provisional)provisionalItems.delete(provisional.id);provisional={id:crypto.randomUUID(),name:value,category:category.value,unit:unit.value,threshold_milli:0};provisionalItems.set(provisional.id,provisional);}
+   setId(provisional.id);feedback.textContent='Nouvel article · ajouté automatiquement à l’enregistrement.';
   };
-  const accept=row=>{
-   if(!d.suppliers.some(s=>s.id===row.id)){d.suppliers.push({id:row.id,name:row.name});d.suppliers.sort((a,b)=>a.name.localeCompare(b.name,'fr'));}
-   for(const picker of supplierPickers)picker();
-   search.value='';refresh(false);select.value=row.id;select.dispatchEvent(new Event('change',{bubbles:true}));
-   pendingSupplier=null;editor.hidden=true;contact.value='';feedback.textContent='Fournisseur sélectionné : '+row.name;
-  };
-  supplierPickers.push(refresh);
-  search.addEventListener('input',()=>{if(select.disabled||pendingSupplier)return;refresh();});
-  for(const field of [search,contact])field.addEventListener('keydown',event=>{if(event.key==='Enter')event.preventDefault();});
-  create.onclick=()=>{if(select.disabled||busy)return;editor.hidden=false;contact.focus();};
-  cancel.onclick=()=>{if(busy||pendingSupplier)return;editor.hidden=true;contact.value='';feedback.textContent='';};
-  save.onclick=async()=>{
-   if(select.disabled||busy)return;
-   const name=search.value.trim(),person=contact.value.trim();
-   if(!pendingSupplier&&(!name||name.length>128)){feedback.textContent='Saisissez le nom du fournisseur.';search.focus();return;}
-   busy=true;save.disabled=true;create.disabled=true;cancel.disabled=true;search.disabled=true;contact.disabled=true;
-   try{
-    if(!pendingSupplier){
-     const local=d.suppliers.filter(s=>supplierKey(s.name)===supplierKey(name));
-     if(local.length===1){accept(local[0]);return;}
-     if(local.length>1){feedback.textContent='Plusieurs fournisseurs correspondent. Sélectionnez la fiche existante.';return;}
-     const r=await fetch('/api/admin/operations?action=suppliers&state=all&q='+encodeURIComponent(name),{credentials:'same-origin',cache:'no-store'}),v=await r.json();
-     if(!r.ok||v.success!==true||!Array.isArray(v.rows))throw Error('Recherche des fournisseurs indisponible. Aucun fournisseur créé.');
-     const matches=v.rows.filter(s=>supplierKey(s.name)===supplierKey(name));
-     if(matches.length===1&&!matches[0].archived){accept(matches[0]);return;}
-     if(matches.length||v.nextOffset!=null){feedback.textContent='Fiche existante, archivée ou recherche incomplète. Vérifiez le registre Fournisseurs avant de créer.';return;}
-     if(!person||person.length>128){feedback.textContent='Renseignez le contact du fournisseur.';return;}
-     const id=crypto.randomUUID();pendingSupplier={id,name,body:JSON.stringify({requestId:id,id,revision:0,name,contact:person})};
+  name.addEventListener('input',sync);name.addEventListener('change',sync);
+  if(!supplier){category.addEventListener('change',sync);unit.addEventListener('change',()=>{if(category.value==='feed'&&!['kg','g'].includes(unit.value)){unit.setCustomValidity('Utilisez kg ou g pour les aliments.');}else unit.setCustomValidity('');sync();});category.addEventListener('change',()=>unit.setCustomValidity(category.value==='feed'&&unit.value&&!['kg','g'].includes(unit.value)?'Utilisez kg ou g pour les aliments.':''));}
+  select.addEventListener('change',()=>{const row=rows().find(x=>x.id===select.value);if(row&&supplierKey(name.value)!==supplierKey(row.name)){name.value=row.name;if(!supplier){metadata.hidden=true;category.required=unit.required=false;}feedback.textContent='Fiche existante';}});
+  function accept(row){if(!rows().some(x=>x.id===row.id))rows().push(row);for(const refresh of pickerRefresh)refresh();name.value=row.name;setId(row.id);if(!supplier){metadata.hidden=true;category.required=unit.required=false;}pending=null;feedback.textContent='Fiche enregistrée : '+row.name;return row.id;}
+  return {
+   draftValue:()=>{const row=rows().find(x=>x.id===select.value);if(row)return row.id;if(supplier)return name.value?'name:'+cleanName(name.value):'';return name.value?'new:'+JSON.stringify([cleanName(name.value),category.value,unit.value]):'';},
+   restore:value=>{if(supplier&&value.startsWith('name:'))name.value=value.slice(5);else if(!supplier&&value.startsWith('new:')){try{const [n,c,u]=JSON.parse(value.slice(4));name.value=n;category.value=c;unit.value=u;}catch{}}else{name.value=rows().find(x=>x.id===value)?.name||'';select.value=value;}sync();},
+   async resolve(){
+    const value=cleanName(name.value);if(!value)throw Error('Saisissez '+(supplier?'le fournisseur.':'l’article.'));
+    const local=match();if(local.length===1)return accept(local[0]);if(local.length>1)throw Error('Plusieurs fiches correspondent. Vérifiez le nom.');
+    if(pending&&pending.name!==value)throw Error('Reprenez la création précédente avec le même nom.');
+    const url=supplier?'/api/admin/operations?action=suppliers&state=all&q='+encodeURIComponent(value):api+'?view=item-name&name='+encodeURIComponent(value);
+    const r=await fetch(url,{credentials:'same-origin',cache:'no-store'}),v=await r.json();
+    if(!r.ok||v.success!==true||!Array.isArray(v.rows))throw Error('Recherche de la fiche indisponible.');
+    const matches=v.rows.filter(x=>supplierKey(x.name)===supplierKey(value));
+    if(matches.length===1&&!matches[0].archived){
+     if(!supplier&&(matches[0].category!==category.value||matches[0].unit!==unit.value))throw Error('Cet article existe avec une autre catégorie ou unité. Sélectionnez sa fiche.');
+     return accept(matches[0]);
     }
-    const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
-    const r=await fetch('/api/admin/operations?action=save',{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:pendingSupplier.body}),v=await r.json();
-    if(!r.ok||v.success!==true||v.id!==pendingSupplier.id)throw Error('Création non confirmée. Réessayez avec la même demande.');
-    accept(pendingSupplier);
-   }catch(e){feedback.textContent=e.message||'Création non confirmée.';}
-   finally{busy=false;save.disabled=false;create.disabled=!!pendingSupplier;cancel.disabled=!!pendingSupplier;search.disabled=!!pendingSupplier;contact.disabled=!!pendingSupplier;save.textContent=pendingSupplier?'Vérifier / reprendre la création':'Enregistrer le fournisseur';}
+    if(matches.length||v.nextOffset!=null)throw Error('Fiche archivée, ambiguë ou recherche incomplète. Vérifiez le nom.');
+    if(!pending){if(supplier){const id=crypto.randomUUID();pending={id,requestId:id,revision:0,name:value,contact:'',inline:true};}else{if(!provisional||!category.value||!unit.value)throw Error('Catégorie et unité requises.');pending={action:'purchase-item',...provisional};}}
+    await writeReference(supplier?'/api/admin/operations?action=save':api,pending);
+    return accept(supplier?{id:pending.id,name:pending.name}:{id:pending.id,name:pending.name,category:pending.category,unit:pending.unit,threshold_milli:0,on_hand_milli:0,value_centimes:0});
+   },
+   name,metadata,sync
   };
  }
  const itemOptions=opts(d.items,x=>x.name+' · '+units[x.unit]);
  const lotOptions=opts(d.lots.filter(x=>x.available_milli>0),x=>x.item_name+' · '+(x.lot||x.reference)+' · '+qty(x.available_milli)+' '+units[x.unit]+(x.expiry?' · expire '+x.expiry:''));
  const debts=opts(d.lots.filter(x=>x.payable_centimes>0),x=>x.supplier_name+' · '+x.reference+' · '+x.item_name+' · '+money(x.payable_centimes));
  function form(title,action,fields,convert,receiveUnit){
-  const direct=['purchase','payment','po','receive','advance'].includes(action),section=el(direct?'section':'details'),f=el('form'),inputs={};section.className=direct?'zp-admin-card zp-stock-form':'zp-stock-form zp-focus-operation';section.append(el(direct?'h4':'summary',title),f);
+  const direct=['purchase','payment','po','receive','advance'].includes(action),section=el(direct?'section':'details'),f=el('form'),inputs={};section.className=direct?'zp-admin-card zp-stock-form':'zp-stock-form zp-focus-operation';section.append(el(direct?'h4':'summary',title),f);const pickers={};
   for(const [name,label,type,options,optional=false,initial=''] of fields){const l=el('label',label),input=el(type==='select'?'select':'input');input.name=name;input.required=!optional;
    if(type==='select'){const blank=el('option','Sélectionner…');blank.value='';input.append(blank);for(const [value,caption] of Object.entries(options||{})){const o=el('option',caption);o.value=value;input.append(o)}}else{input.type=type;input.maxLength=200;if(type==='text'&&options==='decimal')input.inputMode='decimal'}
    input.value=initial;l.append(input);f.append(l);inputs[name]=input;
-   if(procurementWrite&&['supplier_id','hen_supplier','fpo_supplier','po_supplier'].includes(name))supplierPicker(f,input,l);
+   if(procurementWrite&&['supplier_id','hen_supplier','fpo_supplier','po_supplier'].includes(name))pickers[name]=namePicker(input,l,'supplier');
+   if(procurementWrite&&['item_id','po_item'].includes(name))pickers[name]=namePicker(input,l,'item');
   }
   if(['purchase','receive'].includes(action)){
    const quantity=inputs.quantity||inputs.delivered,weight=inputs.bag_kg||inputs.delivery_bag_kg,bagLabel=el('label','Nombre de sacs (facultatif)'),count=el('input'),hint=el('p');
    count.name='bag_count';count.type='number';count.min='1';count.step='1';bagLabel.append(count);f.insertBefore(bagLabel,quantity.parentNode);f.insertBefore(hint,quantity.parentNode);
-   const unit=()=>action==='receive'?receiveUnit:d.items.find(x=>x.id===inputs.item_id.value)?.unit;
+   const unit=()=>action==='receive'?receiveUnit:itemFor(inputs.item_id.value)?.unit;
    const calculate=()=>{const available=['kg','g'].includes(unit());bagLabel.hidden=weight.parentNode.hidden=!available;bagLabel.style.display=weight.parentNode.style.display=available?'':'none';count.disabled=weight.disabled=!available;if(!available){count.value=weight.value='';}count.setCustomValidity('');quantity.readOnly=available&&count.value!=='';
     if(action==='receive'){quantity.parentNode.hidden=quantity.readOnly;quantity.parentNode.style.display=quantity.readOnly?'none':'';}
     if(!quantity.readOnly){hint.textContent='';return;}
     try{const total=bagQuantityMilli(count.value,weight.value,unit());quantity.value=String(total/1000);hint.textContent='Quantité calculée : '+qty(total)+' '+units[unit()];quantity.dispatchEvent(new Event('input'));}catch(e){quantity.value='';hint.textContent=e.message;count.setCustomValidity(e.message);}
    };count.addEventListener('input',calculate);weight.addEventListener('input',calculate);inputs.item_id?.addEventListener('change',calculate);calculate();
   }
-  const isFeedPurchase=()=>action==='purchase'&&d.items.find(x=>x.id===inputs.item_id.value)?.category==='feed';
+  const isFeedPurchase=()=>action==='purchase'&&itemFor(inputs.item_id.value)?.category==='feed';
   if(action==='purchase'){
    const price=el('input'),l=el('label','Prix unitaire (HTG, facultatif)');
    price.name='unit_cost';price.inputMode='decimal';price.required=true;l.append(price);
@@ -225,7 +236,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    let previousItem=inputs.item_id.value;
    const total=()=>{
     const feed=isFeedPurchase();
-    const item=d.items.find(x=>x.id===inputs.item_id.value);
+    const item=itemFor(inputs.item_id.value);
     l.firstChild.textContent=feed?'Prix par sac (HTG)':item?'Prix par '+(units[item.unit]||item.unit)+' (HTG)':'Prix unitaire (HTG)';
     count.parentNode.firstChild.textContent=feed?'Nombre de sacs':'Nombre de sacs (facultatif)';
     weight.parentNode.firstChild.textContent=feed?'Poids réel d’un sac (kg)':'Poids réel d’un sac (kg, facultatif)';
@@ -235,7 +246,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
     try{
      let n;
      if(feed){
-      const item=d.items.find(x=>x.id===inputs.item_id.value);
+      const item=itemFor(inputs.item_id.value);
       const expected=bagQuantityMilli(count.value,weight.value,item.unit);
       if(scaled(inputs.quantity.value,3)!==expected)throw Error();
       n=BigInt(bagPurchaseCost(count.value,price.value));
@@ -274,7 +285,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   if(action==='flock-purchase'&&inputs.fpo_receive){const hint=el('p');const calc=()=>{const order=(d.flockOrders||[]).find(x=>x.id===inputs.fpo_receive.value);if(!order){hint.textContent='Sélectionnez la commande.';return;}try{const n=scaled(inputs.hen_count.value,0);if(!n||n>order.remaining)throw Error();const cost=n*order.unit_centimes;hint.textContent='Réception : '+money(cost)+' · Avance imputée : '+money(Math.min(cost,order.unapplied))+' · Reste dû : '+money(cost-Math.min(cost,order.unapplied));}catch{hint.textContent='Quantité restante : '+order.remaining+' poules.'}};inputs.fpo_receive.onchange=inputs.hen_count.oninput=calc;f.append(hint);calc();}
   if(action==='po'){
    const total=el('p'),weightLabel=el('label','Poids réel d’un sac (kg)'),weight=el('input');weight.name='po_bag_kg';weight.inputMode='decimal';weightLabel.append(weight);f.insertBefore(weightLabel,inputs.po_price.parentNode);inputs.po_bag_kg=weight;f.append(total);
-   const item=()=>d.items.find(x=>x.id===inputs.po_item.value);
+   const item=()=>itemFor(inputs.po_item.value);
    let previousItem=inputs.po_item.value;
    const calc=()=>{const article=item(),feed=article?.category==='feed',unit=article?(units[article.unit]||article.unit):'unité';
     weightLabel.hidden=weight.disabled=!feed;weightLabel.style.display=feed?'':'none';weight.required=feed;
@@ -299,18 +310,17 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    if(inputs.transport_cost)inputs.transport_cost.parentNode.firstChild.textContent='Transport (HTG)';
    if(action==='purchase'){
     inputs.reference.required=false;inputs.reference.parentNode.firstChild.textContent='Référence fournisseur (facultative)';extra.append(inputs.reference.parentNode);
-    if(d.suppliers.length===1)inputs.supplier_id.value=d.suppliers[0].id;
-    const expiry=inputs.expiry,updateExpiry=()=>{const category=d.items.find(x=>x.id===inputs.item_id.value)?.category,required=['medicine','vaccine'].includes(category);expiry.required=required;expiry.parentNode.firstChild.textContent=required?'Date d’expiration (obligatoire)':'Date d’expiration';if(!required&&extra.children.length>1)extra.append(expiry.parentNode);else if(required)f.insertBefore(expiry.parentNode,inputs.settlement_account.parentNode);};
+    if(d.suppliers.length===1){inputs.supplier_id.value=d.suppliers[0].id;pickers.supplier_id?.restore(d.suppliers[0].id);}
+    const expiry=inputs.expiry,updateExpiry=()=>{const category=itemFor(inputs.item_id.value)?.category,required=['medicine','vaccine'].includes(category);expiry.required=required;expiry.parentNode.firstChild.textContent=required?'Date d’expiration (obligatoire)':'Date d’expiration';if(!required&&extra.children.length>1)extra.append(expiry.parentNode);else if(required)f.insertBefore(expiry.parentNode,inputs.settlement_account.parentNode);};
     inputs.item_id.addEventListener('change',updateExpiry);updateExpiry();
-    // Supplier search/creation stays available but is not a second mandatory field.
-    const picker=inputs.supplier_id.parentNode.nextElementSibling;if(picker?.querySelector('[aria-label="Rechercher un fournisseur"]')){const details=el('details');details.style.gridColumn='1 / -1';details.append(el('summary','Rechercher ou ajouter un fournisseur'));picker.before(details);details.append(picker);}
+
    }
   }
   const submit=el('button',action==='purchase'?'Enregistrer l’achat reçu':'Enregistrer'),result=el('p');submit.type='submit';result.setAttribute('role','status');f.dataset.action=action;f.append(submit,result);if(['purchase','payment'].includes(action))purchaseForms.append(section);else if(['item','packaging','issue'].includes(action))forms.append(section);let pending=null,completed=false,restoring=false;
   const durable=action==='purchase';
   const fieldNames=['item_id','supplier_id','day','reference','lot','expiry','quantity','bag_kg','bag_count','unit_cost','cost','transport_cost','other_cost','settlement_account'];
   // Preserve the price basis in the existing string draft field; old unmarked prices were per stock unit.
-  const snapshot=(body=null)=>({fields:Object.fromEntries(fieldNames.map(k=>[k,k==='unit_cost'&&isFeedPurchase()?'sac:'+f.elements[k].value:f.elements[k].value])),pending:body});
+  const snapshot=(body=null)=>({fields:Object.fromEntries(fieldNames.map(k=>[k,pickers[k]?pickers[k].draftValue():k==='unit_cost'&&isFeedPurchase()?'sac:'+f.elements[k].value:f.elements[k].value])),pending:body});
   const lockPurchase=()=>{for(const n of f.querySelectorAll('input,select'))n.disabled=true;f.noValidate=true;submit.textContent='Vérifier / reprendre la réception';};
   let draftStatus;
   if(durable){
@@ -322,7 +332,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    }else{
     if(purchaseDraft){
      restoring=true;
-     for(const k of fieldNames)if(k!=='unit_cost')f.elements[k].value=purchaseDraft.fields[k]??'';
+     for(const k of fieldNames)if(k!=='unit_cost'){if(pickers[k])pickers[k].restore(purchaseDraft.fields[k]??'');else f.elements[k].value=purchaseDraft.fields[k]??'';}
      f.elements.item_id.dispatchEvent(new Event('change',{bubbles:true}));
      const savedPrice=purchaseDraft.fields.unit_cost??'',feed=isFeedPurchase();
      f.elements.unit_cost.value=feed?(savedPrice.startsWith('sac:')?savedPrice.slice(4):''):savedPrice.startsWith('sac:')?'':savedPrice;
@@ -336,7 +346,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
      draftStatus.textContent='Réception confirmée par l’agent, résultat à vérifier. Reprenez le même enregistrement sans réception supplémentaire.';
     }else{
      const saveDraft=()=>{if(restoring||pending||completed||submit.disabled)return;draftStatus.textContent='';persistPurchase(snapshot()).catch(e=>{draftStatus.textContent=e.message;});};
-     for(const k of fieldNames){f.elements[k].addEventListener('input',saveDraft);f.elements[k].addEventListener('change',saveDraft);}
+     for(const k of fieldNames){f.elements[k].addEventListener('input',saveDraft);f.elements[k].addEventListener('change',saveDraft);}for(const picker of Object.values(pickers)){picker.name.addEventListener('input',saveDraft);picker.metadata.addEventListener('change',saveDraft);}
      draftStatus.textContent=purchaseDraft?'Saisie récupérée. Enregistrez l’achat reçu pour le comptabiliser.':'';
     }
    }
@@ -344,6 +354,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   f.addEventListener('submit',async e=>{e.preventDefault();if(submit.disabled||completed)return;try{
    const recovered=durable&&pending?.body;
    if(!recovered&&!f.checkValidity()){f.reportValidity();return;}
+   if(!recovered&&!pending){submit.disabled=true;result.textContent='Vérification des fiches…';for(const picker of Object.values(pickers))await picker.resolve();}
    const values=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value.trim()]));const payload=recovered?JSON.parse(recovered):{action,...convert(values)},fingerprint=JSON.stringify(payload);
    if(pending&&!recovered&&pending.fingerprint!==fingerprint){result.textContent='La réponse précédente est incertaine. Rétablissez les mêmes valeurs et réessayez avant toute nouvelle opération.';return;}
    if(!pending)pending={fingerprint,body:JSON.stringify({...payload,id:crypto.randomUUID()})};submit.disabled=true;result.textContent='Enregistrement…';
@@ -457,7 +468,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    panel.append(form('Nouveau bon de commande','po',[
     ['po_supplier','Fournisseur','select',opts(d.suppliers,x=>x.name)],['po_item','Article','select',itemOptions],
     ['po_day','Commande du','date',null,false,day()],['po_due','Échéance fournisseur','date'],['po_quantity','Quantité commandée','text','decimal'],['po_price','Prix unitaire convenu (HTG)','text','decimal']
-   ],v=>{const item=d.items.find(x=>x.id===v.po_item);const base={supplier_id:v.po_supplier,item_id:v.po_item,day:v.po_day,due:v.po_due};if(item?.category==='feed'){const amounts=bagOrderAmounts(v.po_quantity,v.po_bag_kg,v.po_price,item.unit);return {...base,quantity:amounts.quantity,price:amounts.price};}return {...base,quantity:scaled(v.po_quantity,3),price:scaled(v.po_price,2)};}));
+   ],v=>{const item=itemFor(v.po_item);const base={supplier_id:v.po_supplier,item_id:v.po_item,day:v.po_day,due:v.po_due};if(item?.category==='feed'){const amounts=bagOrderAmounts(v.po_quantity,v.po_bag_kg,v.po_price,item.unit);return {...base,quantity:amounts.quantity,price:amounts.price};}return {...base,quantity:scaled(v.po_quantity,3),price:scaled(v.po_price,2)};}));
   }
   const proposals=el('details');proposals.append(el('summary','Propositions de réapprovisionnement'));
   let proposalsLoaded=false,proposalsLoading=false;
