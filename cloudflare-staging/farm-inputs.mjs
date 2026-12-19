@@ -550,6 +550,15 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  // Only suggest the next step. Do not create a payment or receipt until the user confirms.
  if(next?.action==='flock-order'){activate('flock');reveal(orderPanel);for(const name of ['fpo_advance','fpo_receive']){const field=orderPanel.querySelector('[name='+name+']');if(field&&[...field.options].some(x=>x.value===next.id)){field.value=next.id;field.dispatchEvent(new Event('change'));}}}
  if(next?.action==='order'){activate('orders');const order=[...procurement.querySelectorAll('[data-order-id]')].find(x=>x.dataset.orderId===next.id);if(order){reveal(order);order.open=true;order.scrollIntoView?.({block:'nearest'});}}
+ if(next?.action==='purchase-item'&&procurementWrite&&visible.includes('orders')){
+  activate('orders');const purchase=purchaseForms.querySelector('form[data-action="purchase"]'),field=purchase?.elements.item_id;
+  if(purchase&&field){
+   const hasDraft=!!purchaseDraft||purchase.querySelector('button[type=submit]')?.disabled;
+   if(hasDraft){const warning=el('p','Un achat est déjà en cours. Terminez ou reprenez cette saisie avant de préparer un autre article.');warning.setAttribute('role','status');purchase.prepend(warning);}
+   else if(d.items.some(x=>x.id===next.item)){field.value=next.item;field.dispatchEvent(new Event('change',{bubbles:true}));purchase.querySelector('input[aria-label="Fournisseur"]')?.focus();}
+   reveal(purchase);purchase.scrollIntoView?.({block:'start'});
+  }
+ }
  if(next?.action==='payment'||next?.action==='flock-payment'){
   const isHen=next.action==='flock-payment',target=[...root.querySelectorAll('form[data-action]')].find(x=>x.dataset.action===next.action),field=target?.elements[isHen?'hen_purchase':'lot_id'];
   if(field&&[...field.options].some(x=>x.value===next.lot)){activate(isHen?'flock':'orders');reveal(target);field.value=next.lot;field.dispatchEvent(new Event('change'));if(!notice||isHen)target.elements[isHen?'hen_payment':'amount'].focus();}
