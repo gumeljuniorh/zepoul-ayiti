@@ -79,10 +79,11 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    lastSuccess=new Date();status.textContent=periodName(data.period.from,data.period.to)+' · Actualisé à '+clock.format(lastSuccess)+' (Haïti) · Résultats provisoires, non certifiés.';
    let daily=data.today||null;if(!daily&&canReadProduction)try{const rr=await fetch('/api/admin/production',{cache:'no-store',credentials:'same-origin',signal});if(rr.ok){const j=await rr.json();if(j.success&&Array.isArray(j.records))daily=j.records.find(r=>r.day===isoDate(new Date()))||null}}catch{}if(signal.aborted)return;
    if(automatic&&container.ownerDocument.querySelector('dialog[open]'))return;
-   let depot=null;
-   if(canReadProduction)try{const r=await fetch('/api/admin/farm-inputs?view=depot',{credentials:'same-origin',cache:'no-store',signal});if(r.ok){const v=await r.json();if(v.success===true&&Array.isArray(v.items))depot=v;}}catch{}
+   let depot=null,procurement=null;
+   if(modules?.has('farm-inputs'))try{const r=await fetch('/api/admin/farm-inputs',{credentials:'same-origin',cache:'no-store',signal});if(r.ok){const v=await r.json();if(v.success===true&&Array.isArray(v.items)){procurement=v;depot=v;}}}catch{}
+   if(canReadProduction&&!depot)try{const r=await fetch('/api/admin/farm-inputs?view=depot',{credentials:'same-origin',cache:'no-store',signal});if(r.ok){const v=await r.json();if(v.success===true&&Array.isArray(v.items))depot=v;}}catch{}
    if(signal.aborted)return;
-   const snapshot=JSON.stringify([data,daily,depot]);if(automatic&&snapshot===lastSnapshot)return;lastSnapshot=snapshot;
+   const snapshot=JSON.stringify([data,daily,depot,procurement]);if(automatic&&snapshot===lastSnapshot)return;lastSnapshot=snapshot;
    content.replaceChildren();
    const current=data.current||{},metrics=data.metrics;
    const overview=el('div');overview.className='zp-overview-tiles';overview.append(overviewTile('green','sales','Chiffre d’affaires',format('revenue_centimes',metrics.revenue_centimes),'Période sélectionnée · comptabilisé'),overviewTile('amber','production','Production du jour',format('eggs',daily?.eggs),'Œufs collectés'),overviewTile('blue','stock','Stock valorisé',format('recorded_stock_value_centimes',current.recorded_stock_value_centimes),'Valeur comptabilisée actuelle'),overviewTile('violet','cash','Flux clients net',format('received_centimes',metrics.received_centimes),'Période sélectionnée · entrées moins sorties'));content.append(overview);
@@ -113,6 +114,7 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
     }
     content.append(section);
    }
+   if(procurement){const purchases=el('section');purchases.className='zp-pilotage-depot';purchases.append(el('h3','Achats et trésorerie'));const funds=Object.fromEntries((procurement.funding||[]).map(x=>[x.code,x.balance_centimes]));const grid=el('div');grid.className='zp-pilotage-grid zp-depot-metrics';for(const [code,label] of [['101','Solde caisse'],['102','Solde banque HTG']])if(Number.isSafeInteger(funds[code]))grid.append(makeMetric(label,format('recorded_stock_value_centimes',funds[code]),'Solde comptabilisé actuel','finance'));if(grid.children.length)purchases.append(grid);const recent=(procurement.lots||[]).filter(x=>Number.isSafeInteger(x.cost_centimes)).slice(0,5);if(recent.length){purchases.append(el('h4','Derniers achats reçus'),table([['day','Date'],['item_name','Article'],['cost_centimes','Montant achat'],['payable_centimes','Reste dû']],recent));}else purchases.append(el('p','Aucun achat récent disponible.'));content.append(purchases);}
    const periodSection=el('section');periodSection.className='zp-pilotage-period';periodSection.append(el('h3','Résultats de la période'),el('p',periodName(data.period.from,data.period.to)));
    const periodGrid=el('div');periodGrid.className='zp-pilotage-grid zp-pilotage-grid-period';
    periodGrid.append(makeMetric('Chiffre d’affaires',format('revenue_centimes',metrics.revenue_centimes),'Comptabilisé','manage-sales'),makeMetric('Résultat net',format('recorded_result_centimes',metrics.recorded_result_centimes),profitStatus(data.profitability),'finance'),makeMetric('Charges comptabilisées',format('accounted_expense_centimes',metrics.accounted_expense_centimes),'Période sélectionnée','finance'),makeMetric('Flux clients net',format('received_centimes',metrics.received_centimes),'Entrées moins sorties','finance'));
