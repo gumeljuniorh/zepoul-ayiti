@@ -145,7 +145,7 @@ test('procurement exposes purchase and receipt directly and preselects the suppl
   for(const name of ['bag_count','bag_kg','unit_cost','transport_cost']){const input=f.elements[name];assert.equal(input.disabled,false,name);assert.equal(input.readOnly,false,name);assert.equal(input.parentNode.hidden,false,name);}
   assert.equal(f.elements.quantity.parentNode.hidden,true);assert.equal(f.elements.cost.parentNode.hidden,true);assert.equal(f.elements.other_cost.closest('details').open,false);
   assert.equal(f.elements.quantity.value,'100');assert.equal(f.elements.cost.value,'2000.00');await until(()=>draft?.fields.settlement_account==='201'&&draft.fields.cost==='2000.00');
-  await render();f=root.querySelector('form[data-action=purchase]');assert.equal(f.elements.quantity.value,'100');assert.equal(f.elements.unit_cost.value,'1000');assert.equal(f.elements.received.checked,false);f.elements.received.checked=true;
+  await render();f=root.querySelector('form[data-action=purchase]');assert.equal(f.elements.quantity.value,'100');assert.equal(f.elements.unit_cost.value,'1000');assert.equal(f.elements.received,undefined);assert.equal(f.querySelector('button[type=submit]').textContent,'Enregistrer l’achat reçu');
   f.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
   await until(()=>posts.length===1&&root.textContent.includes('Interrupted response'));assert.equal(JSON.parse(draft.pending).id,posts[0].id);
   await render();f=root.querySelector('form[data-action=purchase]');assert.equal(f.elements.quantity.disabled,true);assert.equal(posts.length,1);f.querySelector('button[type=submit]').click();
