@@ -157,34 +157,35 @@ test('procurement exposes purchase and receipt directly and preselects the suppl
 });
 
 
-test('inline supplier registration preserves purchase fields and safely retries the same supplier creation',async()=>{
+test('one purchase submission creates missing supplier and article, resumes a lost response, and preserves amounts',async()=>{
  const {renderFarmInputs}=await import('../cloudflare-staging/farm-inputs.mjs');
  const dom=new JSDOM('<main></main>',{url:'https://erp-staging.zepoulayiti.com/erp'}),doc=globalThis.document,fetcher=globalThis.fetch,event=globalThis.Event;
  globalThis.document=dom.window.document;globalThis.Event=dom.window.Event;
- const existing={id:'s1',name:'Ferme existante'},suppliers=[existing],creates=[],drafts=[];let revision=0,draft=null;
- const item={id:'feed',name:'Aliment',category:'feed',unit:'kg',on_hand_milli:0,expired_milli:0,threshold_milli:0};
+ const suppliers=[],items=[],creates=[],purchases=[];let revision=0,draft=null,recorded=false;
  globalThis.fetch=async(url,options={})=>{
-  if(url==='/api/admin/purchase-draft'){if(options.method==='POST'){const d=JSON.parse(options.body);assert.equal(d.revision,revision);draft=d.draft;drafts.push(draft);revision++;}return Response.json({success:true,revision,draft,outcome:'draft'});}
-  if(url.startsWith('/api/admin/operations?action=suppliers'))return Response.json({success:true,rows:suppliers.filter(s=>s.name.toLowerCase().includes(new URL(url,'https://erp.test').searchParams.get('q').toLowerCase())),nextOffset:null});
-  if(url==='/api/admin/operations?action=save'){const p=JSON.parse(options.body);creates.push(p);assert.equal(new Headers(options.headers).get('x-erp-write'),'1');if(creates.length===1){suppliers.push({id:p.id,name:p.name});throw Error('Réponse interrompue');}return Response.json({success:true,id:p.id,replayed:true});}
-  if(options.method==='POST')throw Error('Unexpected purchase submission');
-  return Response.json({success:true,items:[item],lots:[],suppliers:structuredClone(suppliers),issues:[],payments:[],orders:[],funding:[]});
+  if(url==='/api/admin/purchase-draft'){if(options.method==='POST'){const d=JSON.parse(options.body);assert.equal(d.revision,revision);draft=d.draft;revision++;}return Response.json({success:true,revision,draft,outcome:draft?.pending?(recorded?'recorded':'unconfirmed'):'draft'});}
+  if(url.startsWith('/api/admin/operations?action=suppliers'))return Response.json({success:true,rows:suppliers,nextOffset:null});
+  if(url==='/api/admin/operations?action=save'){const p=JSON.parse(options.body);creates.push(p);assert.equal(p.contact,'');assert.equal(p.inline,true);suppliers.push({id:p.id,name:p.name});throw Error('Réponse interrompue');}
+  if(url.includes('view=item-name'))return Response.json({success:true,rows:items});
+  if(options.method==='POST'){const p=JSON.parse(options.body);if(p.action==='purchase-item'){items.push({...p,on_hand_milli:0,expired_milli:0,value_centimes:0});return Response.json({success:true,id:p.id});}assert.equal(p.action,'purchase');purchases.push(p);recorded=true;return Response.json({success:true,id:p.id});}
+  return Response.json({success:true,items:structuredClone(items),lots:[],suppliers:structuredClone(suppliers),issues:[],payments:[],orders:[],funding:[]});
  };
- const until=async fn=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,10));}throw Error('Supplier UI state not reached');};
+ const until=async fn=>{for(let i=0;i<150;i++){if(fn())return;await new Promise(r=>setTimeout(r,10));}throw Error('UI state not reached');};
  try{
-  const root=document.querySelector('main');await renderFarmInputs(root,{permissions:new Set(['procurement.read','procurement.write']),getWriteHeaders:async()=>({'x-erp-write':'1'}),tab:'orders'});
-  const form=root.querySelector('form[data-action=purchase]'),button=label=>[...form.querySelectorAll('button')].find(b=>b.textContent===label);
-  const set=(name,value)=>{form.elements[name].value=value;form.elements[name].dispatchEvent(new Event('change',{bubbles:true}));};
-  set('item_id','feed');for(const [name,value] of [['bag_kg','25'],['bag_count','3'],['unit_cost','400']]){form.elements[name].value=value;form.elements[name].dispatchEvent(new dom.window.Event('input',{bubbles:true}));}set('reference','ACH-TEST');
-  const search=form.querySelector('[aria-label="Rechercher un fournisseur"]'),contact=form.querySelector('[aria-label="Contact du fournisseur"]');
-  search.value='Ferme existante';button('Ajouter un fournisseur').click();button('Enregistrer le fournisseur').click();
-  await until(()=>form.elements.supplier_id.value==='s1');assert.equal(creates.length,0);
-  search.value='Nouveau fournisseur';button('Ajouter un fournisseur').click();contact.value='Contact test';button('Enregistrer le fournisseur').click();
-  await until(()=>button('Vérifier / reprendre la création'));assert.equal(creates.length,1);
-  button('Vérifier / reprendre la création').click();await until(()=>form.elements.supplier_id.value===creates[0].id);
-  assert.deepEqual(creates[0],creates[1]);assert.equal(suppliers.length,2);
-  assert.equal(form.elements.quantity.value,'75');assert.equal(form.elements.reference.value,'ACH-TEST');assert.equal(form.elements.cost.value,'1200.00');
-  await until(()=>draft?.fields.supplier_id===creates[0].id);assert.equal(draft.fields.quantity,'75');assert.equal(draft.fields.reference,'ACH-TEST');
+  const root=document.querySelector('main');await renderFarmInputs(root,{permissions:new Set(['procurement.read','procurement.write']),getWriteHeaders:async()=>({'x-erp-write':'1'}),scope:'procurement',tab:'orders'});
+  const form=root.querySelector('form[data-action=purchase]'),set=(input,value)=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};
+  set(form.querySelector('input[aria-label="Article"]'),'Aliment neuf');
+  const category=[...form.querySelectorAll('label')].find(l=>l.firstChild.textContent==='Catégorie du nouvel article').querySelector('select');
+  const unit=[...form.querySelectorAll('label')].find(l=>l.firstChild.textContent==='Unité de gestion').querySelector('select');
+  set(category,'feed');set(unit,'kg');set(form.querySelector('input[aria-label="Fournisseur"]'),'Nouveau fournisseur');
+  for(const [name,value] of [['bag_kg','25'],['bag_count','3'],['unit_cost','400'],['reference','ACH-TEST'],['settlement_account','201']])set(form.elements[name],value);
+  assert.equal(form.elements.quantity.value,'75');assert.equal(form.elements.cost.value,'1200.00');assert.equal(items.length,0);assert.equal(suppliers.length,0);
+  form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+  await until(()=>root.textContent.includes('Réponse interrompue')&&!form.querySelector('button[type=submit]').disabled);
+  assert.equal(creates.length,1);assert.equal(items.length,1);assert.equal(purchases.length,0);
+  form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+  await until(()=>purchases.length===1&&draft===null);assert.equal(creates.length,1);assert.equal(items.length,1);
+  assert.equal(purchases[0].supplier_id,suppliers[0].id);assert.equal(purchases[0].item_id,items[0].id);assert.equal(purchases[0].quantity_milli,75000);assert.equal(purchases[0].cost_centimes,120000);assert.equal(purchases[0].reference,'ACH-TEST');
  }finally{globalThis.document=doc;globalThis.fetch=fetcher;globalThis.Event=event;dom.window.close();}
 });
 
