@@ -266,6 +266,18 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    const refresh=()=>{try{const goods=action==='purchase'?scaled(inputs.cost.value,2):Number(BigInt(scaled(inputs.hen_count.value,0))*BigInt(scaled(inputs.hen_unit_price.value,2)));const c=acquisitionCost(goods,optionalMoney(inputs.transport_cost.value),optionalMoney(inputs.other_cost.value));hint.textContent='Total achat : '+money(c.cost_centimes)+(c.other_centimes?' · Autres frais inclus : '+money(c.other_centimes):'');}catch{hint.textContent='Renseignez le prix et la quantité pour calculer le coût total.'}};
    f.addEventListener('input',refresh);f.addEventListener('change',refresh);refresh();
   }
+  if(action==='flock-value'){
+   const hint=el('p');hint.setAttribute('role','status');f.append(hint);
+   inputs.value_event.addEventListener('change',()=>{
+    const e=(d.flockValuePending||[]).find(x=>x.id===inputs.value_event.value);
+    inputs.value_amount.value='';inputs.value_basis.value='';inputs.value_evidence.value='';
+    if(e&&Number.isSafeInteger(e.suggested_cost_centimes)&&e.suggested_cost_centimes>=0){
+     inputs.value_amount.value=(e.suggested_cost_centimes/100).toFixed(2);
+     inputs.value_basis.value=e.suggested_basis;
+     hint.textContent='Valeur calculée sur le solde comptable du lot : '+money(e.suggested_cost_centimes)+'. Vérifiez la proposition et le justificatif.';
+    }else{hint.textContent='Valorisation à justifier : lot, période ou preuve insuffisante.';}
+   });
+  }
   if(action==='flock-payment'){inputs.hen_purchase.addEventListener('change',()=>{const lot=(d.flockPurchases||[]).find(x=>x.id===inputs.hen_purchase.value);inputs.hen_payment.value=lot?(lot.payable_centimes/100).toFixed(2):'';});}
   if(action==='payment'){
    inputs.lot_id.addEventListener('change',()=>{
