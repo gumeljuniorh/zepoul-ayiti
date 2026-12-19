@@ -198,6 +198,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    count.name='bag_count';count.type='number';count.min='1';count.step='1';bagLabel.append(count);f.insertBefore(bagLabel,quantity.parentNode);f.insertBefore(hint,quantity.parentNode);
    const unit=()=>action==='receive'?receiveUnit:d.items.find(x=>x.id===inputs.item_id.value)?.unit;
    const calculate=()=>{const available=['kg','g'].includes(unit());bagLabel.hidden=weight.parentNode.hidden=!available;bagLabel.style.display=weight.parentNode.style.display=available?'':'none';count.disabled=weight.disabled=!available;if(!available){count.value=weight.value='';}count.setCustomValidity('');quantity.readOnly=available&&count.value!=='';
+    if(action==='receive'){quantity.parentNode.hidden=quantity.readOnly;quantity.parentNode.style.display=quantity.readOnly?'none':'';}
     if(!quantity.readOnly){hint.textContent='';return;}
     try{const total=bagQuantityMilli(count.value,weight.value,unit());quantity.value=String(total/1000);hint.textContent='Quantité calculée : '+qty(total)+' '+units[unit()];quantity.dispatchEvent(new Event('input'));}catch(e){quantity.value='';hint.textContent=e.message;count.setCustomValidity(e.message);}
    };count.addEventListener('input',calculate);weight.addEventListener('input',calculate);inputs.item_id?.addEventListener('change',calculate);calculate();
@@ -207,7 +208,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    const price=el('input'),l=el('label','Prix unitaire (HTG, facultatif)'),ok=el('input'),receipt=el('label','Marchandises réellement reçues et quantités contrôlées');
    price.name='unit_cost';price.inputMode='decimal';price.required=true;l.append(price);
    ok.type='checkbox';ok.name='received';ok.required=true;receipt.prepend(ok);
-   f.insertBefore(l,inputs.cost.parentNode);f.append(receipt);
+   f.insertBefore(l,inputs.bag_kg.parentNode);f.append(receipt);
    const count=f.elements.bag_count,weight=inputs.bag_kg;
    let previousItem=inputs.item_id.value;
    const total=()=>{
@@ -237,7 +238,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    total();
   }
   if(action==='purchase'||action==='flock-purchase'&&inputs.hen_unit_price){
-   const hint=el('p');hint.setAttribute('role','status');const note=el('p','Frais inclus dans la même facture et le même paiement uniquement. Ne pas les comptabiliser deux fois.');
+   const hint=el('p');hint.setAttribute('role','status');
    f.append(hint);
    const refresh=()=>{try{const goods=action==='purchase'?scaled(inputs.cost.value,2):Number(BigInt(scaled(inputs.hen_count.value,0))*BigInt(scaled(inputs.hen_unit_price.value,2)));const c=acquisitionCost(goods,optionalMoney(inputs.transport_cost.value),optionalMoney(inputs.other_cost.value));hint.textContent='Total achat : '+money(c.cost_centimes)+(c.other_centimes?' · Autres frais inclus : '+money(c.other_centimes):'');}catch{hint.textContent='Renseignez le prix et la quantité pour calculer le coût total.'}};
    f.addEventListener('input',refresh);f.addEventListener('change',refresh);refresh();
@@ -264,7 +265,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    const item=()=>d.items.find(x=>x.id===inputs.po_item.value);
    let previousItem=inputs.po_item.value;
    const calc=()=>{const article=item(),feed=article?.category==='feed',unit=article?(units[article.unit]||article.unit):'unité';
-    weightLabel.hidden=weight.disabled=!feed;weight.required=feed;
+    weightLabel.hidden=weight.disabled=!feed;weightLabel.style.display=feed?'':'none';weight.required=feed;
     inputs.po_quantity.parentNode.firstChild.textContent=feed?'Nombre de sacs commandés':'Quantité commandée ('+unit+')';
     inputs.po_price.parentNode.firstChild.textContent=feed?'Prix convenu par sac (HTG)':'Prix convenu par '+unit+' (HTG)';
     inputs.po_price.setCustomValidity('');
@@ -280,7 +281,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    const extra=el('details'),summary=el('summary','Informations complémentaires');extra.append(summary);extra.style.gridColumn='1 / -1';
    const secondary=action==='purchase'?['day','lot','other_cost']:action==='flock-purchase'?['hen_lot','hen_breed','other_cost']:action==='po'?['po_day']:action==='receive'?['delivery_day','delivery_lot']:[];
    // Required identity fields stay visible; optional fields and today's date remain editable on demand.
-   for(const name of secondary){const input=inputs[name];if(input&&!input.required||input?.type==='date')extra.append(input.parentNode);}
+   for(const name of secondary){const input=inputs[name];if(input&&(!input.required||input.type==='date'))extra.append(input.parentNode);}
    if(extra.children.length>1)f.append(extra);
    f.addEventListener('invalid',e=>{for(let parent=e.target.parentElement;parent&&parent!==f;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;},true);
    if(inputs.transport_cost)inputs.transport_cost.parentNode.firstChild.textContent='Transport (HTG)';
