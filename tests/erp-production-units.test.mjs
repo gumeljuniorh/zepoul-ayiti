@@ -141,9 +141,9 @@ test('procurement exposes purchase and receipt directly and preselects the suppl
   assert.equal(root.querySelector('form[data-action=payment]'),null);assert.equal(posts.length,0);assert.equal(replenishmentReads,0);
    const proposals=[...root.querySelectorAll('details')].find(x=>x.querySelector('summary')?.textContent==='Propositions de réapprovisionnement');assert.ok(proposals);proposals.open=true;await until(()=>replenishmentReads===1&&proposals.textContent.includes('Aucun article au seuil configuré.'));proposals.open=false;
   const set=(name,value)=>{f.elements[name].value=value;f.elements[name].dispatchEvent(new dom.window.Event('input',{bubbles:true}));f.elements[name].dispatchEvent(new dom.window.Event('change',{bubbles:true}));};
-  set('item_id','feed');set('supplier_id','s');set('reference','ACH-1');set('lot','A');set('bag_kg','50');set('bag_count','2');set('unit_cost','20');set('transport_cost','300');set('other_cost','100');set('settlement_account','201');
+  set('item_id','feed');set('supplier_id','s');set('reference','ACH-1');set('lot','A');set('bag_kg','50');set('bag_count','2');set('unit_cost','1000');set('transport_cost','300');set('other_cost','100');set('settlement_account','201');
   assert.equal(f.elements.quantity.value,'100');assert.equal(f.elements.cost.value,'2000.00');await until(()=>draft?.fields.settlement_account==='201'&&draft.fields.cost==='2000.00');
-  await render();f=root.querySelector('form[data-action=purchase]');assert.equal(f.elements.quantity.value,'100');assert.equal(f.elements.unit_cost.value,'20');assert.equal(f.elements.received.checked,false);f.elements.received.checked=true;
+  await render();f=root.querySelector('form[data-action=purchase]');assert.equal(f.elements.quantity.value,'100');assert.equal(f.elements.unit_cost.value,'1000');assert.equal(f.elements.received.checked,false);f.elements.received.checked=true;
   f.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
   await until(()=>posts.length===1&&root.textContent.includes('Interrupted response'));assert.equal(JSON.parse(draft.pending).id,posts[0].id);
   await render();f=root.querySelector('form[data-action=purchase]');assert.equal(f.elements.quantity.disabled,true);assert.equal(posts.length,1);f.querySelector('button[type=submit]').click();
@@ -172,7 +172,7 @@ test('inline supplier registration preserves purchase fields and safely retries 
   const root=document.querySelector('main');await renderFarmInputs(root,{permissions:new Set(['procurement.read','procurement.write']),getWriteHeaders:async()=>({'x-erp-write':'1'}),tab:'orders'});
   const form=root.querySelector('form[data-action=purchase]'),button=label=>[...form.querySelectorAll('button')].find(b=>b.textContent===label);
   const set=(name,value)=>{form.elements[name].value=value;form.elements[name].dispatchEvent(new Event('change',{bubbles:true}));};
-  set('item_id','feed');set('quantity','75');set('reference','ACH-TEST');set('cost','1200');
+  set('item_id','feed');for(const [name,value] of [['bag_kg','25'],['bag_count','3'],['unit_cost','400']]){form.elements[name].value=value;form.elements[name].dispatchEvent(new dom.window.Event('input',{bubbles:true}));}set('reference','ACH-TEST');
   const search=form.querySelector('[aria-label="Rechercher un fournisseur"]'),contact=form.querySelector('[aria-label="Contact du fournisseur"]');
   search.value='Ferme existante';button('Ajouter un fournisseur').click();button('Enregistrer le fournisseur').click();
   await until(()=>form.elements.supplier_id.value==='s1');assert.equal(creates.length,0);
@@ -180,7 +180,7 @@ test('inline supplier registration preserves purchase fields and safely retries 
   await until(()=>button('Vérifier / reprendre la création'));assert.equal(creates.length,1);
   button('Vérifier / reprendre la création').click();await until(()=>form.elements.supplier_id.value===creates[0].id);
   assert.deepEqual(creates[0],creates[1]);assert.equal(suppliers.length,2);
-  assert.equal(form.elements.quantity.value,'75');assert.equal(form.elements.reference.value,'ACH-TEST');assert.equal(form.elements.cost.value,'1200');
+  assert.equal(form.elements.quantity.value,'75');assert.equal(form.elements.reference.value,'ACH-TEST');assert.equal(form.elements.cost.value,'1200.00');
   await until(()=>draft?.fields.supplier_id===creates[0].id);assert.equal(draft.fields.quantity,'75');assert.equal(draft.fields.reference,'ACH-TEST');
  }finally{globalThis.document=doc;globalThis.fetch=fetcher;globalThis.Event=event;dom.window.close();}
 });
@@ -207,4 +207,13 @@ test('paid pickup remains reserved and can return to sales without a payment or 
   assert.equal(root.querySelector('[data-record-id="'+row.id+'"]').hidden,false);assert.equal(root.querySelector('[data-record-id="'+other.id+'"]').hidden,true);
   assert.ok(requests.every(([,method])=>method==='GET'));
  }finally{globalThis.document=doc;globalThis.fetch=fetcher;dom.window.close()}
+});
+
+
+test('feed bag order preserves exact cents and refuses a lossy conversion',async()=>{
+ const {bagOrderAmounts}=await import('../cloudflare-staging/farm-inputs.mjs');
+ assert.deepEqual(bagOrderAmounts('10','50','2500','kg'),{quantity:500000,price:5000,total:2500000});
+ assert.deepEqual(bagOrderAmounts('3','25','1234.50','kg'),{quantity:75000,price:4938,total:370350});
+ assert.throws(()=>bagOrderAmounts('3','50','2250.75','kg'),/exactement/);
+ assert.throws(()=>bagOrderAmounts('1.5','50','2500','kg'));
 });
