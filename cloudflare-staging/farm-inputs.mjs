@@ -130,6 +130,13 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   saved.append(el('p',amount),el('p','Transport : '+money(lastSaved.transport_centimes)+' · Total : '+money(lastSaved.cost_centimes)),el('p',lastSaved.settlement_account==='201'?'À crédit · dette fournisseur enregistrée.':'Paiement enregistré · '+(lastSaved.settlement_account==='101'?'Caisse':'Banque HTG')));
   root.append(saved);
  }
+ if(lastSaved&&['payment','flock-payment'].includes(lastSaved.action)){
+  const isHen=lastSaved.action==='flock-payment',lot=(isHen?d.flockPurchases:d.lots)?.find(x=>x.id===(isHen?lastSaved.purchase_id:lastSaved.lot_id));
+  const saved=el('section');saved.className='zp-admin-card';saved.dataset.savedPayment=lastSaved.id;
+  saved.append(el('h3','Règlement fournisseur enregistré'),el('p',(lot?.supplier_name||'Fournisseur')+' · '+(lot?.reference||lastSaved.reference)),el('p','Montant réglé : '+money(lastSaved.amount_centimes)+' · '+(lastSaved.cash_account==='101'?'Caisse':'Banque HTG')));
+  if(Number.isSafeInteger(lot?.payable_centimes))saved.append(el('p',lot.payable_centimes===0?'Dette entièrement réglée.':'Reste à régler : '+money(lot.payable_centimes)));
+  root.append(saved);
+ }
  const funds=Object.fromEntries((d.funding||[]).map(r=>[r.code,r.balance_centimes]));
  const balances=permissions.has('finance.read')?el('details'):null;if(balances){balances.className='erp-report-detail';balances.append(el('summary','Soldes comptabilisés'),el('p','Caisse : '+money(funds['101'])+' · Banque HTG : '+money(funds['102'])),el('p','Vérifier le solde réel et le rapprochement avant toute dépense.'));}
  const workspace=el('div'),tabs=el('div');workspace.className='zp-stock-tabs-content';tabs.className='erp-accounting-tabs';tabs.setAttribute('role','tablist');const registerPicker=el('details'),registerTitle=el('summary');registerPicker.className='zp-unified-register-picker';registerPicker.append(registerTitle,tabs);root.append(registerPicker,workspace);if(balances&&(scope==='all'||scope==='procurement'))root.append(balances);
@@ -278,12 +285,16 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
     }else{hint.textContent='Valorisation à justifier : lot, période ou preuve insuffisante.';}
    });
   }
-  if(action==='flock-payment'){inputs.hen_purchase.addEventListener('change',()=>{const lot=(d.flockPurchases||[]).find(x=>x.id===inputs.hen_purchase.value);inputs.hen_payment.value=lot?(lot.payable_centimes/100).toFixed(2):'';});}
-  if(action==='payment'){
-   inputs.lot_id.addEventListener('change',()=>{
-    const lot=d.lots.find(x=>x.id===inputs.lot_id.value);
-    inputs.amount.value=lot?(lot.payable_centimes/100).toFixed(2):'';
-   });
+  if(['payment','flock-payment'].includes(action)){
+   const isHen=action==='flock-payment',field=isHen?inputs.hen_purchase:inputs.lot_id,amount=isHen?inputs.hen_payment:inputs.amount,rows=isHen?(d.flockPurchases||[]):d.lots;
+   const preview=el('p');preview.setAttribute('role','status');f.append(preview);
+   const selected=()=>rows.find(x=>x.id===field.value);
+   const update=()=>{const lot=selected();amount.setCustomValidity('');if(!lot){preview.textContent='Sélectionnez l’achat à régler.';return;}
+    try{const n=scaled(amount.value,2);if(n<=0||n>lot.payable_centimes){amount.setCustomValidity('Le règlement doit être positif et ne peut dépasser la dette.');throw Error();}
+     preview.textContent='Dette actuelle : '+money(lot.payable_centimes)+' · Reste après règlement : '+money(lot.payable_centimes-n);
+    }catch{preview.textContent='Dette actuelle : '+money(lot.payable_centimes)+' · Vérifiez le montant à régler.';}
+   };
+   field.addEventListener('change',()=>{const lot=selected();amount.value=lot?(lot.payable_centimes/100).toFixed(2):'';update();});amount.addEventListener('input',update);update();
   }
   if(['flock-purchase','flock-payment','health','house-move','house-expand','flock-value'].includes(action)&&!(action==='flock-purchase'&&inputs.hen_unit_price)){const l=el('label',action==='flock-value'?'Je confirme la valeur comptable justifiée. Pour une sortie, je confirme qu’aucun produit de vente n’a été reçu.':action==='house-expand'?'Je confirme que les nouvelles places sont disponibles.':action==='house-move'?'Je confirme le déplacement physique de ces poules.':action==='health'?'Je confirme le traitement réellement administré et la quantité réellement utilisée.':action==='flock-purchase'?'Je confirme la réception physique des nouvelles poules, non incluses dans l’effectif précédent.':'Je confirme le paiement réel au fournisseur.'),check=el('input');check.type='checkbox';check.required=true;l.prepend(check);f.append(l);}
   if(action==='house-move'){const src=inputs.house_source,dst=inputs.house_dest,hint=el('p');const update=()=>{const x=(d.locations||[])[Number(src.value)];const h=(d.houses||[]).find(v=>v.id===dst.value);const cap=x?Math.min(x.living,h?h.capacity-h.living:x.living):0;hint.textContent=x?'Disponible pour ce mouvement : '+Math.max(0,cap)+' poules.':'Sélectionnez l’origine réelle.';};src.onchange=dst.onchange=update;f.append(hint);update();}
@@ -561,6 +572,6 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  }
  if(next?.action==='payment'||next?.action==='flock-payment'){
   const isHen=next.action==='flock-payment',target=[...root.querySelectorAll('form[data-action]')].find(x=>x.dataset.action===next.action),field=target?.elements[isHen?'hen_purchase':'lot_id'];
-  if(field&&[...field.options].some(x=>x.value===next.lot)){activate(isHen?'flock':'orders');reveal(target);field.value=next.lot;field.dispatchEvent(new Event('change'));if(!notice||isHen)target.elements[isHen?'hen_payment':'amount'].focus();}
+  if(field&&[...field.options].some(x=>x.value===next.lot)){activate(isHen?'flock':'orders');reveal(target);field.value=next.lot;field.dispatchEvent(new Event('change'));if(!notice||isHen){target.closest('section,details')?.scrollIntoView?.({block:'start'});target.elements[isHen?'hen_payment':'amount'].focus();}}
  }
 }
