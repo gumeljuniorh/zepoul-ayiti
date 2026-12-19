@@ -853,3 +853,44 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
 @media screen and (max-width:360px) {
  #erp .dashboard-report>form {grid-template-columns:minmax(0,1fr);}
 }
+
+/* Executive dashboard layout, isolated to the dashboard root. */
+@media screen{
+ #erp .dashboard-report.zp-dashboard-v2 .zp-dashboard-masthead{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap;padding:clamp(20px,3vw,34px);margin:0 0 18px;background:#123e2c;color:#fff;border-radius:12px;border:1px solid #123e2c}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-dashboard-masthead>div{min-width:0}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-dashboard-masthead h2{font-size:clamp(1.65rem,3vw,2.35rem);letter-spacing:-.035em;line-height:1.2;color:#fff;margin:8px 0 5px}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-dashboard-masthead>div>p:first-child{font-size:.7rem;letter-spacing:.14em;font-weight:700;color:#d8e8dc;margin:0}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-dashboard-masthead>div>p:last-child{margin:0;color:#e3eee7;font-size:.88rem}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-dashboard-masthead>p[role=status]{max-width:310px;color:#edf5ef;font-size:.77rem;line-height:1.6;margin:0;overflow-wrap:anywhere}
+ #erp .dashboard-report.zp-dashboard-v2>form{margin-bottom:20px;background:#fff;border-radius:10px}
+ #erp .dashboard-report.zp-dashboard-v2>.zp-dashboard-overview{gap:16px;align-items:start}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-dashboard-overview>:is(.zp-pilotage-period,.zp-pilotage-current){background:transparent;border:0;box-shadow:none;padding:0}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-pilotage-grid>.zp-pilotage-metric{background:#fff;border:1px solid #d9e3dc;border-radius:10px;box-shadow:0 2px 8px #153c270d;padding:18px;gap:8px}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-pilotage-grid>.zp-pilotage-primary{background:#eaf3ed;border-color:#b7cfbf;color:#16372a}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-pilotage-grid>.zp-pilotage-primary>:is(p,small,strong,button){color:#20583e}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-pilotage-grid>.zp-pilotage-primary>button{border-top-color:#c5d9cb}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-pilotage-grid>.zp-pilotage-primary>button:focus-visible{outline-color:#20583e}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-dashboard-metric-tag{display:inline-block;font-size:.62rem;line-height:1.3;letter-spacing:.075em;font-weight:750;color:#20583e;background:#e6efe9;border-radius:4px;padding:5px 7px;max-width:100%;overflow-wrap:anywhere}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-pilotage-grid>.zp-pilotage-metric>strong{font-size:clamp(1.18rem,2vw,1.8rem);line-height:1.22}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-pilotage-grid>.zp-pilotage-metric>button{font-size:.75rem}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-pilotage-grid-period>.zp-pilotage-metric:first-child{border-top:3px solid #20583e}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-unified-charts{padding:12px 18px 18px;background:#fff;border-radius:12px}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-unified-charts>summary{font-size:1.05rem}
+ #erp .dashboard-report.zp-dashboard-v2 .erp-chart-card{background:#fff;border-color:#dce5df;padding:16px}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-dashboard-sales-chart svg{max-height:320px}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-dashboard-laying-chart svg{max-height:220px}
+ #erp .dashboard-report.zp-dashboard-v2 .erp-legend-sales:before{background:#20583e}
+ #erp .dashboard-report.zp-dashboard-v2 .erp-legend-profit:before{background:#b38322}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-dashboard-overview>dl{background:#fff;border:1px solid #dce5df;border-radius:9px;padding:10px 14px;margin:0}
+}
+@media screen and (min-width:1250px){
+ #erp .dashboard-report.zp-dashboard-v2 .zp-dashboard-overview>:is(.zp-pilotage-period,.zp-pilotage-current)>.zp-pilotage-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-unified-charts .erp-chart-grid{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+}
+@media screen and (max-width:760px){
+ #erp .dashboard-report.zp-dashboard-v2 .zp-dashboard-masthead{padding:18px;gap:12px}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-dashboard-masthead>p[role=status]{max-width:100%}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-pilotage-grid>.zp-pilotage-metric{padding:12px}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-pilotage-grid>.zp-pilotage-metric>strong{font-size:clamp(1.05rem,4vw,1.4rem)}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-unified-charts{padding:8px 12px 12px}
+}
