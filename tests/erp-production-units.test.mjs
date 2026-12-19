@@ -151,6 +151,7 @@ test('procurement exposes purchase and receipt directly and preselects the suppl
   await render();f=root.querySelector('form[data-action=purchase]');assert.equal(f.elements.quantity.disabled,true);assert.equal(posts.length,1);f.querySelector('button[type=submit]').click();
   await until(()=>root.querySelector('form[data-action=payment]')?.elements.lot_id.value===posts[0]?.id&&posts.length===2);assert.deepEqual(posts[0],posts[1]);assert.equal(draft,null);
   assert.equal(posts[0].quantity_milli,100000);assert.equal(posts[0].cost_centimes,240000);assert.equal(posts[0].goods_centimes,200000);assert.equal(posts[0].transport_centimes,30000);assert.equal(posts[0].other_centimes,10000);
+  const confirmation=root.querySelector('[data-saved-purchase]');assert.equal(confirmation?.dataset.savedPurchase,posts[0].id);assert.ok(confirmation.textContent.includes('Achat enregistré'));assert.ok(confirmation.textContent.includes('2 sacs de 50 kg'));assert.ok(confirmation.textContent.includes('ACH-1'));assert.ok(root.querySelector('form[data-action=purchase]'));
   const payment=root.querySelector('form[data-action=payment]');assert.equal(payment.elements.amount.value,'2400.00');assert.equal(payment.closest('[role=tabpanel]').hidden,false);assert.equal(posts.length,2);
  }finally{globalThis.document=doc;globalThis.fetch=fetcher;globalThis.Event=event;dom.window.close()}
 });
