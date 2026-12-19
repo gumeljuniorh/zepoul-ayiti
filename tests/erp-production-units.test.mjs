@@ -142,6 +142,8 @@ test('procurement exposes purchase and receipt directly and preselects the suppl
    const proposals=[...root.querySelectorAll('details')].find(x=>x.querySelector('summary')?.textContent==='Propositions de réapprovisionnement');assert.ok(proposals);proposals.open=true;await until(()=>replenishmentReads===1&&proposals.textContent.includes('Aucun article au seuil configuré.'));proposals.open=false;
   const set=(name,value)=>{f.elements[name].value=value;f.elements[name].dispatchEvent(new dom.window.Event('input',{bubbles:true}));f.elements[name].dispatchEvent(new dom.window.Event('change',{bubbles:true}));};
   set('item_id','feed');set('supplier_id','s');set('reference','ACH-1');set('lot','A');set('bag_kg','50');set('bag_count','2');set('unit_cost','1000');set('transport_cost','300');set('other_cost','100');set('settlement_account','201');
+  for(const name of ['bag_count','bag_kg','unit_cost','transport_cost']){const input=f.elements[name];assert.equal(input.disabled,false,name);assert.equal(input.readOnly,false,name);assert.equal(input.parentNode.hidden,false,name);}
+  assert.equal(f.elements.quantity.parentNode.hidden,true);assert.equal(f.elements.cost.parentNode.hidden,true);assert.equal(f.elements.other_cost.closest('details').open,false);
   assert.equal(f.elements.quantity.value,'100');assert.equal(f.elements.cost.value,'2000.00');await until(()=>draft?.fields.settlement_account==='201'&&draft.fields.cost==='2000.00');
   await render();f=root.querySelector('form[data-action=purchase]');assert.equal(f.elements.quantity.value,'100');assert.equal(f.elements.unit_cost.value,'1000');assert.equal(f.elements.received.checked,false);f.elements.received.checked=true;
   f.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
