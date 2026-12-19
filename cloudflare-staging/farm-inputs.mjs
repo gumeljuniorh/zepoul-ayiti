@@ -197,7 +197,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    const quantity=inputs.quantity||inputs.delivered,weight=inputs.bag_kg||inputs.delivery_bag_kg,bagLabel=el('label','Nombre de sacs (facultatif)'),count=el('input'),hint=el('p');
    count.name='bag_count';count.type='number';count.min='1';count.step='1';bagLabel.append(count);f.insertBefore(bagLabel,quantity.parentNode);f.insertBefore(hint,quantity.parentNode);
    const unit=()=>action==='receive'?receiveUnit:d.items.find(x=>x.id===inputs.item_id.value)?.unit;
-   const calculate=()=>{const available=['kg','g'].includes(unit());bagLabel.hidden=weight.parentNode.hidden=!available;count.disabled=weight.disabled=!available;if(!available){count.value=weight.value='';}count.setCustomValidity('');quantity.readOnly=available&&count.value!=='';
+   const calculate=()=>{const available=['kg','g'].includes(unit());bagLabel.hidden=weight.parentNode.hidden=!available;bagLabel.style.display=weight.parentNode.style.display=available?'':'none';count.disabled=weight.disabled=!available;if(!available){count.value=weight.value='';}count.setCustomValidity('');quantity.readOnly=available&&count.value!=='';
     if(!quantity.readOnly){hint.textContent='';return;}
     try{const total=bagQuantityMilli(count.value,weight.value,unit());quantity.value=String(total/1000);hint.textContent='Quantité calculée : '+qty(total)+' '+units[unit()];quantity.dispatchEvent(new Event('input'));}catch(e){quantity.value='';hint.textContent=e.message;count.setCustomValidity(e.message);}
    };count.addEventListener('input',calculate);weight.addEventListener('input',calculate);inputs.item_id?.addEventListener('change',calculate);calculate();
@@ -205,7 +205,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   const isFeedPurchase=()=>action==='purchase'&&d.items.find(x=>x.id===inputs.item_id.value)?.category==='feed';
   if(action==='purchase'){
    const price=el('input'),l=el('label','Prix unitaire (HTG, facultatif)'),ok=el('input'),receipt=el('label','Marchandises réellement reçues et quantités contrôlées');
-   price.name='unit_cost';price.inputMode='decimal';l.append(price);
+   price.name='unit_cost';price.inputMode='decimal';price.required=true;l.append(price);
    ok.type='checkbox';ok.name='received';ok.required=true;receipt.prepend(ok);
    f.insertBefore(l,inputs.cost.parentNode);f.append(receipt);
    const count=f.elements.bag_count,weight=inputs.bag_kg;
@@ -213,12 +213,12 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    const total=()=>{
     const feed=isFeedPurchase();
     const item=d.items.find(x=>x.id===inputs.item_id.value);
-    l.firstChild.textContent=feed?'Prix par sac (HTG)':item?'Prix par '+(units[item.unit]||item.unit)+' (HTG, facultatif)':'Prix unitaire (HTG, facultatif)';
+    l.firstChild.textContent=feed?'Prix par sac (HTG)':item?'Prix par '+(units[item.unit]||item.unit)+' (HTG)':'Prix unitaire (HTG)';
     count.parentNode.firstChild.textContent=feed?'Nombre de sacs':'Nombre de sacs (facultatif)';
     weight.parentNode.firstChild.textContent=feed?'Poids réel d’un sac (kg)':'Poids réel d’un sac (kg, facultatif)';
-    price.required=feed;count.required=feed;weight.required=feed;
-    inputs.cost.readOnly=feed||!!price.value.trim();price.setCustomValidity('');
-    if(!inputs.cost.readOnly)return;
+    price.required=true;count.required=feed;weight.required=feed;
+    inputs.quantity.parentNode.hidden=feed;inputs.quantity.parentNode.style.display=feed?'none':'';
+    inputs.cost.readOnly=true;inputs.cost.parentNode.hidden=true;inputs.cost.parentNode.style.display='none';price.setCustomValidity('');
     try{
      let n;
      if(feed){
@@ -238,8 +238,8 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   }
   if(action==='purchase'||action==='flock-purchase'&&inputs.hen_unit_price){
    const hint=el('p');hint.setAttribute('role','status');const note=el('p','Frais inclus dans la même facture et le même paiement uniquement. Ne pas les comptabiliser deux fois.');
-   f.append(hint,note);
-   const refresh=()=>{try{const goods=action==='purchase'?scaled(inputs.cost.value,2):Number(BigInt(scaled(inputs.hen_count.value,0))*BigInt(scaled(inputs.hen_unit_price.value,2)));const c=acquisitionCost(goods,optionalMoney(inputs.transport_cost.value),optionalMoney(inputs.other_cost.value));hint.textContent='Marchandises : '+money(c.goods_centimes)+' · Transport : '+money(c.transport_centimes)+' · Autres frais : '+money(c.other_centimes)+' · TOTAL À COMPTABILISER : '+money(c.cost_centimes);}catch{hint.textContent='Renseignez le prix et la quantité pour calculer le coût total.'}};
+   f.append(hint);
+   const refresh=()=>{try{const goods=action==='purchase'?scaled(inputs.cost.value,2):Number(BigInt(scaled(inputs.hen_count.value,0))*BigInt(scaled(inputs.hen_unit_price.value,2)));const c=acquisitionCost(goods,optionalMoney(inputs.transport_cost.value),optionalMoney(inputs.other_cost.value));hint.textContent='Total achat : '+money(c.cost_centimes)+(c.other_centimes?' · Autres frais inclus : '+money(c.other_centimes):'');}catch{hint.textContent='Renseignez le prix et la quantité pour calculer le coût total.'}};
    f.addEventListener('input',refresh);f.addEventListener('change',refresh);refresh();
   }
   if(action==='flock-payment'){inputs.hen_purchase.addEventListener('change',()=>{const lot=(d.flockPurchases||[]).find(x=>x.id===inputs.hen_purchase.value);inputs.hen_payment.value=lot?(lot.payable_centimes/100).toFixed(2):'';});}
@@ -275,6 +275,22 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
    inputs.po_item.addEventListener('change',()=>{if(previousItem!==inputs.po_item.value){inputs.po_price.value='';inputs.po_quantity.value='';weight.value='';previousItem=inputs.po_item.value;}calc();});calc();
   }
   if(['purchase','payment','advance'].includes(action)){const hint=el('p');hint.setAttribute('role','status');f.append(hint);const account=inputs.settlement_account||inputs.cash_account||inputs.advance_cash,amount=inputs.cost||inputs.amount||inputs.advance_amount;const update=()=>{if(account.value==='201'){hint.textContent='À crédit : aucune sortie immédiate de trésorerie.';return}const balance=funds[account.value];if(!Number.isSafeInteger(balance)){hint.textContent='Solde comptabilisé indisponible.';return}try{const n=action==='purchase'?acquisitionCost(scaled(amount.value,2),optionalMoney(inputs.transport_cost.value),optionalMoney(inputs.other_cost.value)).cost_centimes:scaled(amount.value,2);hint.textContent='Solde comptabilisé : '+money(balance)+(n>balance?' · Attention : montant supérieur au solde. Vérifiez le financement.':' · Après paiement : '+money(balance-n));}catch{hint.textContent='Solde comptabilisé : '+money(balance)}};f.addEventListener('input',update);f.addEventListener('change',update);update()}
+  // Keep only editable business inputs in the main form; preserve existing required evidence and validation.
+  if(action==='purchase'||action==='flock-purchase'&&inputs.hen_unit_price||action==='po'||action==='receive'||action==='flock-po'){
+   const extra=el('details'),summary=el('summary','Informations complémentaires');extra.append(summary);extra.style.gridColumn='1 / -1';
+   const secondary=action==='purchase'?['day','lot','other_cost']:action==='flock-purchase'?['hen_lot','hen_breed','other_cost']:action==='po'?['po_day']:action==='receive'?['delivery_day','delivery_lot']:[];
+   // Required identity fields stay visible; optional fields and today's date remain editable on demand.
+   for(const name of secondary){const input=inputs[name];if(input&&!input.required||input?.type==='date')extra.append(input.parentNode);}
+   if(extra.children.length>1)f.append(extra);
+   f.addEventListener('invalid',e=>{for(let parent=e.target.parentElement;parent&&parent!==f;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;},true);
+   if(inputs.transport_cost)inputs.transport_cost.parentNode.firstChild.textContent='Transport (HTG)';
+   if(action==='purchase'){
+    const expiry=inputs.expiry,updateExpiry=()=>{const category=d.items.find(x=>x.id===inputs.item_id.value)?.category,required=['medicine','vaccine'].includes(category);expiry.required=required;expiry.parentNode.firstChild.textContent=required?'Date d’expiration (obligatoire)':'Date d’expiration';if(!required&&extra.children.length>1)extra.append(expiry.parentNode);else if(required)f.insertBefore(expiry.parentNode,inputs.settlement_account.parentNode);};
+    inputs.item_id.addEventListener('change',updateExpiry);updateExpiry();
+    // Supplier search/creation stays available but is not a second mandatory field.
+    const picker=inputs.supplier_id.parentNode.nextElementSibling;if(picker?.querySelector('[aria-label="Rechercher un fournisseur"]')){const details=el('details');details.style.gridColumn='1 / -1';details.append(el('summary','Rechercher ou ajouter un fournisseur'));picker.before(details);details.append(picker);}
+   }
+  }
   const submit=el('button','Enregistrer'),result=el('p');submit.type='submit';result.setAttribute('role','status');f.dataset.action=action;f.append(submit,result);if(['purchase','payment'].includes(action))purchaseForms.append(section);else if(['item','packaging','issue'].includes(action))forms.append(section);let pending=null,completed=false,restoring=false;
   const durable=action==='purchase';
   const fieldNames=['item_id','supplier_id','day','reference','lot','expiry','quantity','bag_kg','bag_count','unit_cost','cost','transport_cost','other_cost','settlement_account'];
@@ -295,10 +311,9 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
      f.elements.item_id.dispatchEvent(new Event('change',{bubbles:true}));
      const savedPrice=purchaseDraft.fields.unit_cost??'',feed=isFeedPurchase();
      f.elements.unit_cost.value=feed?(savedPrice.startsWith('sac:')?savedPrice.slice(4):''):savedPrice.startsWith('sac:')?'':savedPrice;
-     if(!feed)f.elements.cost.value=purchaseDraft.fields.cost??'';
      f.elements.unit_cost.dispatchEvent(new Event('input',{bubbles:true}));
      if(purchaseDraft.pending)f.elements.cost.value=purchaseDraft.fields.cost??'';
-     if(feed&&!savedPrice.startsWith('sac:')&&!purchaseDraft.pending){const oldAmount=purchaseDraft.fields.cost;f.append(el('p','Ancien brouillon : le prix par sac doit être ressaisi et vérifié'+(oldAmount?' (ancien montant marchandises : '+oldAmount+' HTG).':'.')));}
+     if(!purchaseDraft.pending&&((feed&&!savedPrice.startsWith('sac:'))||(!feed&&!savedPrice&&purchaseDraft.fields.cost))){const oldAmount=purchaseDraft.fields.cost;f.append(el('p','Ancien brouillon : vérifiez et ressaisissez le prix'+(oldAmount?' (ancien montant marchandises : '+oldAmount+' HTG).':'.')));}
      restoring=false;
     }
     if(purchaseDraft?.pending){
