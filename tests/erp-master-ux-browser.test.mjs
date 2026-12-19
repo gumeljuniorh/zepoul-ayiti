@@ -156,7 +156,7 @@ test('responsive presentation and critical controls in isolated Chromium fixture
     await page.getByRole('heading',{name:'Dépôt · articles et lots',exact:true}).waitFor();
     assert.equal(await page.getByRole('tab',{name:'Approvisionnement'}).count(),0);
     assert.equal(await page.getByRole('tab',{name:'Cheptel'}).count(),0);
-    assert.ok(await page.getByText('Aliment pondeuse test',{exact:true}).first().isVisible());
+    assert.ok(await page.getByText('Aliment pondeuse test',{exact:true}).filter({visible:true}).first().isVisible());
     await page.locator(width<=760?'[data-mobile-report=home]':'[data-report=home]').click();
     await openSection('Audit et contrôle');
     await page.getByRole('heading',{name:'Mouvements non valorisés · test'}).waitFor();
