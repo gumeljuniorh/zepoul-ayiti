@@ -161,7 +161,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   name.setAttribute('aria-label',labelText);list.id='lookup-'+crypto.randomUUID();name.setAttribute('list',list.id);feedback.setAttribute('role','status');
   select.required=false;select.hidden=true;select.style.display='none';select.tabIndex=-1;label.append(name,list,feedback);let category,unit,provisional=null,pending=null;
   if(!supplier){
-   const choices=(title,options)=>{const l=el('label',title),s=el('select'),blank=el('option','Sélectionner…');blank.value='';s.append(blank);for(const [value,caption] of Object.entries(options)){const o=el('option',caption);o.value=value;s.append(o);}l.append(s);metadata.append(l);return s;};
+   const choices=(title,options)=>{const l=el('label',title),s=el('select'),blank=el('option','Sélectionner…');s.setAttribute('aria-label',title);blank.value='';s.append(blank);for(const [value,caption] of Object.entries(options)){const o=el('option',caption);o.value=value;s.append(o);}l.append(s);metadata.append(l);return s;};
    category=choices('Catégorie du nouvel article',cats);unit=choices('Unité de gestion',units);metadata.hidden=true;metadata.style.display='none';label.after(metadata);
   }
   const refresh=()=>{list.replaceChildren(...rows().map(row=>{const o=el('option');o.value=row.name;return o;}));};
