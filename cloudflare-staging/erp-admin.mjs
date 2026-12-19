@@ -49,7 +49,7 @@ const sectionKey=(id,keys,modules)=>{const allowed=keys.filter(k=>modules.has(k)
 export function workspaceEntry(id,modules,permissions){
  const group=sections.find(s=>s[0]===id);
  if(!group)return null;
- const preferred=id==='sales'?(permissions.has('commercial.write')?['quotes','orders','manage-orders']:['manage-orders','history','quotes']):id==='stocks'?['inventory','farm-inputs','farm-depot']:id==='accounting'?['finance']:id==='administration'?['staff','verify']:id==='audit'?['internal-controls','audit']:group[2];
+ const preferred=id==='sales'?(permissions.has('commercial.write')?['quotes','orders','manage-orders']:['manage-orders','history','quotes']):id==='stocks'?(permissions.has('procurement.write')?['farm-inputs','farm-depot','inventory']:['inventory','farm-inputs','farm-depot']):id==='accounting'?['finance']:id==='administration'?['staff','verify']:id==='audit'?['internal-controls','audit']:group[2];
  return [...preferred,...group[2]].find(k=>group[2].includes(k)&&modules.has(k))||null;
 }
 function workspaceToolbar(group,key,modules,select,options={}){
