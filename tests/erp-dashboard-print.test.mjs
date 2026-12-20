@@ -11,7 +11,7 @@ test('dashboard remainder and print presentation in Chromium',async()=>{
  await page.route('https://erp-staging.zepoulayiti.com/**',async route=>{
  const path=new URL(route.request().url()).pathname;
  if(path==='/erp')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="fr"><head><link rel="stylesheet" href="/erp-shell.css"></head><body><a class="skip">Aller</a><header class="top"><h1>ZEPOUL AYITI</h1><a>Déconnexion</a></header><main id="erp"><p>Direction générale</p><nav>Modules</nav><section><div id="report"></div></section><section class="key-panel">Sécurité</section></main><footer>GL ZEPOUL PEYI</footer><script type="module">import {renderDashboard} from "/dashboard.mjs"; await renderDashboard(document.querySelector("#report"),"/api/admin/dashboard",{canReadProduction:true});</script></body></html>'});
- if(path==='/erp-shell.css'||path==='/dashboard.mjs'||path==='/statements.mjs')return route.fulfill({contentType:path.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(new URL('../cloudflare-staging'+path,import.meta.url),'utf8')});
+ if(path==='/erp-shell.css'||path==='/dashboard.mjs'||path==='/statements.mjs'||path==='/farm-inputs.mjs')return route.fulfill({contentType:path.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(new URL('../cloudflare-staging'+path,import.meta.url),'utf8')});
  if(['/verification/pdf-preview.mjs','/verification/graham-logo.mjs','/verification/vendor/pdf-lib-1.17.1.min.js','/verification/vendor/pdfjs-4.10.38/pdf.mjs','/verification/vendor/pdfjs-4.10.38/pdf.worker.mjs'].includes(path))
   return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('..'+path,import.meta.url))});
  if(path==='/api/admin/production')return route.fulfill({json:{success:true,records:[]}});
@@ -35,9 +35,9 @@ test('dashboard remainder and print presentation in Chromium',async()=>{
  assert.equal(await depot.locator('.zp-pilotage-metric').filter({hasText:'À réapprovisionner'}).locator('strong').textContent(),'1');
  assert.equal(await depot.locator('.zp-pilotage-metric').filter({hasText:'Stock expiré'}).locator('strong').textContent(),'1');
  assert.match(await depot.locator('.zp-depot-preview').textContent(),/100 kg/);
- await page.getByText('Effectif et réservations',{exact:true}).click();
- const effectif=page.locator('.zp-pilotage-current article').filter({hasText:'Effectif du jour'});
- assert.equal(await effectif.locator('strong').textContent(),'Non disponible');
+ const effectif=page.locator('.zp-pilotage-current article').filter({hasText:'Effectif vivant'});assert.equal(await effectif.isVisible(),true);
+ assert.equal(await effectif.locator('strong').textContent(),'Non confirmé');
+ const feed=page.locator('.zp-pilotage-current article').filter({hasText:'Aliments disponibles'});assert.equal(await feed.isVisible(),true);assert.equal(await feed.locator('strong').textContent(),'100 kg');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true,'No document-level horizontal overflow');
  assert.equal(await remainder.textContent(),'24');currentStock=295;await page.evaluate(()=>window.testDashboardRefresh());await page.waitForFunction(()=>Array.from(document.querySelectorAll('dt')).some(x=>x.textContent.includes('Œufs disponibles hors caisse complète')&&x.nextElementSibling.textContent==='25'));
  assert.equal(await page.locator('nav').isVisible(),true);
