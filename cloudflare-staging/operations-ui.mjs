@@ -3,21 +3,12 @@ import {renderEncashments} from './encashments-ui.mjs';
 const supplierFields=[['legal_name','Raison sociale',160],['phone','Téléphone',40],['whatsapp','WhatsApp',40],['email','Courriel',254],['country','Pays',80],['address','Adresse',250],['nif','NIF',60],['cip','CIP',60],['category','Catégorie',100],['payment_terms','Conditions de paiement',120],['currency','Devise',3],['notes','Observations',400]];
 const capabilities={'commercial.write':'Clients, fournisseurs et commandes','finance.write':'Ventes et dépenses','payment.approve':'Validation des encaissements','payment.record':'Déclarations de caisse individuelle','stock.write':'Production et pertes','handover.write':'Remises','documents.write':'Approbation de documents'};
 const roles={sales:'Ventes',accountant:'Comptabilité',production:'Production',administrator:'Administration'};
-export const workspaces={
- policy:['Droits par fonction','staff.manage','staff.manage'],
- 'individual-policy':['Droits individuels','staff.manage','staff.manage'],
- suppliers:['Fournisseurs','commercial.read','commercial.write'],
- orders:['Gestion des commandes et facturation','commercial.read','commercial.write'],
- movements:['Mouvements de stock','stock.read','stock.write'],
- sales:['Ventes','finance.read','finance.write'],
- expenses:['Dépenses réglées','finance.read','finance.write'],
- payments:['Trésorerie · Encaissements','finance.read','payment.approve'],
- ledger:['Journal comptable','finance.read'],
- documents:['Validation de documents','documents.read','documents.write']
-};
-const labels={role:'Fonction',display_name:'Collaborateur',disabled:'Droits suspendus',role_disabled:'Suspensions par fonction',effective_disabled:'Suspensions effectives',reason:'Motif (obligatoire)',id:'Référence',name:'Nom',contact:'Contact',revision:'Version',archived:'Archivé',customer_id:'Client',day:'Date',status:'État',eggs:'Œufs',price:'Prix unitaire (centimes)',pricing_unit:'Base tarifaire',merchandise_centimes:'Montant marchandises',unit_price_centimes:'Prix unitaire',invoice_id:'Facture',handover_mode:'Remise',delivery_fee_centimes:'Livraison',total_centimes:'Total',approved_at:'Validation',balance:'Solde',amount_centimes:'Montant',category:'Libellé',source_ref:'Justificatif',account_code:'Compte',debit:'Débit',credit:'Crédit',kind:'Type',eggs_delta:'Variation',document_kind:'Type',record_id:'Source',document_sha256:'Empreinte SHA-256',cash:'Trésorerie',amount:'Montant (centimes HTG)',account:'Compte de charge',reference:'Référence unique',hash:'Document PDF'};
+import {workspaces} from './erp-workspaces.mjs';
+export {workspaces};
+const labels={role:'Fonction',display_name:'Collaborateur',disabled:'Droits suspendus',role_disabled:'Suspensions par fonction',effective_disabled:'Suspensions effectives',reason:'Motif (obligatoire)',id:'Référence',name:'Nom',contact:'Contact',revision:'Version',archived:'Archivé',customer_id:'Client',day:'Date',status:'État',eggs:'Œufs',price:'Prix unitaire (centimes)',pricing_unit:'Base tarifaire',merchandise_centimes:'Montant marchandises',unit_price_centimes:'Prix unitaire',invoice_id:'Facture',handover_mode:'Remise',delivery_fee_centimes:'Livraison',total_centimes:'Total',approved_at:'Validation',balance:'Solde',amount_centimes:'Montant',category:'Libellé',beneficiary:'Bénéficiaire (personne ou entreprise)',source_ref:'Justificatif',account_code:'Compte',debit:'Débit',credit:'Crédit',kind:'Type',eggs_delta:'Variation',document_kind:'Type',record_id:'Source',document_sha256:'Empreinte SHA-256',cash:'Trésorerie',amount:'Montant (centimes HTG)',account:'Compte de charge',reference:'Référence unique',hash:'Document PDF'};
 const translations={confirmed:'Confirmée',fulfilled:'Livrée',draft:'Brouillon',pickup:'Retrait',delivery:'Livraison',sale:'Vente',loss:'Perte',return:'Retour',adjustment:'Correction',invoice:'Facture',payment:'Paiement',production:'Production'};
 const choices={cash:{101:'Caisse',102:'Banque HTG'},account:{520:'Transport',521:'Administration',522:'Sécurité',523:'Énergie et eau',524:'Entretien',525:'Télécommunications',526:'Services professionnels',527:'Frais bancaires',529:'Intérêts'},kind:{invoice:'Facture',payment:'Paiement',pickup:'Retrait',delivery:'Livraison'}};
+const expenseCategories={'Emballages et cartons d’œufs':'521','Prestations de services':'526','Transport':'520','Entretien et réparations':'524','Fournitures administratives':'521','Sécurité':'522','Énergie et eau':'523','Télécommunications':'525','Frais bancaires':'527','Intérêts':'529','Autres dépenses':'521'};
 const money=new Intl.NumberFormat('fr-FR',{style:'currency',currency:'HTG'});
 function element(tag,text=''){const node=document.createElement(tag);node.textContent=text;return node}
 function value(key,v){
@@ -31,10 +22,32 @@ function value(key,v){
 const url=action=>'/api/admin/operations?action='+action;
 const nativeUrl=(kind,id)=>'/api/admin/native-document-source?kind='+encodeURIComponent(kind)+'&record='+encodeURIComponent(id);
 const invoiceUrl=id=>nativeUrl('invoice',id);
+function orderAmounts(row){
+ const block=element('dl');block.className='zp-order-amounts';
+ for(const [label,v] of [...(row.discount?[['Montant brut',row.discount.gross_centimes],['Rabais',-row.discount.discount_centimes]]:[]),['Montant total',row.total_centimes],['Avance enregistrée',row.advance_centimes],['Solde restant dû',row.balance_due]])block.append(element('dt',label),element('dd',Number.isSafeInteger(v)?money.format(v/100):'Non renseigné'));
+ return block;
+}
 async function previewNative(kind,id,reference,title){const {openPdfPreview}=await import('../verification/pdf-preview.mjs');return openPdfPreview(document.body,async()=>{const r=await fetch(nativeUrl(kind,id),{credentials:'same-origin',cache:'no-store'});if(!r.ok||!r.headers.get('content-type')?.startsWith('application/pdf'))throw Error('Pièce indisponible');return new Uint8Array(await r.arrayBuffer())},(reference||kind)+'.pdf',{title,allowPrint:true});}
 function nativeActions(parent,kind,id,reference,title){const b=element('button','Aperçu · '+title);b.type='button';b.onclick=()=>previewNative(kind,id,reference,title);const a=element('a','Télécharger PDF · '+title);a.href=nativeUrl(kind,id)+'&download=1';a.download=(reference||kind)+'.pdf';parent.append(b,document.createTextNode(' '),a);}
 export async function previewInvoice(id,reference){const {openPdfPreview}=await import('../verification/pdf-preview.mjs');return openPdfPreview(document.body,async()=>{const r=await fetch(invoiceUrl(id),{credentials:'same-origin',cache:'no-store'});if(r.status===425)throw Error('Facture émise. Authentification automatique en attente ; actualisez le dossier.');if(r.status===410)throw Error('Facture révoquée, expirée ou remplacée. Consultez la Direction.');if(r.status===409)throw Error('Facture annulée ou source non admissible.');if(!r.ok||!r.headers.get('content-type')?.startsWith('application/pdf'))throw Error('Facture indisponible');return new Uint8Array(await r.arrayBuffer())},(reference||'facture')+'.pdf',{title:'Aperçu de la facture',allowPrint:true});}
 function invoiceActions(parent,id,reference){const b=element('button','Aperçu de la facture');b.type='button';b.onclick=()=>previewInvoice(id,reference);const a=element('a','Télécharger la facture PDF');a.href=invoiceUrl(id)+'&download=1';a.download=(reference||'facture')+'.pdf';parent.append(b,document.createTextNode(' '),a);}
+// Presentation only. Never infer authorization from this progress display.
+export function commercialProgress(row){
+ const cancelled=row.status==='cancelled'||row.next_action==='cancelled';
+ const released=Number.isSafeInteger(row.eggs)&&row.eggs>0&&Number.isSafeInteger(row.delivered_eggs)&&row.delivered_eggs>=row.eggs;
+ const confirmed=['confirmed','fulfilled'].includes(row.status)||released;
+ const paid=confirmed&&row.balance_due===0;
+ const authenticated=paid&&row.invoice_authentication==='valid';
+ const states=[confirmed?'done':'current',paid?'done':confirmed?'current':'pending',authenticated?'done':paid?'current':'pending',released?'done':authenticated?'current':'pending'];
+ if(cancelled)return states.map(()=> 'pending');
+ return states;
+}
+function progressDisplay(row){
+ const list=element('ol');list.className='zp-commercial-progress';list.setAttribute('aria-label','Avancement du dossier commercial');
+ const states=commercialProgress(row);
+ ['Commande','Paiement','Facturation','Remise'].forEach((label,i)=>{const li=element('li');li.dataset.state=states[i];if(states[i]==='current')li.setAttribute('aria-current','step');const mark=element('span',states[i]==='done'?'✓':String(i+1));mark.setAttribute('aria-hidden','true');li.append(mark,element('span',label+' · '+({done:'Terminée',current:'À traiter',pending:'En attente'})[states[i]]));list.append(li)});
+ return list;
+}
 export async function renderWorkspace(root,key,permissions,getWriteHeaders,notice='',filters={q:'',state:'all',offset:0}){
  if(key==='payments'&&!filters.legacyPayments)return renderEncashments(root,{permissions,openFolder:filters.openFolder,openLegacy:permissions.has('payment.approve')&&typeof getWriteHeaders==='function'?()=>renderWorkspace(root,key,permissions,getWriteHeaders,'',{...filters,legacyPayments:true}):undefined});
  const [title,,right]=workspaces[key];
@@ -50,15 +63,43 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  const res=key==='movements'?null:await fetch(focused?'/api/admin/order-cash?id='+encodeURIComponent(filters.focus):url(key)+filterQuery,{credentials:'same-origin',cache:'no-store'});
  const data=res?await res.json():{success:true,rows:[]};
  if((res&&!res.ok)||!data.success){status.textContent=data.message||'Accès refusé. Vérifiez votre session.';return}
+ // Only a focused commercial dossier may prepare a durable receipt draft.
+ const draftApi=focused&&permissions.has('payment.approve')&&typeof getWriteHeaders==='function'?'/api/admin/payment-draft?order='+encodeURIComponent(filters.focus):null;
+ let paymentDraft=null,paymentRevision=0,paymentOutcome='draft',paymentReady=!draftApi,paymentConflict=false,paymentQueue=Promise.resolve();
+ if(draftApi){
+  try{const r=await fetch(draftApi,{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok||!d.success||!Number.isSafeInteger(d.revision)||!['draft','recorded','unconfirmed','conflict'].includes(d.outcome))throw Error();
+   paymentDraft=d.draft;paymentRevision=d.revision;paymentOutcome=d.outcome;paymentReady=true;
+  }catch{status.textContent='Brouillon de paiement indisponible. Actualisez le dossier avant tout encaissement.';}
+ }
+ const persistPayment=value=>{
+  if(!draftApi)return Promise.resolve();
+  const run=paymentQueue.then(async()=>{
+   if(!paymentReady||paymentConflict)throw Error('Brouillon indisponible ou modifié ailleurs. Actualisez le dossier.');
+   if(JSON.stringify(paymentDraft)===JSON.stringify(value))return;
+   const headers=await getWriteHeaders(),r=await fetch(draftApi,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({revision:paymentRevision,draft:value})}),d=await r.json();
+   if(!r.ok||!d.success||!Number.isSafeInteger(d.revision)){if(r.status===409)paymentConflict=true;throw Error('Brouillon non enregistré. Actualisez ou vérifiez le paiement en attente.');}
+   paymentRevision=d.revision;paymentDraft=value;paymentOutcome=d.outcome;
+  });paymentQueue=run.catch(()=>{});return run;
+ };
+ let activeEditor=null,primaryAction=null;const cachedEditors=new Map();
  function action(parent,title,op,fields=[],row={}){
   const cashOp=op==='receipt'||op==='refund';
   if(cashOp?!permissions.has('payment.approve')||!getWriteHeaders:!writable)return;
-  const open=element('button',title);open.type='button';parent.append(open);
+  if(op==='receipt'&&draftApi&&(!paymentReady||paymentOutcome==='conflict'||paymentOutcome==='recorded'))return;
+  const open=element('button',title);open.type='button';if(key==='orders'&&['issue','confirm','receipt','refund'].includes(op))open.classList.add('erp-primary');parent.append(open);
+  if(focused&&['issue','confirm','receipt'].includes(op)&&!primaryAction)primaryAction=open;
   open.onclick=()=>{
+   if(activeEditor?.button===open){editor.hidden=false;activeEditor.form.scrollIntoView?.({block:'nearest'});return;}
+   if(activeEditor?.busy||activeEditor?.uncertain||activeEditor?.completed){status.textContent='Une opération reste à confirmer. Reprenez le même formulaire avant de continuer.';editor.hidden=false;return;}
+   if(activeEditor&&focused&&!editor.hidden){status.textContent='Utilisez Retour pour conserver le formulaire avant de choisir une autre opération.';return;}
+   if(focused&&activeEditor){activeEditor.nodes=[...editor.childNodes];cachedEditors.set(activeEditor.button,activeEditor);}
+   if(focused&&cachedEditors.has(open)){activeEditor=cachedEditors.get(open);editor.replaceChildren(...activeEditor.nodes);editor.hidden=false;open.after(editor);activeEditor.form.scrollIntoView?.({block:'nearest'});return;}
    const form=element('form'),inputs={},profileInputs={},error=element('p');
    form.className='operation';error.setAttribute('role','alert');
    form.append(element('h3',title),element('p',row.display_reference||row.id||''));
-   const requestId=crypto.randomUUID();
+   const requestId=op==='receipt'&&paymentDraft?.pending?JSON.parse(paymentDraft.pending).requestId:crypto.randomUUID();
+   const state={button:open,form,busy:false,uncertain:false,completed:false,body:null};
+   activeEditor=state;
    let pos=null,registerPanel=null;
    if(op==='receipt'){
     const mode=element('select'),tender=element('input'),ref=element('input'),received=element('input'),returned=element('input'),proof=element('input'),summary=element('p');
@@ -72,13 +113,15 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      refLabel.hidden=!electronic;ref.required=electronic;ref.disabled=!electronic;proofLabel.hidden=!mobile;proof.required=mobile;proof.disabled=!mobile;returnedLabel.hidden=!change;returned.required=change>0;returned.disabled=!change;receivedLabel.hidden=false;received.disabled=false;tenderLabel.hidden=false;tender.disabled=false;
      summary.textContent=!valid||electronic&&t>row.balance?'Montant invalide.': 'À encaisser : '+htg(Math.min(t,row.balance))+' · Monnaie à rendre : '+htg(change)+' · Reste à payer : '+htg(Math.max(0,row.balance-t));
     };
-    for(const input of [mode,tender,ref,proof])input.addEventListener('input',()=>{received.checked=returned.checked=false;recalc()});mode.addEventListener('change',recalc);recalc();pos={mode,ref,proof,received,returned,parse};
+    for(const input of [mode,tender,ref,proof])input.addEventListener('input',()=>{received.checked=returned.checked=false;recalc()});mode.addEventListener('change',recalc);recalc();pos={mode,tender,ref,proof,received,returned,parse,recalc};
     fields=[];
    }
    for(const field of fields){
-    const label=element('label',field==='eggs'&&row.pricing_unit==='caisse'?'Quantité de caisses':field==='price'&&row.pricing_unit==='caisse'?'Prix par caisse (HTG)':labels[field]),input=element(choices[field]?'select':'input');
+    const label=element('label',field==='eggs'&&row.pricing_unit==='caisse'?'Quantité de caisses':field==='price'&&row.pricing_unit==='caisse'?'Prix par caisse (HTG)':labels[field]),input=element(choices[field]||op==='spend'&&field==='category'?'select':'input');
     inputs[field]=input;input.name=field;input.required=true;
-    if(choices[field]){
+    if(op==='spend'&&field==='category'){
+     const empty=element('option','Sélectionner…');empty.value='';input.append(empty);for(const name of Object.keys(expenseCategories)){const option=element('option',name);option.value=name;input.append(option)}
+    }else if(choices[field]){
      for(const [code,text] of Object.entries(choices[field])){
       const option=element('option',text);option.value=code;input.append(option);
      }
@@ -87,6 +130,10 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      if(field==='amount'&&row.balance)input.max=row.balance;
     }else if(field==='hash'){input.type='file';input.accept='application/pdf'}
     else{input.maxLength=128;input.value=row[field]??''}
+    if(op==='spend'&&field==='category')label.textContent='Nature de la dépense';
+    if(op==='spend'&&field==='reason')label.textContent='Motif du paiement';
+    if(op==='spend'&&field==='reference')label.textContent='Référence du paiement ou du justificatif';
+    if(op==='spend'&&field==='cash')label.textContent='Mode de paiement';
     if(op==='spend'&&field==='amount'){label.textContent='Montant payé (HTG)';input.type='text';input.inputMode='decimal';input.min='0.01';input.step='0.01';input.maxLength=15;}
     if(cashOp&&field==='amount'){
      label.textContent='Montant effectivement '+(op==='refund'?'remboursé':'reçu')+' (HTG)';
@@ -94,6 +141,10 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     }
     if(op==='edit'&&field==='price'){input.readOnly=true;label.textContent+=' · Tarif enregistré';}
     label.append(input);form.append(label);
+   }
+   if(op==='spend'){
+    const ack=element('input'),l=element('label','Je confirme que cette dépense a été réellement payée et n’est pas déjà enregistrée dans un autre module.');ack.type='checkbox';ack.name='confirmed';ack.required=true;l.append(ack);form.append(l);inputs.confirmed=ack;for(const [key,input] of Object.entries(inputs))if(key!=='confirmed')input.addEventListener('input',()=>{ack.checked=false;});
+    const accountLabel=inputs.account.parentElement;const sync=()=>{const code=expenseCategories[inputs.category.value];inputs.account.value=code||'521';accountLabel.hidden=inputs.category.value!=='Autres dépenses';};inputs.category.onchange=sync;sync();
    }
    if(key==='suppliers'&&op==='save'){
     const details=element('details');details.append(element('summary','Informations complémentaires (facultatives)'));
@@ -113,8 +164,13 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      label.append(check);form.append(label);
     }
    }
-   const save=element('button','Confirmer'),close=element('button','Fermer');
-   close.type='button';close.onclick=()=>editor.replaceChildren();
+   const save=element('button','Confirmer'),close=element('button',focused?'Retour au dossier':'Fermer');
+   close.type='button';close.onclick=()=>{
+    if(state.completed){error.textContent='Opération enregistrée. Actualisez le dossier.';return;}
+    if(state.busy||state.uncertain){error.textContent='Confirmation incertaine. Réessayez avec les mêmes valeurs avant de quitter.';return;}
+    if(focused){editor.hidden=true;open.focus();status.textContent='Formulaire conservé sur cette page. Rouvrez la même opération pour reprendre.';}
+    else{editor.replaceChildren();activeEditor=null;}
+   };
    if(op==='refund'){
     const l=element('label','Je confirme que les fonds ont réellement été remboursés.'),check=element('input');
     check.type='checkbox';check.required=true;l.prepend(check);form.append(l);
@@ -122,12 +178,30 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     const proof=element('input'),proofLabel=element('label','Justificatif du débit réel sur le compte opérateur');proof.name='refund_proof';proof.maxLength=200;proofLabel.append(proof);form.append(proofLabel);inputs.proof_ref=proof;
     const refresh=()=>{const mobile=['103','104'].includes(inputs.cash.value);proofLabel.hidden=!mobile;proof.required=mobile;proof.disabled=!mobile;check.checked=false};inputs.cash.addEventListener('change',refresh);refresh();
    }
-   form.append(error,save,close);editor.replaceChildren(form);
+   let draftStatus=null,snapshotPayment=null;
+   if(pos&&draftApi){
+    draftStatus=element('p','Brouillon de paiement');draftStatus.setAttribute('role','status');form.append(draftStatus);
+    if(paymentDraft){pos.mode.value=paymentDraft.mode;pos.tender.value=paymentDraft.tender;pos.ref.value=paymentDraft.reference;pos.proof.value=paymentDraft.proof;pos.recalc();}
+    snapshotPayment=(pending=null)=>({mode:pos.mode.value,tender:pos.tender.value,reference:pos.ref.value,proof:pos.proof.value,pending});
+    const draftSave=()=>{draftStatus.textContent='Sauvegarde…';return persistPayment(snapshotPayment()).then(()=>{draftStatus.textContent='Brouillon enregistré.'},e=>{draftStatus.textContent=e.message;throw e;});};
+    if(paymentDraft?.pending){
+     state.uncertain=true;state.body=paymentDraft.pending;
+     for(const input of [pos.mode,pos.tender,pos.ref,pos.proof,pos.received,pos.returned])input.disabled=true;
+     save.textContent='Vérifier / reprendre le paiement';
+     draftStatus.textContent='Paiement déjà confirmé par l’agent, résultat non vérifié. Réessayez le même enregistrement, sans demander un nouveau paiement au client.';
+    }else{
+     for(const input of [pos.mode,pos.tender,pos.ref,pos.proof])input.addEventListener('input',()=>{if(!state.busy&&!state.uncertain)draftSave().catch(()=>{});});
+     close.onclick=async()=>{if(state.uncertain){error.textContent='Paiement en attente. Vérifiez ou reprenez le même enregistrement.';return;}if(state.busy||state.completed)return;close.disabled=true;try{await draftSave();editor.hidden=true;open.focus();status.textContent='Brouillon conservé. Reprenez le même dossier.';}catch(e){error.textContent=e.message;}finally{close.disabled=false;}};
+    }
+   }
+   form.append(error,save,close);editor.hidden=false;editor.replaceChildren(form);
+   if(focused)open.after(editor);
    form.querySelector('input,select,button').focus();
    form.onsubmit=async event=>{
     event.preventDefault();if(save.disabled)return;
-    save.disabled=close.disabled=true;error.textContent='';
-    const body={requestId,revision:row.revision??0,id:row.id??requestId};
+    save.disabled=close.disabled=true;state.busy=true;error.textContent='';
+    const recovered=pos&&draftApi&&state.uncertain&&paymentDraft?.pending?paymentDraft.pending:null;
+    const body=recovered?JSON.parse(recovered):{requestId,revision:row.revision??0,id:row.id??requestId};
     if(['configure','configure-individual'].includes(op))Object.assign(body,{role:row.role,disabled:Array.from(form.querySelectorAll('input[type=checkbox]:not(:checked)'),input=>input.value)});
     if(['archive','restore'].includes(op))Object.assign(body,{name:row.name,contact:row.contact});
     if(op==='delete-draft')body.snapshot=Object.fromEntries(['customer_id','day','eggs','unit_price_centimes','pricing_unit','handover_mode','delivery_fee_centimes'].map(k=>[k,row[k]]));
@@ -139,26 +213,31 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
        if(file.size>20_000_000||await file.slice(0,5).text()!=='%PDF-'){error.textContent='PDF valide de 20 Mo maximum requis.';return}
        const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
        body.hash=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
-      }else body[name]=input.type==='number'?input.valueAsNumber:input.value.trim();
+      }else body[name]=input.type==='checkbox'?input.checked:input.type==='number'?input.valueAsNumber:input.value.trim();
      }
      if(op==='spend'){const m=/^(\d{1,8})(?:[.,](\d{1,2}))?$/.exec(inputs.amount.value.trim());if(!m){error.textContent='Indiquez un montant en gourdes, avec deux décimales maximum.';return}body.amount=Number(m[1])*100+Number((m[2]||'').padEnd(2,'0'));if(!Number.isSafeInteger(body.amount)||body.amount<=0||body.amount>1e10){error.textContent='Montant invalide.';return}}
      if(key==='suppliers'&&op==='save'){const profile=Object.fromEntries(Object.entries(profileInputs).map(([k,input])=>[k,input.value.trim()]));if(row.id||Object.values(profile).some(Boolean))body.profile=profile;}
      if(op==='edit'&&row.pricing_unit==='caisse'){const m=/^(\d+)(?:\.(\d{1,2}))?$/.exec(inputs.price.value);if(!m||!Number.isSafeInteger(body.eggs)||body.eggs<=0){error.textContent='Quantité ou prix invalide.';return}body.eggs*=30;body.price=Number(m[1])*100+Number((m[2]||'').padEnd(2,'0'));body.pricing_unit='caisse'}
-     if(pos){
+     if(pos&&!recovered){
       const t=pos.parse(),cash=pos.mode.value==='cash',mobile=['moncash','natcash'].includes(pos.mode.value),electronic=!cash,balance=row.balance,change=cash?Math.max(0,t-balance):0;
       if(!['cash','bank','moncash','natcash'].includes(pos.mode.value)||!Number.isSafeInteger(t)||t<=0||t>1e12||!Number.isSafeInteger(balance)||balance<=0||electronic&&t>balance||!pos.received.checked||change>0&&!pos.returned.checked||electronic&&!pos.ref.value.trim()||mobile&&!pos.proof.value.trim()){error.textContent='Vérifiez le montant, le canal et la réception réelle des fonds.';return}
       Object.assign(body,{order_id:row.id,action:'receipt',payment_mode:pos.mode.value,expected_balance_centimes:balance,amount_centimes:Math.min(t,balance),cash_account:({cash:'101',bank:'102',moncash:'103',natcash:'104'})[pos.mode.value],reference:cash?'POS-CASH:'+requestId:pos.mode.value.toUpperCase()+':'+(mobile?pos.ref.value.trim().toUpperCase():pos.ref.value.trim()),...(mobile?{verification_method:'agent',proof_ref:pos.proof.value.trim()}:{}),received_confirmed:true,tendered_centimes:t,change_centimes:change,change_returned:pos.returned.checked,reason:'Encaissement confirmé',day:new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date())});
-     }else if(cashOp){
+     }else if(cashOp&&!recovered){
       const amount=Math.round(body.amount*100);
       if(!Number.isSafeInteger(amount)||amount<=0||amount>row.balance){error.textContent='Montant invalide.';return}
       Object.assign(body,{order_id:row.id,action:op,amount_centimes:amount,cash_account:body.cash,
        executed:op==='refund',reason:body.reason||'Encaissement confirmé',day:new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date())});
       if(op==='refund'&&['103','104'].includes(body.cash)){body.reference=(body.cash==='103'?'MONCASH:':'NATCASH:')+body.reference.toUpperCase();body.verification_method='agent';}
      }
+     const serialized=recovered||JSON.stringify(body);
+     if(state.uncertain&&state.body!==serialized){error.textContent='La réponse précédente est incertaine. Rétablissez exactement les mêmes valeurs et réessayez.';return;}
+     if(snapshotPayment){await persistPayment(recovered?paymentDraft:snapshotPayment(serialized));draftStatus.textContent='Identifiant de paiement sauvegardé.';}
+     state.body=serialized;state.uncertain=true;
+     if(snapshotPayment){for(const input of [pos.mode,pos.tender,pos.ref,pos.proof,pos.received,pos.returned])input.disabled=true;save.textContent='Vérifier / reprendre le paiement';}
      const headers=await getWriteHeaders();
-     const response=await fetch(cashOp?'/api/admin/order-cash':op==='confirm'?'/api/admin/orders/confirm':url(op),{method:'POST',credentials:'same-origin',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body)});
+     const response=await fetch(cashOp?'/api/admin/order-cash':op==='confirm'?'/api/admin/orders/confirm':url(op),{method:'POST',credentials:'same-origin',headers:{...headers,'content-type':'application/json'},body:serialized});
      const result=await response.json();
-     if(!response.ok||!result.success){error.textContent=result.message||(cashOp?'Opération refusée. Vérifiez la référence, le règlement et les droits.':response.status===403?'Autorisation refusée.':'Opération refusée. Vérifiez le stock et la facture.');
+     if(!response.ok||!result.success){if(!snapshotPayment&&[400,403,404,409,415,422].includes(response.status))state.uncertain=false;error.textContent=result.message||(cashOp?'Opération refusée. Vérifiez la référence, le règlement et les droits.':response.status===403?'Autorisation refusée.':'Opération refusée. Vérifiez le stock et la facture.');
       if(op==='receipt'&&body.cash_account==='101'&&['cash_register_closed','cash_register_not_open'].includes(result.error)&&permissions.has('finance.write')){
        if(!registerPanel?.isConnected){
         registerPanel=element('section');registerPanel.append(element('h3','Reprendre les encaissements'));editor.append(registerPanel);
@@ -166,25 +245,17 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
         try{const {renderCashRegister}=await import('./quotes-admin.mjs');await renderCashRegister(content,{getWriteHeaders,initialAction:result.error==='cash_register_closed'?'reopen':'open',onReady:()=>{panel.remove();registerPanel=null;error.textContent='Caisse ouverte. Vérifiez la réception réelle des fonds puis confirmez le paiement.';if(pos){pos.received.checked=false;pos.returned.checked=false;pos.received.focus();}save.disabled=false;}});if(panel.isConnected)panel.scrollIntoView?.({block:'nearest'});}catch{panel.append(element('p','Situation de caisse indisponible. Consultez Ventes → Caisse.'));}
        }
       }return}
+     state.uncertain=false;state.completed=true;cachedEditors.clear();
+     if(snapshotPayment){try{await persistPayment(null);}catch{status.textContent='Paiement enregistré. Brouillon à rapprocher lors de la prochaine ouverture.';}}
      if(key==='orders'&&filters.openFolder&&op!=='delete-draft'){
       await filters.openFolder(row.id,'Enregistré · '+(result.id||row.id));
-      if(op==='issue'&&permissions.has('invoice.read')&&result.invoice_authentication!=='pending')await previewInvoice(result.id,row.invoice_reference);
+      // PDF authentication remains server-side. Only open a document on an explicit user request.
       if(op==='refund'&&filters.onDocument)await showPaper(result.id);
-      if(op==='receipt'&&permissions.has('payment.approve')){
-       try{
-        const {openPdfPreview}=await import('../verification/pdf-preview.mjs');
-        await openPdfPreview(document.body,async()=>{
-         const r=await fetch('/api/admin/native-document-source?kind=receipt&record='+encodeURIComponent(result.id),{cache:'no-store',credentials:'same-origin'});
-         if(!r.ok)throw Error('Reçu indisponible');
-         return new Uint8Array(await r.arrayBuffer());
-        },'recu-provisoire.pdf');
-       }catch{const el=document.querySelector('[data-record-id]');el?.append(element('p','Paiement enregistré. Reprendre le reçu depuis le dossier.'))}
-      }
       return;
      }
      await renderWorkspace(root,key,permissions,getWriteHeaders,'Enregistré · '+(result.id||body.id),filters);
-    }catch{error.textContent='Confirmation indisponible. Réessayez sans changer les valeurs.'}
-    finally{save.disabled=close.disabled=false}
+    }catch{error.textContent=state.completed?'Opération enregistrée. Actualisez le dossier sans ressaisir.':'Confirmation indisponible. Réessayez sans changer les valeurs.'}
+    finally{state.busy=false;save.disabled=close.disabled=state.completed}
    };
   };
  }
@@ -194,14 +265,14 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
   const form=element('form'),label=element('label','Rechercher un fournisseur'),search=element('input'),stateLabel=element('label','Statut'),state=element('select'),submit=element('input');
   search.type='search';search.name='supplier_search';search.maxLength=200;search.value=filters.q;label.append(search);
   for(const [v,t] of [['all','Tous'],['active','Actifs'],['archived','Archivés']]){const o=element('option',t);o.value=v;state.append(o)}state.value=filters.state;state.name='supplier_state';stateLabel.append(state);
-  submit.type='submit';submit.value='Rechercher';form.append(label,stateLabel,submit);supplierControls=element('div');supplierControls.append(form);
+  submit.type='submit';submit.value='Rechercher';form.className='zp-stock-filters';form.append(label,stateLabel,submit);supplierControls=element('div');supplierControls.append(form);
   form.onsubmit=e=>{e.preventDefault();renderWorkspace(root,key,permissions,getWriteHeaders,'',{q:search.value.trim(),state:state.value,offset:0})};
   const pages=element('div');for(const [title,n,enabled] of [['Précédent',Math.max(0,filters.offset-100),filters.offset>0],['Suivant',filters.offset+100,data.nextOffset===filters.offset+100]]){const b=element('input');b.type='button';b.value=title;b.disabled=!enabled;b.onclick=()=>renderWorkspace(root,key,permissions,getWriteHeaders,'',{...filters,offset:n});pages.append(b)}supplierControls.append(pages);
  }
- if(key==='expenses')action(root,'Saisir une dépense réglée','spend',['category','reference','account','cash','amount']);
+ if(key==='expenses')action(root,'Saisir une dépense réglée','spend',['category','beneficiary','reason','amount','cash','reference','account']);
  if(key==='movements'){action(root,'Déclarer une perte','loss',['reference','eggs']);const history=element('section');list.append(history);const {renderInventoryHistory}=await import('./operational-admin.mjs');await renderInventoryHistory(history,{view:'movements'});return;}
  if(key==='documents')action(root,'Approuver une empreinte PDF','approve',['kind','id','hash']);
- root.append(editor,list);if(supplierControls)root.append(supplierControls);
+ root.append(editor);if(supplierControls)root.append(supplierControls);root.append(list);
  if(compact){renderCompactFinance(list,key,data,filters,next=>renderWorkspace(root,key,permissions,getWriteHeaders,'',next),(parent,row)=>action(parent,'Comptabiliser la vente','recognize',[],row));return;}
  if(key==='orders'&&filters.onDocument&&!focused){
   const r=await fetch(commercialApi,{cache:'no-store'});
@@ -227,10 +298,16 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
    list.before(history);
   }
  }
+ const orderCards=[];
+ if(key==='orders'&&!focused&&filters.openFolder){
+  const filter=element('div'),search=element('input'),state=element('select'),message=element('p');filter.className='zp-stock-filters';search.type='search';search.placeholder='Client ou référence';search.setAttribute('aria-label','Rechercher une commande');state.setAttribute('aria-label','État de la commande');
+  for(const [v,t] of [['all','Toutes les commandes'],['pickup','Payées · À retirer'],['delivery','Payées · À livrer'],['collect','À encaisser']]){const o=element('option',t);o.value=v;state.append(o);}
+  const apply=()=>{let n=0;for(const {card,row} of orderCards){const match=(state.value==='all'||row.next_action===state.value)&&[row.customer_name,row.display_reference,row.quote_reference,row.invoice_reference,row.id].some(v=>String(v??'').toLowerCase().includes(search.value.trim().toLowerCase()));card.hidden=!match;if(match)n++;}message.textContent=n+' commande(s)';};search.oninput=state.onchange=apply;filter.append(search,state,message);list.before(filter);message.textContent=data.rows.length+' commande(s)';
+ }
  if(!data.rows.length)list.append(element('p','Aucun enregistrement.'));
  for(const row of data.rows){
   const card=element('article'),details=element('dl');if(row.id)card.dataset.recordId=row.id;
-  if(key==='orders'){const summary=element('div');summary.className='erp-order-summary';const ref=row.display_reference||row.quote_reference||row.id;summary.append(element('h3',row.customer_name||'Client indisponible'),element('p',ref+' · '+(row.invoice_reference||'Facture à émettre')));const state=element('p',row.status==='cancelled'?'Annulée':row.status==='fulfilled'?'Retrait / livraison effectué':row.status==='confirmed'&&row.balance_due===0?'Vente réglée · remise à effectuer':row.invoice_id?'Facture émise · paiement à vérifier':'À facturer');state.className='erp-order-state';summary.append(state);card.append(summary);const panel=element('details');panel.className='erp-report-detail';panel.append(element('summary','Détails du dossier'),details);card.append(panel);if(row.status==='confirmed')card.append(element('p','Confirmée'));}else card.append(details);list.append(card);
+  if(key==='orders'){card.classList.add('zp-order-card');const summary=element('div');summary.className='erp-order-summary';const ref=row.display_reference||row.quote_reference||row.id;summary.append(element('h3',row.customer_name||'Client indisponible'),element('p',ref+' · '+(row.invoice_reference||'Facture à émettre')));const state=element('p',row.status==='cancelled'?'Annulée':row.status==='fulfilled'?'Retrait / livraison effectué':row.next_action==='pickup'?'Payée · En attente de retrait':row.next_action==='delivery'?'Payée · En attente de livraison':row.status==='confirmed'&&row.balance_due===0?'Vente réglée · remise à effectuer':row.invoice_id?'Facture émise · paiement à vérifier':'À facturer');state.className='erp-order-state';summary.append(state);card.append(summary);if(focused&&row.status!=='cancelled'&&row.next_action!=='cancelled')card.append(progressDisplay(row));card.append(orderAmounts(row));const panel=element('details');panel.className='erp-report-detail';panel.append(element('summary','Détails du dossier'),details);card.append(panel);if(row.status==='confirmed')card.append(element('p','Confirmée'));}else card.append(details);list.append(card);
   for(const [field,v] of Object.entries(row)){
    if(labels[field])details.append(element('dt',key==='orders'&&field==='eggs'?'Quantité commandée':field==='unit_price_centimes'&&row.pricing_unit==='caisse'?'Prix par caisse':labels[field]),element('dd',field==='customer_id'?(row.customer_name||'Client indisponible'):field==='id'&&key==='orders'?(row.display_reference||v):field==='invoice_id'?(row.invoice_reference||v||'—'):field==='pricing_unit'?(v==='caisse'?'Caisse':'Œuf (historique)'):key==='orders'&&field==='eggs'?commercialCaisses(v):value(field,v)));
   }
@@ -243,49 +320,58 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
   }
   if(key==='suppliers'&&row.archived)action(card,'Restaurer','restore',[],row);
   if(key==='orders'){
-   lifecycle(card,row,data,filters,getWriteHeaders);
    if(!focused&&filters.openFolder){
-    const open=element('button','Ouvrir le dossier');open.onclick=()=>filters.openFolder(row.id);card.prepend(open);
+    orderCards.push({card,row});
+    const open=element('button','Ouvrir le dossier');open.className='erp-primary';open.type='button';open.onclick=()=>filters.openFolder(row.id);card.append(open);continue;
    }
+   lifecycle(card,row,data,filters,getWriteHeaders);
+   const timeline=focused?element('details'):null;if(timeline){timeline.className='erp-report-detail';timeline.append(element('summary','Historique des paiements et remises'));}
    if(focused){
     // The compact dossier heading above remains the single primary heading.
     card.append(element('p','Quantité remise · '+commercialCaisses(row.delivered_eggs)+' / '+commercialCaisses(row.eggs)));
     for(const r of data.receipts||[]){
-     card.append(element('p',r.day+' · '+(r.kind==='receipt'?'Reçu':'Remboursé')+' · '+(r.display_reference||'')+' · '+(r.amount_centimes/100).toFixed(2)+' HTG · '+r.evidence_ref));
-     if(r.kind==='receipt'&&!filters.onDocument&&permissions.has('payment.approve'))nativeActions(card,'receipt',r.id,r.display_reference,'Reçu');
+     timeline.append(element('p',r.day+' · '+(r.kind==='receipt'?'Reçu':'Remboursé')+' · '+(r.display_reference||'')+' · '+(r.amount_centimes/100).toFixed(2)+' HTG · '+r.evidence_ref));
+     if(r.kind==='receipt'&&!filters.onDocument&&permissions.has('payment.approve'))nativeActions(timeline,'receipt',r.id,r.display_reference,'Reçu');
     }
-    for(const h of data.releases||[])card.append(element('p',(h.display_reference||'')+' · '+h.recorded_at+' · Remise de '+commercialCaisses(h.eggs)));
+    for(const h of data.releases||[])timeline.append(element('p',(h.display_reference||'')+' · '+h.recorded_at+' · Remise de '+commercialCaisses(h.eggs)));
     if(row.next_action==='settled')card.append(element('p','Vente comptabilisée · solde nul'),element('p','Dossier terminé · remise enregistrée.'));
     if(row.next_action==='recognize')card.append(element('p','Validation comptable en attente'));
     if(row.next_action==='cancelled')card.append(element('p','Commande annulée · aucun remboursement en attente'));
+    const docs=element('details');docs.className='erp-report-detail';docs.append(element('summary','Documents et historique d’authentification'));
     for(const doc of data.documents||[]){
      const name=({receipt:'Reçu',invoice:'Facture',delivery_note:'Bon de remise'})[doc.kind];
-     if(doc.original){
-      const label=({valid:'Original authentifié',revoked:'Original révoqué',expired:'Validité expirée',superseded:'Original remplacé'})[doc.document_state]||'État à vérifier';
-      card.append(element('p',name+' · '+(doc.display_reference||'')+' · '+label+' · '+doc.original));
-      if(doc.document_state==='valid'){
-       if(doc.kind==='invoice'&&row.invoice_id===doc.rid&&permissions.has('invoice.read'))invoiceActions(card,row.invoice_id,row.invoice_reference);else if(filters.onDocument)nativeActions(card,doc.kind,doc.rid,doc.display_reference,name);
-      }else if(filters.onDocument){const a=element('a','Consulter l’archive historique · '+label);a.href=nativeUrl(doc.kind,doc.rid)+'&historical=1&reference='+encodeURIComponent(doc.original)+'&download=1';card.append(a,element('p','Ne pas utiliser comme document authentifié valide.'));}
-     }
-     else if(filters.onDocument){
-      card.append(element('p',name+' · '+(doc.display_reference||'')+' · Source provisoire non authentifiée'));if(doc.kind!=='invoice')nativeActions(card,doc.kind,doc.rid,doc.display_reference,name);
-      if(doc.kind!=='invoice'||(!filters.invoiceAuthHeaders&&!row.invoice_authentication)){const b=element('button',name+' · Vérifier la pièce '+(doc.display_reference||doc.rid));
-      b.onclick=()=>filters.onDocument({kind:doc.kind,id:doc.rid});card.append(b);}
-     }
+     const label=doc.original?(({valid:'Original authentifié',revoked:'Original révoqué',expired:'Validité expirée',superseded:'Original remplacé'})[doc.document_state]||'État à vérifier'):'Source provisoire non authentifiée';
+     docs.append(element('p',name+' · '+(doc.display_reference||'')+' · '+label+(doc.original?' · '+doc.original:'')));
+     if(doc.original&&doc.document_state==='valid'&&doc.kind!=='invoice'&&filters.onDocument)nativeActions(docs,doc.kind,doc.rid,doc.display_reference,name);
+     else if(doc.original&&doc.document_state!=='valid'&&filters.onDocument){const a=element('a','Consulter l’archive historique · '+label);a.href=nativeUrl(doc.kind,doc.rid)+'&historical=1&reference='+encodeURIComponent(doc.original)+'&download=1';docs.append(a,element('p','Ne pas utiliser comme document authentifié valide.'));}
+     else if(!doc.original&&filters.onDocument&&doc.kind!=='invoice'){nativeActions(docs,doc.kind,doc.rid,doc.display_reference,name);const b=element('button','Vérifier la pièce · '+name);b.onclick=()=>filters.onDocument({kind:doc.kind,id:doc.rid});docs.append(b);}
     }
-   }
-   if(row.invoice_id&&row.invoice_authentication==='pending')card.append(element('p','Facture en attente d’authentification. Autorisez la remise dans le dossier si le paiement est intégral.'));
-   if(row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')&&(!row.invoice_authentication||row.invoice_authentication==='valid')&&!(focused&&(data.documents||[]).some(d=>d.kind==='invoice'&&d.rid===row.invoice_id&&d.original)))invoiceActions(card,row.invoice_id,row.invoice_reference);
-   if(row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')&&filters.invoiceAuthHeaders&&!row.invoice_authentication&&!(focused&&(data.documents||[]).some(d=>d.kind==='invoice'&&d.rid===row.invoice_id&&d.original))){const auth=element('button','Authentifier la facture'),panel=element('div');auth.type='button';auth.onclick=async()=>{auth.disabled=true;try{const {renderInvoiceAuthentication}=await import('./verify-admin.mjs');await renderInvoiceAuthentication(panel,{id:row.invoice_id,reference:row.invoice_reference,getWriteHeaders:filters.invoiceAuthHeaders})}catch(e){panel.textContent=e.message;auth.disabled=false}};card.append(auth,panel);}
+    if(row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')){
+     const current=(data.documents||[]).find(d=>d.kind==='invoice'&&d.rid===row.invoice_id);
+     const state=row.invoice_authentication||current?.document_state;
+     if(!state||state==='valid')invoiceActions(card,row.invoice_id,row.invoice_reference);
+     else card.append(element('p',state==='pending'?(row.single_release_invoice===1?'Facture provisoire : authentification au moment de l’autorisation de remise.':'Facture : authentification automatique en cours. Actualisez le dossier.'):'Facture indisponible : consultez la Direction.'));
+     if(filters.invoiceAuthHeaders&&!state){const auth=element('button','Authentifier la facture'),panel=element('div');auth.type='button';auth.onclick=async()=>{auth.disabled=true;try{const {renderInvoiceAuthentication}=await import('./verify-admin.mjs');await renderInvoiceAuthentication(panel,{id:row.invoice_id,reference:row.invoice_reference,getWriteHeaders:filters.invoiceAuthHeaders})}catch(e){panel.textContent=e.message;auth.disabled=false}};docs.append(auth,panel);}
+    }
+    if(docs.children.length>1)card.append(docs);
+   }else if(row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')&&(!row.invoice_authentication||row.invoice_authentication==='valid'))invoiceActions(card,row.invoice_id,row.invoice_reference);
    if(row.status==='draft'&&!row.invoice_id){
     if(!row.quote_id)action(card,'Modifier','edit',['eggs','price'],row);
     action(card,'Émettre la facture','issue',[],row);
     if(permissions.has('staff.manage'))action(card,'Supprimer le brouillon','delete-draft',['reason'],row);
    }else if(row.status==='draft')action(card,'Confirmer la commande','confirm',[],row);
    const fmt=n=>(n/100).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' HTG';
-   if(row.customer_name)card.append(element('p',row.customer_name+' · Total '+fmt(row.total_centimes)+' · Avance '+fmt(row.advance_centimes)+' · Reste dû '+fmt(row.balance_due)));
+   
+   if(focused&&draftApi&&paymentOutcome==='recorded'&&paymentDraft?.pending){
+    const reconciled=element('section');reconciled.append(element('p','Le paiement précédent est enregistré. Aucun nouvel encaissement nécessaire pour cette opération.'));
+    const clear=element('button','Actualiser et terminer la reprise');clear.type='button';clear.onclick=async()=>{clear.disabled=true;try{await persistPayment(null);await filters.openFolder(row.id,'Paiement précédent rapproché.');}catch(e){status.textContent=e.message;clear.disabled=false;}};reconciled.append(clear);card.append(reconciled);
+   }
+   if(focused&&draftApi&&paymentOutcome==='conflict')card.append(element('p','Conflit de paiement à contrôler par la Direction. Ne pas encaisser de nouveau.'));
+   if(focused&&draftApi&&paymentOutcome==='unconfirmed'&&paymentDraft?.pending&&!(row.next_action==='collect'&&row.hold_state!=='expired')){
+    action(card,'Reprendre le paiement en attente','receipt',[],{...row,balance:row.balance_due});
+   }
    if(row.next_action==='collect'&&row.hold_state!=='expired'){
-    card.append(element('p','Remise bloquée jusqu’au règlement intégral, livraison comprise.'));
+    card.append(element('p','Paiement intégral requis avant remise (livraison comprise).'));
     action(card,'Encaisser le paiement','receipt',['reference','amount','cash'],{...row,balance:row.balance_due});
    }
    if(row.next_action==='refund'&&row.advance_centimes>row.retained){
@@ -293,8 +379,11 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     action(card,'Valider le remboursement','refund',['reference','amount','cash','reason'],{...row,balance:row.advance_centimes-row.retained});
    }
    if(['pickup','delivery'].includes(row.next_action)){
-    card.append(element('p','Commande intégralement payée'),element('p',row.next_action==='pickup'?'Vente réglée — le client présente la facture au retrait. La signature sur la facture confirme la remise physique.':'Vente réglée — livraison à confirmer.'));
-    const releasePending=Boolean(row.invoice_authentication)&&row.invoice_authentication!=='valid';
+    card.append(element('p',row.next_action==='pickup'?'Payée · En attente de retrait':'Payée · En attente de livraison'),element('p','Quantité restant réservée : '+commercialCaisses(row.eggs-row.delivered_eggs)),element('p',row.next_action==='pickup'?'Le client peut revenir plus tard. Ne confirmez la remise qu’au retrait physique.':'Confirmez uniquement la livraison réelle.'));
+    if(focused&&typeof filters.onReturnToOrders==='function'){const later=element('button',row.next_action==='pickup'?'Retrait ultérieur · Retour aux ventes':'Livraison ultérieure · Retour aux ventes');later.type='button';later.onclick=()=>filters.onReturnToOrders();card.append(later);}
+    const releasePending=
+ (row.single_release_invoice===1||Boolean(row.invoice_authentication))
+ &&row.invoice_authentication!=='valid';
     if(releasePending){
      if(row.invoice_authentication==='pending'&&row.invoice_id&&permissions.has('commercial.write')&&getWriteHeaders&&filters.openFolder){
       const release=element('button','Autoriser la remise et authentifier la facture'),note=element('p');release.type='button';release.className='erp-primary';note.setAttribute('role','status');
@@ -315,14 +404,17 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     }
    }
    if(['draft','confirmed'].includes(row.status)&&!row.delivered_eggs)action(card,'Annuler la commande','cancel',['reason'],row);
+   if(timeline&&timeline.children.length>1)card.append(timeline);
   }
   if(key==='sales'&&!row.approved_at&&row.status==='fulfilled')action(card,'Comptabiliser la vente','recognize',[],row);
   if(key==='payments')action(card,'Encaisser','collect',['reference','amount','cash'],row);
  }
+ // Open the next eligible operation inside the selected dossier; no transaction is submitted automatically.
+ if(focused&&primaryAction)primaryAction.click();
 }
 
 const commercialApi='/api/admin/order-policies';
-const htTime=s=>new Intl.DateTimeFormat('fr-FR',{timeZone:'America/Port-au-Prince',dateStyle:'short',timeStyle:'short'}).format(s*1000)+' (Haïti)';
+const htTime=s=>new Intl.DateTimeFormat('fr-FR',{timeZone:'America/Port-au-Prince',dateStyle:'short',timeStyle:'short',hour12:true}).format(s*1000)+' (Haïti)';
 const htg=n=>(n/100).toFixed(2)+' HTG';
 async function showPaper(id,reference){
  const {openPdfPreview}=await import('../verification/pdf-preview.mjs');
@@ -466,15 +558,15 @@ function renderCompactFinance(root,key,data,filters,reload,recognize){
   for(const row of data.rows){
    const panel=element('details'),line=element('summary'),main=element('span'),detail=element('div'),posted=row.posting_status==='posted';
    const ref=row.display_reference&&!/^(CMD|DEV)-/i.test(row.display_reference.trim())?row.display_reference:'Référence à vérifier';
-   const state=posted?'Comptabilisée':!sales?'À vérifier':row.approved_at?'En attente d’écriture':row.status==='fulfilled'?'À comptabiliser':'Remise en attente';
-   main.append(element('strong',sales?row.customer_name:row.category),element('small',sales?ref:row.source_ref||'Justificatif non renseigné'));
+   const state=posted?'Comptabilisée':!sales?'À vérifier':row.approved_at?'En attente d’écriture':row.automatic_posting===1?'Traitement automatique':row.status==='fulfilled'?'À comptabiliser':'Remise en attente';
+   main.append(element('strong',sales?row.customer_name:row.category),element('small',sales?ref:row.source_ref||'Justificatif non renseigné'));if(!sales&&row.beneficiary)main.append(element('small',row.beneficiary));
    const badge=element('span',state);badge.className=posted?'zp-ok':'zp-check';
    line.append(element('time',date(row.posted_day||row.day)),main,element('span',sales?row.order_reference||'—':row.cash_name||'Non renseigné'),badge,element('strong',fmt(sales?row.total_centimes:row.amount_centimes)));
    const dl=element('dl');
-   const entries=sales?[['Facture',ref],['Date de facture',date(row.day)],['Comptabilisation',posted?date(row.posted_day):'En attente'],['Commande',row.order_reference],['Devis',row.quote_reference],['Œufs',row.eggs],['Marchandises',fmt(row.merchandise_centimes)],['Livraison',fmt(row.delivery_fee_centimes)]]:[['Compte débité',row.charge_name||'Non renseigné'],['Code du compte de paiement',row.cash_account||'Non renseigné']];
+   const entries=sales?[['Facture',ref],['Date de facture',date(row.day)],['Comptabilisation',posted?date(row.posted_day):'En attente'],['Commande',row.order_reference],['Devis',row.quote_reference],['Œufs',row.eggs],['Marchandises',fmt(row.merchandise_centimes)],['Livraison',fmt(row.delivery_fee_centimes)]]:[['Bénéficiaire',row.beneficiary||'Non renseigné'],['Motif du paiement',row.reason||'Non renseigné'],['Compte débité',row.charge_name||'Non renseigné'],['Code du compte de paiement',row.cash_account||'Non renseigné']];
    for(const [label,value] of entries)dl.append(element('dt',label),element('dd',value??'—'));
    detail.append(dl);
-   if(sales&&!posted&&!row.approved_at&&row.status==='fulfilled')recognize(detail,row);
+   if(sales&&!posted&&!row.approved_at&&row.status==='fulfilled'){if(row.automatic_posting===1)detail.append(element('p','Comptabilisation automatique programmée après vérification du règlement et de la remise. Aucune validation supplémentaire nécessaire.'));else recognize(detail,row);}
    panel.append(line,detail);report.append(panel);
   }
   root.append(report);
@@ -482,7 +574,7 @@ function renderCompactFinance(root,key,data,filters,reload,recognize){
   if(!first)root.append(element('p',page?'Revenez à la page précédente.':'Aucune opération sur cette période.'));
   return;
  }else{
-  root.append(element('p','Une ligne principale par écriture. Ouvrez une pièce pour voir les comptes débités et crédités.'));
+  root.append(element('p','Ouvrez une écriture pour voir le débit et le crédit.'));
   for(const row of data.rows){const panel=element('details');panel.className='erp-report-detail';const prefix=String(row.source_ref).split(':')[0],names={'invoice':'Vente comptabilisée','order-cash':'Encaissement / remboursement','payment':'Paiement client','expense':'Dépense réglée','input-buy':'Achat de fournitures','input-pay':'Paiement fournisseur','input-use':'Consommation de stock','vendor-advance':'Avance fournisseur','vendor-apply':'Imputation d’avance','after-sale':'Après-vente','cash-bank-out':'Retrait vers banque','cash-bank-in':'Dépôt bancaire confirmé','fin':'Financement','dep':'Amortissement','stock':'Mouvement de stock','reversal':'Contrepassation'};const title=element('summary',date(row.day)+' · '+(names[prefix]||'Écriture comptable')+' · '+fmt(row.debit)+' · '+(row.status==='posted'?'Validée':'Brouillon'));panel.append(title,element('p','Référence : '+row.source_ref),element('p','Total débit : '+fmt(row.debit)+' · Total crédit : '+fmt(row.credit)+(row.debit!==row.credit?' · Écart à corriger':'')),table(['Compte','Code','Débit','Crédit'],row.lines.map(l=>[l.account_name,l.account_code,fmt(l.debit),fmt(l.credit)])));root.append(panel)}
  }
  if(!data.rows.length)root.append(element('p','Aucune opération sur cette période.'));

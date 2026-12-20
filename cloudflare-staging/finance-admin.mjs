@@ -74,7 +74,7 @@ export async function renderFinance(root,{getWriteHeaders,isDirector=false,focus
  if(focus==='all'||focus==='treasury')await Promise.all([mountBalanceObservations(observations,{getWriteHeaders}),mountBankReconciliation(bank,{getWriteHeaders}),mountElectronic(electronic)]);
  async function mountElectronic(target){
  const status=node('p','Chargement…'),rows=document.createElement('div'),prev=node('button','Précédent'),next=node('button','Suivant');status.setAttribute('role','status');prev.type=next.type='button';
- target.append(node('h3','Rapprochement MonCash / NatCash'),node('p','Saisir uniquement les mouvements vérifiés sur un relevé réel. Le rapprochement est automatique si le canal, la référence et le montant concordent. Aucune écriture supplémentaire.'),status);
+ target.append(node('h3','Rapprochement MonCash / NatCash'),node('p','Relevé réel uniquement. Rapprochement si canal, référence et montant concordent. Aucune nouvelle écriture.'),status);
  let offset=0,sequence=0;
  const api=async(query='',body)=>{const headers=new Headers(body?await getWriteHeaders():undefined);if(body)headers.set('content-type','application/json');const r=await fetch('/api/admin/finance?section=electronic'+query,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers,...(body?{body:JSON.stringify(body)}:{})});const d=await r.json();if(!r.ok||!d.success)throw Error(r.status===409?'Référence déjà enregistrée ou opération incompatible.':'Opération non confirmée.');return d};
  if(typeof getWriteHeaders==='function'){
@@ -94,7 +94,7 @@ export async function renderFinance(root,{getWriteHeaders,isDirector=false,focus
 async function mountBalanceObservations(root,{getWriteHeaders}={}){
  const el=(tag,text='')=>{const e=document.createElement(tag);e.textContent=text;return e},money=n=>Number.isSafeInteger(n)?new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG'}).format(n/100):'Non disponible';
  const api='/api/admin/finance?section=balance-observation',status=el('p','Chargement…'),rows=el('div'),panel=el('details');panel.className='erp-report-detail';
- panel.append(el('summary','Soldes réels · caisse et banque'),el('p','Relevé manuel ou comptage réel : les écarts sont conservés pour rapprochement, sans modifier le solde comptable ni créer un revenu.'),status,rows);root.replaceChildren(panel);
+ panel.append(el('summary','Soldes réels · caisse et banque'),el('p','Relevé ou comptage réel : écarts à rapprocher, sans modifier le solde ni créer de revenu.'),status,rows);root.replaceChildren(panel);
  async function load(){
   try{const r=await fetch(api,{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok||!d.success)throw Error();rows.replaceChildren();status.textContent='Date de constat : '+d.day+' · Haïti';
    for(const row of d.rows){const card=el('article'),o=row.observation;card.append(el('h3',row.name),el('p','Solde comptabilisé actuel : '+money(row.balance_centimes)));if(o)card.append(el('p','Dernier solde constaté : '+money(o.observed_centimes)+' · '+o.day),el('p','Écart lors du constat : '+money(o.observed_centimes-o.expected_centimes)),el('p','Justificatif : '+o.evidence_ref));else card.append(el('p','Aucun relevé manuel enregistré.'));
