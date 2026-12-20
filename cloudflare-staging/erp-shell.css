@@ -938,3 +938,31 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
 @media screen and (max-width:420px){
  #erp .dashboard-report.zp-dashboard-v2 .zp-overview-tiles{grid-template-columns:minmax(0,1fr)}
 }
+
+/* Institutional presentation shared by all ERP workspaces; no permission or form changes. */
+@media screen{
+ #erp .zp-unified-content:not(.dashboard-report){--institution-ink:#18382a;--institution-rule:#dbe5de;--institution-bg:#f5f8f5;color:var(--institution-ink);min-width:0}
+ #erp .zp-unified-content :is(h2,h3,h4){letter-spacing:-.015em;line-height:1.35;color:var(--institution-ink,#18382a)}
+ #erp .zp-unified-content:not(.dashboard-report)>h2{font-size:clamp(1.25rem,2vw,1.65rem);font-weight:750;margin:0 0 16px}
+ #erp .zp-unified-content:not(.dashboard-report) :is(.zp-admin-card,.zp-stock-form,.erp-report-detail,.zp-cash-summary,.zp-cash-deposits,.zp-institution-section,.zp-production-operation,.operation){border:1px solid var(--institution-rule,#dbe5de);border-radius:12px;box-shadow:0 2px 8px #182d210b;background:#fff;min-width:0}
+ #erp .zp-unified-content:not(.dashboard-report) :is(.zp-admin-card,.zp-institution-section){padding:clamp(12px,2vw,20px)}
+ #erp .zp-unified-content:not(.dashboard-report) details>summary{color:#244b36;font-weight:650;line-height:1.45;min-height:40px;align-content:center;overflow-wrap:anywhere}
+ #erp .zp-unified-content:not(.dashboard-report) details[open]>summary{border-bottom:1px solid #e2ebe4;margin-bottom:12px}
+ #erp .zp-unified-content:not(.dashboard-report) :is(input,select,textarea){border-color:#d3dfd6;border-radius:8px;min-width:0}
+ #erp .zp-unified-content:not(.dashboard-report) :is(input,select,textarea):focus-visible{outline:2px solid #26704a;outline-offset:2px}
+ #erp .zp-unified-content:not(.dashboard-report) .table-wrap{border:1px solid #dbe5de;border-radius:10px;max-width:100%;overflow-x:auto}
+ #erp .zp-unified-content:not(.dashboard-report) .table-wrap th{background:#edf4ee;color:#244432;font-weight:700}
+ #erp .zp-unified-content:not(.dashboard-report) .table-wrap td{border-bottom-color:#e4ebe5;font-variant-numeric:tabular-nums}
+ #erp .zp-unified-content:not(.dashboard-report) .table-wrap tbody tr:nth-child(even){background:#f8faf8}
+ #erp .zp-stock-depot [role=tabpanel]>.zp-daily-entry{max-width:none}
+ #erp .zp-institution-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin:0 0 18px;min-width:0}
+ #erp .zp-institution-metric{--tone:#17613c;--bg:#edf9f1;background:var(--bg);border:1px solid #dce5df;border-radius:14px;padding:16px;box-shadow:0 2px 6px #182d2110;min-width:0;overflow-wrap:anywhere}
+ #erp .zp-institution-metric[data-tone=amber]{--tone:#9c4a0c;--bg:#fff3e8}
+ #erp .zp-institution-metric[data-tone=blue]{--tone:#205b99;--bg:#eef5fe}
+ #erp .zp-institution-metric[data-tone=violet]{--tone:#6943a4;--bg:#f4effe}
+ #erp .zp-institution-metric p{font-size:.82rem;font-weight:650;color:#26392d;margin:0 0 8px}
+ #erp .zp-institution-metric strong{display:block;color:#14231b;font-size:clamp(1.15rem,2vw,1.7rem);font-weight:750;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+ #erp .zp-institution-metric small{display:block;color:var(--tone);font-size:.74rem;font-weight:600;margin-top:8px}
+ #erp .zp-institution-section>h3{margin-top:0}
+ #erp .zp-institution-section>.zp-stock-form{margin:12px 0 0}
+}
