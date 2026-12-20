@@ -1,5 +1,5 @@
 import {mountInlineCustomer} from './commercial-admin.mjs';
-import {renderDepotSummary,renderProductionHealth} from './farm-inputs.mjs';
+import {renderDepotSummary,renderProductionHealth,renderFeedSummary} from './farm-inputs.mjs';
 import {commercialCaisses} from './handover-admin.mjs';
 import {previewInvoice} from './operations-ui.mjs';
 import {renderInvoiceAuthentication} from './verify-admin.mjs';
@@ -55,7 +55,7 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
   const overview=node('section','');overview.className='zp-production-today';
   overview.append(node('h3','Aujourd’hui · '+dateFR(today)),stockCards([['Poules vivantes',Number.isSafeInteger(data.flock?.current?.after_count)?stockNum.format(data.flock.current.after_count):'À confirmer'],['Œufs commercialisables',Number.isSafeInteger(row?.saleable_eggs)?commercialCaisses(row.saleable_eggs):'Non saisi'],['Aliments consommés',feed===null?'Non saisi':new Intl.NumberFormat('fr-HT',{maximumFractionDigits:3}).format(feed/1000)+' kg'],['Suivi de l’élevage',recorded?'Enregistré':'À enregistrer']]));
   if(recorded&&['exception','legacy'].includes(row.feed_trace_state)){const warning=node('p',row.feed_trace_state==='exception'?'Alimentation du jour : exception à contrôler. Coût complet non confirmé.':'Alimentation du jour : historique non rapproché.');warning.className='zp-visible-warning';root.append(warning);}
-  const daily=node('section','');daily.className='zp-daily-entry zp-unified-entry';daily.append(node('h3','Opérations du jour'));root.append(daily,overview);
+  const daily=node('section','');daily.className='zp-daily-entry zp-unified-entry';daily.append(node('h3','Opérations du jour'));root.append(daily,overview);renderFeedSummary(overview,inputs);
   if(typeof getWriteHeaders==='function'){
    const collect=node('section','');collect.className='zp-admin-card zp-production-operation';collect.append(node('h3','Enregistrer une collecte'));daily.append(collect);
    await mountCollectionForm(collect,getWriteHeaders,reload,data.records,data.flock?.houses||[]);
