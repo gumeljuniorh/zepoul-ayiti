@@ -7,7 +7,7 @@ const {chromium}=require('playwright-core');
 test('dashboard remainder and print presentation in Chromium',async()=>{
  const browser=await chromium.launch({executablePath:process.env.ZEPOUL_CHROME,args:['--no-sandbox']});
  try{
- const page=await browser.newPage({viewport:{width:375,height:812}});let currentStock=294;await page.addInitScript(()=>{const original=window.setInterval;window.setInterval=(fn,ms,...args)=>{if(ms===15000){window.testDashboardRefresh=fn;}return original(fn,ms,...args)}});
+ const page=await browser.newPage({viewport:{width:375,height:812}});let currentStock=294,casePrice=60000;await page.addInitScript(()=>{const original=window.setInterval;window.setInterval=(fn,ms,...args)=>{if(ms===15000){window.testDashboardRefresh=fn;}return original(fn,ms,...args)}});
  await page.route('https://erp-staging.zepoulayiti.com/**',async route=>{
  const path=new URL(route.request().url()).pathname;
  if(path==='/erp')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="fr"><head><link rel="stylesheet" href="/erp-shell.css"></head><body><a class="skip">Aller</a><header class="top"><h1>ZEPOUL AYITI</h1><a>Déconnexion</a></header><main id="erp"><p>Direction générale</p><nav>Modules</nav><section><div id="report"></div></section><section class="key-panel">Sécurité</section></main><footer>GL ZEPOUL PEYI</footer><script type="module">import {renderDashboard} from "/dashboard.mjs"; await renderDashboard(document.querySelector("#report"),"/api/admin/dashboard",{canReadProduction:true});</script></body></html>'});
@@ -16,7 +16,7 @@ test('dashboard remainder and print presentation in Chromium',async()=>{
   return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('..'+path,import.meta.url))});
  if(path==='/api/admin/production')return route.fulfill({json:{success:true,records:[]}});
  if(path==='/api/admin/farm-inputs'){assert.equal(new URL(route.request().url()).searchParams.get('view'),'depot');return route.fulfill({json:{success:true,items:[{id:'feed',name:'Aliment pondeuse test',category:'feed',unit:'kg',on_hand_milli:100000,expired_milli:0,threshold_milli:150000},{id:'vaccine',name:'Vaccin test',category:'vaccine',unit:'dose',on_hand_milli:20000,expired_milli:2000,threshold_milli:5000}],lots:[]}});}
- if(path==='/api/admin/dashboard')return route.fulfill({json:{success:true,currency:'HTG',scope:'selected_period',period:{from:'2026-12-01',to:'2026-12-11'},metrics:{eggs:125},current:{available_eggs:currentStock,available_cartons:Math.floor(currentStock/30),treasury_centimes:2900000,cash_centimes:2900000,supplier_debt_centimes:1000000,treasury_after_supplier_debt_centimes:1900000},controls:{},expense_breakdown:[],trends:[]}});
+ if(path==='/api/admin/dashboard')return route.fulfill({json:{success:true,currency:'HTG',scope:'selected_period',period:{from:'2026-12-01',to:'2026-12-11'},metrics:{eggs:125},current:{available_eggs:currentStock,available_cartons:Math.floor(currentStock/30),egg_case_price_centimes:casePrice,egg_commercial_stock_centimes:Math.floor(currentStock/30)*casePrice,treasury_centimes:2900000,cash_centimes:2900000,supplier_debt_centimes:1000000,treasury_after_supplier_debt_centimes:1900000},controls:{},expense_breakdown:[],trends:[]}});
  return route.abort();
  });
  await page.goto('https://erp-staging.zepoulayiti.com/erp');
@@ -29,7 +29,8 @@ test('dashboard remainder and print presentation in Chromium',async()=>{
  assert.match(await hero.locator('small').textContent(),/294 œufs/);
  assert.equal(await page.locator('.zp-pilotage-current h3').textContent(),'Situation actuelle');
  assert.equal(await page.locator('.zp-pilotage-period h3').textContent(),'Résultats de la période');
- const cashTile=page.locator('.zp-overview-tile').filter({hasText:'Trésorerie actuelle'});assert.equal(await cashTile.count(),1);assert.match((await cashTile.locator('strong').textContent()).replace(/\s/g,''),/^29000,00HTG$/);for(const title of ['Chiffre d’affaires','Production du jour','Stock valorisé','Flux clients net']){const tile=page.locator('.zp-overview-tile').filter({hasText:title});assert.equal(await tile.count(),1);assert.equal(await tile.isVisible(),true);}const after=page.locator('.zp-overview-tile').filter({hasText:'Trésorerie après dettes fournisseurs'});assert.match((await after.locator('strong').textContent()).replace(/\s/g,''),/^19000,00HTG$/);
+ const cashTile=page.locator('.zp-overview-tile').filter({hasText:'Trésorerie actuelle'});assert.equal(await cashTile.count(),1);assert.match((await cashTile.locator('strong').textContent()).replace(/\s/g,''),/^29000,00HTG$/);for(const title of ['Chiffre d’affaires','Production du jour','Valeur commerciale du stock d’œufs','Flux clients net']){const tile=page.locator('.zp-overview-tile').filter({hasText:title});assert.equal(await tile.count(),1);assert.equal(await tile.isVisible(),true);}const after=page.locator('.zp-overview-tile').filter({hasText:'Trésorerie après dettes fournisseurs'});assert.match((await after.locator('strong').textContent()).replace(/\s/g,''),/^19000,00HTG$/);
+ const eggTile=page.locator('.zp-overview-tile').filter({hasText:'Valeur commerciale du stock d’œufs'});assert.match((await eggTile.locator('strong').textContent()).replace(/\s/g,''),/^5400,00HTG$/);assert.match(await eggTile.textContent(),/9 caisses disponibles/);
  assert.equal(await page.locator('.erp-kpi-mark').count(),0,'No decorative marks');
  const depot=page.locator('.zp-pilotage-depot');assert.equal(await depot.locator('h3').textContent(),'Aliments et intrants');
  assert.equal(await depot.locator('.zp-pilotage-metric').filter({hasText:'À réapprovisionner'}).locator('strong').textContent(),'1');
@@ -39,7 +40,7 @@ test('dashboard remainder and print presentation in Chromium',async()=>{
  assert.equal(await effectif.locator('strong').textContent(),'Non confirmé');
  const feed=page.locator('.zp-pilotage-current article').filter({hasText:'Aliments disponibles'});assert.equal(await feed.isVisible(),true);assert.equal(await feed.locator('strong').textContent(),'100 kg');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true,'No document-level horizontal overflow');
- assert.equal(await remainder.textContent(),'24');currentStock=295;await page.evaluate(()=>window.testDashboardRefresh());await page.waitForFunction(()=>Array.from(document.querySelectorAll('dt')).some(x=>x.textContent.includes('Œufs disponibles hors caisse complète')&&x.nextElementSibling.textContent==='25'));
+ assert.equal(await remainder.textContent(),'24');currentStock=295;casePrice=65000;await page.evaluate(()=>window.testDashboardRefresh());await page.waitForFunction(()=>Array.from(document.querySelectorAll('dt')).some(x=>x.textContent.includes('Œufs disponibles hors caisse complète')&&x.nextElementSibling.textContent==='25'));assert.match((await eggTile.locator('strong').textContent()).replace(/\s/g,''),/^5850,00HTG$/);
  assert.equal(await page.locator('nav').isVisible(),true);
  await page.emulateMedia({media:'print'});
  for(const selector of ['nav','.top a','.key-panel','#erp>p','.dashboard-report form','.dashboard-report button','.dashboard-report a']){const matches=page.locator(selector);assert.ok(await matches.count()>0,selector);for(const match of await matches.all())assert.equal(await match.isVisible(),false,selector);}
