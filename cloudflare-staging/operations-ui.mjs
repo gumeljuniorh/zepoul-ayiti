@@ -556,7 +556,7 @@ function renderCompactFinance(root,key,data,filters,reload,recognize){
   for(const row of data.rows){
    const panel=element('details'),line=element('summary'),main=element('span'),detail=element('div'),posted=row.posting_status==='posted';
    const ref=row.display_reference&&!/^(CMD|DEV)-/i.test(row.display_reference.trim())?row.display_reference:'Référence à vérifier';
-   const state=posted?'Comptabilisée':!sales?'À vérifier':row.approved_at?'En attente d’écriture':row.status==='fulfilled'?'À comptabiliser':'Remise en attente';
+   const state=posted?'Comptabilisée':!sales?'À vérifier':row.approved_at?'En attente d’écriture':row.automatic_posting===1?'Traitement automatique':row.status==='fulfilled'?'À comptabiliser':'Remise en attente';
    main.append(element('strong',sales?row.customer_name:row.category),element('small',sales?ref:row.source_ref||'Justificatif non renseigné'));if(!sales&&row.beneficiary)main.append(element('small',row.beneficiary));
    const badge=element('span',state);badge.className=posted?'zp-ok':'zp-check';
    line.append(element('time',date(row.posted_day||row.day)),main,element('span',sales?row.order_reference||'—':row.cash_name||'Non renseigné'),badge,element('strong',fmt(sales?row.total_centimes:row.amount_centimes)));
@@ -564,7 +564,7 @@ function renderCompactFinance(root,key,data,filters,reload,recognize){
    const entries=sales?[['Facture',ref],['Date de facture',date(row.day)],['Comptabilisation',posted?date(row.posted_day):'En attente'],['Commande',row.order_reference],['Devis',row.quote_reference],['Œufs',row.eggs],['Marchandises',fmt(row.merchandise_centimes)],['Livraison',fmt(row.delivery_fee_centimes)]]:[['Bénéficiaire',row.beneficiary||'Non renseigné'],['Motif du paiement',row.reason||'Non renseigné'],['Compte débité',row.charge_name||'Non renseigné'],['Code du compte de paiement',row.cash_account||'Non renseigné']];
    for(const [label,value] of entries)dl.append(element('dt',label),element('dd',value??'—'));
    detail.append(dl);
-   if(sales&&!posted&&!row.approved_at&&row.status==='fulfilled')recognize(detail,row);
+   if(sales&&!posted&&!row.approved_at&&row.status==='fulfilled'){if(row.automatic_posting===1)detail.append(element('p','Comptabilisation automatique programmée après vérification du règlement et de la remise. Aucune validation supplémentaire nécessaire.'));else recognize(detail,row);}
    panel.append(line,detail);report.append(panel);
   }
   root.append(report);
