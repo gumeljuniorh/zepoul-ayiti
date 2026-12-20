@@ -94,13 +94,15 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    const makeMetric=(title,value,caption,key,primary=false)=>{
     const card=el('article');card.className='zp-pilotage-metric'+(primary?' zp-pilotage-primary':'');const label=el('p',title);const mark=el('span',({inventory:'STOCK',production:'ÉLEVAGE',finance:'FINANCE','manage-sales':'VENTES'})[key]||'INDICATEUR');mark.className='zp-dashboard-metric-tag';card.append(mark,label,el('strong',value));
     if(caption)card.append(el('small',caption));
-    if(select&&modules?.has(key)){const b=el('button',key==='inventory'?'Consulter le stock':key==='production'?'Voir la production':key==='finance'?'Voir la comptabilité':key==='cash-register'?'Consulter la caisse':'Voir les ventes');b.type='button';b.onclick=()=>select(key);card.append(b);}
+    if(select&&modules?.has(key)){const b=el('button',key==='farm-depot'?'Voir le dépôt':key==='farm-flock'?'Voir le cheptel':key==='inventory'?'Consulter le stock':key==='production'?'Voir la production':key==='finance'?'Voir la comptabilité':key==='cash-register'?'Consulter la caisse':'Voir les ventes');b.type='button';b.onclick=()=>select(key);card.append(b);}
     return card;
    };
    const eggCaption=n=>Number.isSafeInteger(n)&&n>=0?number.format(n)+' œufs':'Quantité non disponible';
    summary.append(makeMetric('Œufs disponibles à la vente',eggValue(current.available_eggs),eggCaption(current.available_eggs),'inventory',true),makeMetric('Production du jour',eggValue(daily?.eggs),eggCaption(daily?.eggs),'production'));
-   const otherProduction=el('div');otherProduction.className='zp-pilotage-grid';otherProduction.append(makeMetric('Œufs réservés',eggValue(current.reserved_eggs),eggCaption(current.reserved_eggs),'inventory'),makeMetric('Effectif du jour',Number.isSafeInteger(procurement?.flock?.after_count)?number.format(procurement.flock.after_count)+' poules':Number.isSafeInteger(daily?.active_hens)&&daily.active_hens>=0?number.format(daily.active_hens)+' poules':'Non disponible','Dernier effectif enregistré','production'));
-   currentSection.append(summary,details('Effectif et réservations',otherProduction));content.append(currentSection);
+   const {feedAvailable}=await import('./farm-inputs.mjs');if(signal.aborted)return;
+   summary.append(makeMetric('Effectif vivant',Number.isSafeInteger(procurement?.flock?.after_count)?number.format(procurement.flock.after_count)+' poules':'Non confirmé','Registre actuel du cheptel',modules?.has('farm-flock')?'farm-flock':'production'),makeMetric('Aliments disponibles',feedAvailable(depot?.items),'Stock utilisable du dépôt',modules?.has('farm-depot')?'farm-depot':'inventory'));
+   const otherProduction=el('div');otherProduction.className='zp-pilotage-grid';otherProduction.append(makeMetric('Œufs réservés',eggValue(current.reserved_eggs),eggCaption(current.reserved_eggs),'inventory'));
+   currentSection.append(summary,details('Réservations',otherProduction));content.append(currentSection);
    const financialPosition=el('section');financialPosition.className='zp-dashboard-financial-position';financialPosition.append(el('h3','Situation financière actuelle'));
    const positionGrid=el('div');positionGrid.className='zp-pilotage-grid zp-depot-metrics';
    for(const [key,label] of [['cash_centimes','Caisse'],['bank_centimes','Banque HTG'],['moncash_centimes','MonCash'],['natcash_centimes','NatCash'],['salary_debt_centimes','Salaires à payer']]){
