@@ -5,7 +5,7 @@ const capabilities={'commercial.write':'Clients, fournisseurs et commandes','fin
 const roles={sales:'Ventes',accountant:'Comptabilité',production:'Production',administrator:'Administration'};
 import {workspaces} from './erp-workspaces.mjs';
 export {workspaces};
-const labels={role:'Fonction',display_name:'Collaborateur',disabled:'Droits suspendus',role_disabled:'Suspensions par fonction',effective_disabled:'Suspensions effectives',reason:'Motif (obligatoire)',id:'Référence',name:'Nom',contact:'Contact',revision:'Version',archived:'Archivé',customer_id:'Client',day:'Date',status:'État',eggs:'Œufs',price:'Prix unitaire (centimes)',pricing_unit:'Base tarifaire',merchandise_centimes:'Montant marchandises',unit_price_centimes:'Prix unitaire',invoice_id:'Facture',handover_mode:'Remise',delivery_fee_centimes:'Livraison',total_centimes:'Total',approved_at:'Validation',balance:'Solde',amount_centimes:'Montant',category:'Nature de la dépense',beneficiary:'Bénéficiaire (personne ou entreprise)',reason:'Motif du paiement',source_ref:'Justificatif',account_code:'Compte',debit:'Débit',credit:'Crédit',kind:'Type',eggs_delta:'Variation',document_kind:'Type',record_id:'Source',document_sha256:'Empreinte SHA-256',cash:'Trésorerie',amount:'Montant (centimes HTG)',account:'Compte de charge',reference:'Référence unique',hash:'Document PDF'};
+const labels={role:'Fonction',display_name:'Collaborateur',disabled:'Droits suspendus',role_disabled:'Suspensions par fonction',effective_disabled:'Suspensions effectives',reason:'Motif (obligatoire)',id:'Référence',name:'Nom',contact:'Contact',revision:'Version',archived:'Archivé',customer_id:'Client',day:'Date',status:'État',eggs:'Œufs',price:'Prix unitaire (centimes)',pricing_unit:'Base tarifaire',merchandise_centimes:'Montant marchandises',unit_price_centimes:'Prix unitaire',invoice_id:'Facture',handover_mode:'Remise',delivery_fee_centimes:'Livraison',total_centimes:'Total',approved_at:'Validation',balance:'Solde',amount_centimes:'Montant',category:'Libellé',beneficiary:'Bénéficiaire (personne ou entreprise)',source_ref:'Justificatif',account_code:'Compte',debit:'Débit',credit:'Crédit',kind:'Type',eggs_delta:'Variation',document_kind:'Type',record_id:'Source',document_sha256:'Empreinte SHA-256',cash:'Trésorerie',amount:'Montant (centimes HTG)',account:'Compte de charge',reference:'Référence unique',hash:'Document PDF'};
 const translations={confirmed:'Confirmée',fulfilled:'Livrée',draft:'Brouillon',pickup:'Retrait',delivery:'Livraison',sale:'Vente',loss:'Perte',return:'Retour',adjustment:'Correction',invoice:'Facture',payment:'Paiement',production:'Production'};
 const choices={cash:{101:'Caisse',102:'Banque HTG'},account:{520:'Transport',521:'Administration',522:'Sécurité',523:'Énergie et eau',524:'Entretien',525:'Télécommunications',526:'Services professionnels',527:'Frais bancaires',529:'Intérêts'},kind:{invoice:'Facture',payment:'Paiement',pickup:'Retrait',delivery:'Livraison'}};
 const expenseCategories={'Emballages et cartons d’œufs':'521','Prestations de services':'526','Transport':'520','Entretien et réparations':'524','Fournitures administratives':'521','Sécurité':'522','Énergie et eau':'523','Télécommunications':'525','Frais bancaires':'527','Intérêts':'529','Autres dépenses':'521'};
@@ -130,7 +130,9 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      if(field==='amount'&&row.balance)input.max=row.balance;
     }else if(field==='hash'){input.type='file';input.accept='application/pdf'}
     else{input.maxLength=128;input.value=row[field]??''}
-    if(op==='spend'&&field==='reference')label.textContent='Référence du justificatif';
+    if(op==='spend'&&field==='category')label.textContent='Nature de la dépense';
+    if(op==='spend'&&field==='reason')label.textContent='Motif du paiement';
+    if(op==='spend'&&field==='reference')label.textContent='Référence du paiement ou du justificatif';
     if(op==='spend'&&field==='cash')label.textContent='Mode de paiement';
     if(op==='spend'&&field==='amount'){label.textContent='Montant payé (HTG)';input.type='text';input.inputMode='decimal';input.min='0.01';input.step='0.01';input.maxLength=15;}
     if(cashOp&&field==='amount'){
@@ -141,7 +143,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     label.append(input);form.append(label);
    }
    if(op==='spend'){
-    const ack=element('input'),l=element('label','Je confirme que cette dépense a été réellement payée et n’est pas déjà enregistrée dans un autre module.');ack.type='checkbox';ack.required=true;l.append(ack);form.append(l);inputs.confirmed=ack;
+    const ack=element('input'),l=element('label','Je confirme que cette dépense a été réellement payée et n’est pas déjà enregistrée dans un autre module.');ack.type='checkbox';ack.name='confirmed';ack.required=true;l.append(ack);form.append(l);inputs.confirmed=ack;for(const [key,input] of Object.entries(inputs))if(key!=='confirmed')input.addEventListener('input',()=>{ack.checked=false;});
     const accountLabel=inputs.account.parentElement;const sync=()=>{const code=expenseCategories[inputs.category.value];inputs.account.value=code||'521';accountLabel.hidden=inputs.category.value!=='Autres dépenses';};inputs.category.onchange=sync;sync();
    }
    if(key==='suppliers'&&op==='save'){
