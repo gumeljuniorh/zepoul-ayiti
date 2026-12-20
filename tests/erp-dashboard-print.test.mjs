@@ -16,7 +16,7 @@ test('dashboard remainder and print presentation in Chromium',async()=>{
   return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('..'+path,import.meta.url))});
  if(path==='/api/admin/production')return route.fulfill({json:{success:true,records:[]}});
  if(path==='/api/admin/farm-inputs'){assert.equal(new URL(route.request().url()).searchParams.get('view'),'depot');return route.fulfill({json:{success:true,items:[{id:'feed',name:'Aliment pondeuse test',category:'feed',unit:'kg',on_hand_milli:100000,expired_milli:0,threshold_milli:150000},{id:'vaccine',name:'Vaccin test',category:'vaccine',unit:'dose',on_hand_milli:20000,expired_milli:2000,threshold_milli:5000}],lots:[]}});}
- if(path==='/api/admin/dashboard')return route.fulfill({json:{success:true,currency:'HTG',scope:'selected_period',period:{from:'2026-12-01',to:'2026-12-11'},metrics:{eggs:125},current:{available_eggs:currentStock,available_cartons:Math.floor(currentStock/30)},controls:{},expense_breakdown:[],trends:[]}});
+ if(path==='/api/admin/dashboard')return route.fulfill({json:{success:true,currency:'HTG',scope:'selected_period',period:{from:'2026-12-01',to:'2026-12-11'},metrics:{eggs:125},current:{available_eggs:currentStock,available_cartons:Math.floor(currentStock/30),treasury_centimes:2900000,cash_centimes:2900000,supplier_debt_centimes:1000000},controls:{},expense_breakdown:[],trends:[]}});
  return route.abort();
  });
  await page.goto('https://erp-staging.zepoulayiti.com/erp');
@@ -27,6 +27,7 @@ test('dashboard remainder and print presentation in Chromium',async()=>{
  assert.match(await hero.locator('small').textContent(),/294 œufs/);
  assert.equal(await page.locator('.zp-pilotage-current h3').textContent(),'Situation actuelle');
  assert.equal(await page.locator('.zp-pilotage-period h3').textContent(),'Résultats de la période');
+ const cashTile=page.locator('.zp-overview-tile').filter({hasText:'Trésorerie actuelle'});assert.equal(await cashTile.count(),1);assert.match((await cashTile.locator('strong').textContent()).replace(/\s/g,''),/^29000,00HTG$/);assert.equal(await page.locator('.zp-overview-tile').filter({hasText:'Flux clients net'}).count(),0);
  assert.equal(await page.locator('.erp-kpi-mark').count(),0,'No decorative marks');
  const depot=page.locator('.zp-pilotage-depot');assert.equal(await depot.locator('h3').textContent(),'Aliments et intrants');
  assert.equal(await depot.locator('.zp-pilotage-metric').filter({hasText:'À réapprovisionner'}).locator('strong').textContent(),'1');
