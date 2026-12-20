@@ -89,7 +89,23 @@ async function mountPayroll(root,{getWriteHeaders,isDirector=false}={}){
  if(remaining.length){const staff=selectBox([['','Sélectionner…'],...remaining.map(x=>[x.id,x.display_name+(x.active?'':' (inactif)')])]),amt=inp(),account=selectBox(amounts),ref=proof();amt.inputMode='decimal';body.append(action('Constater un salaire',[['Collaborateur',staff],['Montant approuvé (HTG)',amt],['Nature',account],['Justificatif',ref]],()=>({action:'accrue',staff_id:staff.value,period:d.period,amount_centimes:parseMoney(amt.value),expense_account:account.value,evidence_ref:ref.value.trim()}),d));}
  const due=d.salaries.filter(x=>x.payable_centimes>0);if(due.length){const salary=selectBox([['','Sélectionner…'],...due.map(x=>[x.id,x.staff_name+' · '+money(x.payable_centimes)])]),amt=inp(),cash=selectBox(accounts),ref=proof();amt.inputMode='decimal';salary.onchange=()=>{const x=due.find(x=>x.id===salary.value);amt.value=x?(x.payable_centimes/100).toFixed(2):''};body.append(action('Payer un salaire',[['Salaire à régler',salary],['Montant payé (HTG)',amt],['Compte',cash],['Justificatif',ref]],()=>({action:'pay',salary_id:salary.value,amount_centimes:parseMoney(amt.value),cash_account:cash.value,evidence_ref:ref.value.trim()}),d));}
  }
- const history=el('section');history.append(el('h4','Historique des règlements'),table(['Date','Collaborateur','Montant','Compte','Justificatif'],d.payments.map(x=>[x.day,x.staff_name,money(x.amount_centimes),accounts.find(a=>a[0]===x.cash_account)?.[1]||x.cash_account,x.evidence_ref])));body.append(history);
+ const history=el('section');history.append(el('h4','Historique des règlements'));
+ const register=table(['Date','Collaborateur','Montant','Compte','Justificatif','Reçu'],d.payments.map(x=>[x.day,x.staff_name,money(x.amount_centimes),accounts.find(a=>a[0]===x.cash_account)?.[1]||x.cash_account,x.evidence_ref,'']));history.append(register);
+ for(const [i,x] of d.payments.entries()){
+  const cell=register.querySelectorAll('tbody tr')[i].lastElementChild,base=api+'&receipt='+encodeURIComponent(x.id),ref='SAL-'+d.period.replace('-','')+'-'+x.id.toUpperCase(),preview=el('a','Aperçu du reçu'),download=el('a','Télécharger PDF');
+  preview.href=base+'&view=pdf';preview.target='_blank';preview.rel='noopener noreferrer';download.href=base+'&view=download';download.download=ref+'.pdf';
+  const controls=el('div');controls.className='zp-salary-receipt-actions';controls.append(preview,download);
+  if(isDirector&&d.canWrite){
+   const email=d.staff.find(s=>s.id===x.staff_id)?.email;
+   const msg=el('p');msg.setAttribute('role','status');
+   const send=btn('Partager le reçu',async()=>{send.disabled=true;try{const r=await fetch(base+'&view=download',{credentials:'same-origin',cache:'no-store'});if(!r.ok||!r.headers.get('content-type')?.includes('application/pdf'))throw Error('Reçu indisponible.');const file=new File([await r.blob()],ref+'.pdf',{type:'application/pdf'});if(navigator.canShare?.({files:[file]})){const ready=btn('Ouvrir le partage',async()=>{try{await navigator.share({files:[file],title:'Reçu de paiement de salaire'});msg.textContent='Partage demandé. Vérifiez le destinataire.';}catch(e){if(e.name!=='AbortError')msg.textContent='Partage indisponible. Téléchargez le PDF.';}});send.replaceWith(ready);msg.textContent=email?'Destinataire enregistré : '+email:'Vérifiez le destinataire avant l’envoi.';}else{msg.textContent='Téléchargez le PDF et joignez-le à votre message.';}}catch(e){msg.textContent=e.message||'Reçu indisponible.';}finally{send.disabled=false;}});
+   controls.append(send);
+   if(email&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){const mail=el('a','Envoyer par e-mail');mail.href='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent('GL Zepoul Peyi - Reçu de paiement de salaire')+'&body='+encodeURIComponent('Bonjour,\n\nVeuillez trouver votre reçu de paiement de salaire en pièce jointe.\n\nGL Zepoul Peyi');mail.onclick=()=>{msg.textContent='Joignez le PDF téléchargé avant de confirmer l’envoi.';};controls.append(mail);}
+   controls.append(msg);
+  }
+  cell.append(controls);
+ }
+ body.append(history);
  }catch(e){if(n===generation)status.textContent=e.message}}
  month.onchange=()=>load();await load();
 }
