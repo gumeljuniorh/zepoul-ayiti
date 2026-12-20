@@ -10,6 +10,20 @@ export function acquisitionCost(goods,transport=0,other=0){
  return {goods_centimes:goods,transport_centimes:transport,other_centimes:other,cost_centimes:goods+transport+other};
 }
 const optionalMoney=v=>v?scaled(v,2):0;
+export function feedAvailable(items){
+ if(!Array.isArray(items))return 'Non disponible';
+ const byUnit=new Map();
+ for(const x of items.filter(x=>x.category==='feed')){
+  if(!Number.isSafeInteger(x.on_hand_milli)||!Number.isSafeInteger(x.expired_milli)||x.expired_milli<0||x.on_hand_milli<x.expired_milli||!units[x.unit])return 'Non disponible';
+  const unit=x.unit==='g'?'kg':x.unit,amount=(x.on_hand_milli-x.expired_milli)/(x.unit==='g'?1000000:1000);
+  byUnit.set(unit,(byUnit.get(unit)||0)+amount);
+ }
+ return byUnit.size?[...byUnit].map(([u,n])=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:6}).format(n)+' '+units[u]).join(' · '):'0 kg';
+}
+function operationMetrics(rows){
+ const grid=el('div');grid.className='zp-institution-metrics';
+ for(const [label,value,note,tone] of rows){const card=el('article');card.className='zp-institution-metric';card.dataset.tone=tone||'green';card.append(el('p',label),el('strong',value),el('small',note));grid.append(card);}return grid;
+}
 const breakdown=v=>acquisitionCost(scaled(v.cost,2),optionalMoney(v.transport_cost),optionalMoney(v.other_cost));
 function table(title,headers,rows){const section=el('section');section.append(el('h3',title));if(!rows.length){section.append(el('p','Aucun enregistrement.'));return section}const wrap=el('div');wrap.className='table-wrap';const t=el('table'),head=el('thead'),tr=el('tr'),body=el('tbody');for(const h of headers){const th=el('th',h);th.scope='col';tr.append(th)}head.append(tr);for(const values of rows){const row=el('tr');for(const v of values)row.append(el('td',String(v??'—')));body.append(row)}t.append(head,body);wrap.append(t);section.append(wrap);return section}
 export function bagQuantityMilli(count,weightKg,unit){
@@ -217,7 +231,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  const lotOptions=opts(d.lots.filter(x=>x.available_milli>0),x=>x.item_name+' · '+(x.lot||x.reference)+' · '+qty(x.available_milli)+' '+units[x.unit]+(x.expiry?' · expire '+x.expiry:''));
  const debts=opts(d.lots.filter(x=>x.payable_centimes>0),x=>x.supplier_name+' · '+x.reference+' · '+x.item_name+' · '+money(x.payable_centimes));
  function form(title,action,fields,convert,receiveUnit){
-  const direct=['purchase','payment','po','receive','advance'].includes(action)||action==='flock-purchase',section=el(direct?'section':'details'),f=el('form'),inputs={};section.className=direct?'zp-admin-card zp-stock-form':'zp-stock-form zp-focus-operation';section.append(el(direct?'h4':'summary',title),f);const pickers={};
+  const direct=['purchase','payment','po','receive','advance','house'].includes(action)||action==='flock-purchase',section=el(direct?'section':'details'),f=el('form'),inputs={};section.className=direct?'zp-admin-card zp-stock-form':'zp-stock-form zp-focus-operation';section.append(el(direct?'h4':'summary',title),f);const pickers={};
   for(const [name,label,type,options,optional=false,initial=''] of fields){const l=el('label',label),input=el(type==='select'?'select':'input');input.name=name;input.required=!optional;
    if(type==='select'){const blank=el('option','Sélectionner…');blank.value='';input.append(blank);for(const [value,caption] of Object.entries(options||{})){const o=el('option',caption);o.value=value;input.append(o)}}else{input.type=type;input.maxLength=200;if(type==='text'&&options==='decimal')input.inputMode='decimal'}
    input.value=initial;l.append(input);f.append(l);inputs[name]=input;
@@ -404,7 +418,11 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   const reference='ACH-P-'+crypto.randomUUID();
   const purchase=form('Nouvel achat de poules','flock-purchase',[['hen_supplier','Fournisseur','select',opts(d.suppliers,x=>x.name)],['hen_count','Nombre de poules achetées','text','decimal'],['hen_unit_price','Prix par poule (HTG)','text','decimal'],['hen_settlement','Mode de règlement','select',{'101':'Payé · Caisse','102':'Payé · Banque HTG','201':'À crédit'}],...initialFields,['hen_reference','Référence fournisseur (facultative)','text',null,true],['hen_lot','Lot (facultatif)','text',null,true],['hen_breed','Race / type (facultatif)','text',null,true],['transport_cost','Transport (HTG)','text','decimal',true,'0'],['other_cost','Autres frais directs (HTG)','text','decimal',true,'0']],v=>{const quantity=scaled(v.hen_count,0),cost=BigInt(quantity)*BigInt(scaled(v.hen_unit_price,2));if(!quantity||cost<1n||cost>1000000000n)throw Error('Vérifiez quantité et prix.');if(existingOrders.some(o=>o.supplier_id===v.hen_supplier&&o.reference===v.hen_reference))throw Error('Cet achat existe déjà. Utilisez la régularisation ci-dessus.');return {day:day(),supplier_id:v.hen_supplier,reference:v.hen_reference||reference,lot:v.hen_lot||reference,breed:v.hen_breed||'Non renseignée',quantity,...acquisitionCost(Number(cost),optionalMoney(v.transport_cost),optionalMoney(v.other_cost)),settlement_account:v.hen_settlement,received:true,...initialPayload(v)};});flockSection.append(purchase);
  }
- if(d.flock)flockSection.append(el('p','Effectif vivant : '+d.flock.after_count+' poules.'));
+ if(scope!=='depot'){
+ const count=d.flock?.after_count,capacity=(d.houses||[]).reduce((n,h)=>n+h.capacity,0),unassigned=(d.locations||[]).filter(x=>!x.house_id).reduce((n,x)=>n+x.living,0);
+ const info=operationMetrics([['Effectif vivant',Number.isSafeInteger(count)?new Intl.NumberFormat('fr-FR').format(count)+' poules':'Non confirmé','Registre du cheptel','green'],['Aliments disponibles',feedAvailable(d.items),'Stock utilisable du dépôt','amber'],['Capacité des poulaillers',new Intl.NumberFormat('fr-FR').format(capacity)+' places','Capacité enregistrée','blue'],['Poules non affectées',Number.isSafeInteger(count)?new Intl.NumberFormat('fr-FR').format(unassigned):'Non confirmé','À répartir si nécessaire','violet']]);
+ flockSection.insertBefore(info,flockSection.children[1]||null);
+}
  if((scope==='all'||scope==='production')&&d.testFeed?.length&&financeWrite&&d.flockWrite){
   const review=el('details');
   review.append(el('summary','Préouverture · anciennes données de test'),el('p','Ce classement documente une simulation. Il ne déduit aucun aliment, ne modifie aucun coût et ne valide pas la consommation pour la migration.'));
@@ -440,25 +458,9 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  const pending=d.flockValuePending||[];valuation.append(el('p',pending.length+' mouvement(s) à valoriser ou à justifier (500 maximum).'));
  if(d.flockWrite&&financeWrite&&pending.length){valuation.append(form('Valider la valeur d’une mortalité ou sortie sans produit','flock-value',[['value_event','Mouvement réel','select',opts(pending,x=>x.day+' · '+(x.kind==='mortality'?'Mortalité':'Sortie')+' · '+x.quantity+' poules · '+(x.lot||'Non identifié'))],['value_amount','Valeur comptable totale HTG (0 si justifiée)','text','decimal'],['value_basis','Base de valorisation / motif','text'],['value_evidence','Justificatif de la revue','text']],v=>{const e=pending.find(x=>x.id===v.value_event);if(!e)throw Error('Mouvement indisponible.');return {event_id:e.id,kind:e.kind==='mortality'?'mortality':'disposal',amount_centimes:scaled(v.value_amount,2),basis:v.value_basis,evidence_ref:v.value_evidence,confirmed:true,...(e.kind==='exit'?{without_proceeds:true}:{})}}));}
  valuation.append(el('p','Une vente de poules exige son propre traitement commercial ; ne pas la déclarer comme sortie sans produit. Les périodes déjà verrouillées nécessitent une correction comptable distincte.'),table('Historique des valorisations',['Date','Lot','Quantité','Valeur','Justificatif'],(d.flockValueReviews||[]).map(x=>[x.day,x.lot||'Non identifié',x.quantity,money(x.amount_centimes),x.evidence_ref])));}
- const housing=el('details');housing.dataset.auditTarget='flock-housing';housing.hidden=scope==='procurement';housing.append(el('summary','Poulaillers · capacité et occupation'));flockSection.append(housing);
+ const housing=el('section');housing.className='zp-institution-section';housing.dataset.auditTarget='flock-housing';housing.hidden=scope==='procurement';housing.append(el('h3','Poulaillers · capacité et occupation'));flockSection.append(housing);
  const houses=d.houses||[],locations=d.locations||[];
- if(globalThis.location?.hostname==='erp-staging.zepoulayiti.com'&&d.flockWrite&&stockWrite&&!houses.length){
-  housing.open=true;
-  const count=locations.reduce((n,r)=>n+r.living,0);
-  const setup=el('button','Créer le poulailler test et affecter '+count+' poules'),note=el('p','Poulailler 01 · Test — 3 000 places. Aucun achat ni consommation supplémentaire.');
-  setup.type='button';note.setAttribute('role','status');housing.append(note,setup);
-  if(count>3000||count!==(d.flock?.after_count??0)){setup.disabled=true;note.textContent='Vérifiez l’effectif et la capacité avant affectation.'}
-  const payload={action:'house',id:crypto.randomUUID(),name:'Poulailler 01 · Test',capacity:3000,day:day(),initial_flock:count,confirmed:true};
-  setup.onclick=async()=>{
-   setup.disabled=true;
-   try{
-    const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
-    const result=await fetch(api,{method:'POST',credentials:'same-origin',headers,body:JSON.stringify(payload)});
-    if(!result.ok||!(await result.json()).success)throw Error();
-    await renderFarmInputs(root,{permissions,getWriteHeaders,scope,tab:active,notice:'Poulailler créé · '+count+' poules affectées.'});
-   }catch{note.textContent='Affectation non confirmée. Actualisez le cheptel pour vérifier son état.';setup.disabled=false}
-  };
- }
+
  housing.append(table('Occupation des poulaillers',['Poulailler','Capacité','Poules vivantes','Places libres'],[...houses.map(x=>[x.name,x.capacity,x.living,x.capacity-x.living]),['Non affecté','—',locations.filter(x=>!x.house_id).reduce((n,x)=>n+x.living,0),'—']]));
  if(d.flockWrite&&stockWrite)housing.append(form('Ajouter un poulailler','house',[['house_name','Nom du poulailler','text'],['house_capacity','Capacité réelle (poules)','text','decimal']],v=>({name:v.house_name,capacity:scaled(v.house_capacity,0)})));
  if(d.flockWrite&&stockWrite&&houses.length){
@@ -547,7 +549,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  const low=x=>x.on_hand_milli-x.expired_milli<=x.threshold_milli;
  const stats=[['Articles suivis',d.items.length],['Au seuil de réapprovisionnement',d.items.filter(low).length],['Lots expirés avec stock',(d.lots||[]).filter(x=>x.available_milli>0&&x.expiry&&x.expiry<day()).length]];
  for(const [label,value] of stats){const card=el('article');card.append(el('p',label),el('strong',String(value)));indicators.append(card);}
- overview.append(el('h3','Situation du dépôt'),indicators);
+ overview.append(el('h3','Situation du dépôt'),operationMetrics([['Aliments disponibles',feedAvailable(d.items),'Stock utilisable, hors péremption','green']]),indicators);
  const filters=el('div');filters.className='zp-stock-filters';const search=el('input'),category=el('select'),alerts=el('select');
  search.type='search';search.placeholder='Nom de l’article';search.setAttribute('aria-label','Rechercher un article');
  for(const [v,t] of [['','Toutes les catégories'],...Object.entries(cats)]){const o=el('option',t);o.value=v;category.append(o);}
