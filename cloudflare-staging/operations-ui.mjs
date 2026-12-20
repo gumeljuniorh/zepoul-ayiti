@@ -5,9 +5,10 @@ const capabilities={'commercial.write':'Clients, fournisseurs et commandes','fin
 const roles={sales:'Ventes',accountant:'Comptabilité',production:'Production',administrator:'Administration'};
 import {workspaces} from './erp-workspaces.mjs';
 export {workspaces};
-const labels={role:'Fonction',display_name:'Collaborateur',disabled:'Droits suspendus',role_disabled:'Suspensions par fonction',effective_disabled:'Suspensions effectives',reason:'Motif (obligatoire)',id:'Référence',name:'Nom',contact:'Contact',revision:'Version',archived:'Archivé',customer_id:'Client',day:'Date',status:'État',eggs:'Œufs',price:'Prix unitaire (centimes)',pricing_unit:'Base tarifaire',merchandise_centimes:'Montant marchandises',unit_price_centimes:'Prix unitaire',invoice_id:'Facture',handover_mode:'Remise',delivery_fee_centimes:'Livraison',total_centimes:'Total',approved_at:'Validation',balance:'Solde',amount_centimes:'Montant',category:'Libellé',source_ref:'Justificatif',account_code:'Compte',debit:'Débit',credit:'Crédit',kind:'Type',eggs_delta:'Variation',document_kind:'Type',record_id:'Source',document_sha256:'Empreinte SHA-256',cash:'Trésorerie',amount:'Montant (centimes HTG)',account:'Compte de charge',reference:'Référence unique',hash:'Document PDF'};
+const labels={role:'Fonction',display_name:'Collaborateur',disabled:'Droits suspendus',role_disabled:'Suspensions par fonction',effective_disabled:'Suspensions effectives',reason:'Motif (obligatoire)',id:'Référence',name:'Nom',contact:'Contact',revision:'Version',archived:'Archivé',customer_id:'Client',day:'Date',status:'État',eggs:'Œufs',price:'Prix unitaire (centimes)',pricing_unit:'Base tarifaire',merchandise_centimes:'Montant marchandises',unit_price_centimes:'Prix unitaire',invoice_id:'Facture',handover_mode:'Remise',delivery_fee_centimes:'Livraison',total_centimes:'Total',approved_at:'Validation',balance:'Solde',amount_centimes:'Montant',category:'Nature de la dépense',beneficiary:'Bénéficiaire (personne ou entreprise)',reason:'Motif du paiement',source_ref:'Justificatif',account_code:'Compte',debit:'Débit',credit:'Crédit',kind:'Type',eggs_delta:'Variation',document_kind:'Type',record_id:'Source',document_sha256:'Empreinte SHA-256',cash:'Trésorerie',amount:'Montant (centimes HTG)',account:'Compte de charge',reference:'Référence unique',hash:'Document PDF'};
 const translations={confirmed:'Confirmée',fulfilled:'Livrée',draft:'Brouillon',pickup:'Retrait',delivery:'Livraison',sale:'Vente',loss:'Perte',return:'Retour',adjustment:'Correction',invoice:'Facture',payment:'Paiement',production:'Production'};
 const choices={cash:{101:'Caisse',102:'Banque HTG'},account:{520:'Transport',521:'Administration',522:'Sécurité',523:'Énergie et eau',524:'Entretien',525:'Télécommunications',526:'Services professionnels',527:'Frais bancaires',529:'Intérêts'},kind:{invoice:'Facture',payment:'Paiement',pickup:'Retrait',delivery:'Livraison'}};
+const expenseCategories={'Emballages et cartons d’œufs':'521','Prestations de services':'526','Transport':'520','Entretien et réparations':'524','Fournitures administratives':'521','Sécurité':'522','Énergie et eau':'523','Télécommunications':'525','Frais bancaires':'527','Intérêts':'529','Autres dépenses':'521'};
 const money=new Intl.NumberFormat('fr-FR',{style:'currency',currency:'HTG'});
 function element(tag,text=''){const node=document.createElement(tag);node.textContent=text;return node}
 function value(key,v){
@@ -116,9 +117,11 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     fields=[];
    }
    for(const field of fields){
-    const label=element('label',field==='eggs'&&row.pricing_unit==='caisse'?'Quantité de caisses':field==='price'&&row.pricing_unit==='caisse'?'Prix par caisse (HTG)':labels[field]),input=element(choices[field]?'select':'input');
+    const label=element('label',field==='eggs'&&row.pricing_unit==='caisse'?'Quantité de caisses':field==='price'&&row.pricing_unit==='caisse'?'Prix par caisse (HTG)':labels[field]),input=element(choices[field]||op==='spend'&&field==='category'?'select':'input');
     inputs[field]=input;input.name=field;input.required=true;
-    if(choices[field]){
+    if(op==='spend'&&field==='category'){
+     const empty=element('option','Sélectionner…');empty.value='';input.append(empty);for(const name of Object.keys(expenseCategories)){const option=element('option',name);option.value=name;input.append(option)}
+    }else if(choices[field]){
      for(const [code,text] of Object.entries(choices[field])){
       const option=element('option',text);option.value=code;input.append(option);
      }
@@ -127,6 +130,8 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      if(field==='amount'&&row.balance)input.max=row.balance;
     }else if(field==='hash'){input.type='file';input.accept='application/pdf'}
     else{input.maxLength=128;input.value=row[field]??''}
+    if(op==='spend'&&field==='reference')label.textContent='Référence du justificatif';
+    if(op==='spend'&&field==='cash')label.textContent='Mode de paiement';
     if(op==='spend'&&field==='amount'){label.textContent='Montant payé (HTG)';input.type='text';input.inputMode='decimal';input.min='0.01';input.step='0.01';input.maxLength=15;}
     if(cashOp&&field==='amount'){
      label.textContent='Montant effectivement '+(op==='refund'?'remboursé':'reçu')+' (HTG)';
@@ -134,6 +139,10 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     }
     if(op==='edit'&&field==='price'){input.readOnly=true;label.textContent+=' · Tarif enregistré';}
     label.append(input);form.append(label);
+   }
+   if(op==='spend'){
+    const ack=element('input'),l=element('label','Je confirme que cette dépense a été réellement payée et n’est pas déjà enregistrée dans un autre module.');ack.type='checkbox';ack.required=true;l.append(ack);form.append(l);inputs.confirmed=ack;
+    const accountLabel=inputs.account.parentElement;const sync=()=>{const code=expenseCategories[inputs.category.value];inputs.account.value=code||'521';accountLabel.hidden=inputs.category.value!=='Autres dépenses';};inputs.category.onchange=sync;sync();
    }
    if(key==='suppliers'&&op==='save'){
     const details=element('details');details.append(element('summary','Informations complémentaires (facultatives)'));
@@ -202,7 +211,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
        if(file.size>20_000_000||await file.slice(0,5).text()!=='%PDF-'){error.textContent='PDF valide de 20 Mo maximum requis.';return}
        const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
        body.hash=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
-      }else body[name]=input.type==='number'?input.valueAsNumber:input.value.trim();
+      }else body[name]=input.type==='checkbox'?input.checked:input.type==='number'?input.valueAsNumber:input.value.trim();
      }
      if(op==='spend'){const m=/^(\d{1,8})(?:[.,](\d{1,2}))?$/.exec(inputs.amount.value.trim());if(!m){error.textContent='Indiquez un montant en gourdes, avec deux décimales maximum.';return}body.amount=Number(m[1])*100+Number((m[2]||'').padEnd(2,'0'));if(!Number.isSafeInteger(body.amount)||body.amount<=0||body.amount>1e10){error.textContent='Montant invalide.';return}}
      if(key==='suppliers'&&op==='save'){const profile=Object.fromEntries(Object.entries(profileInputs).map(([k,input])=>[k,input.value.trim()]));if(row.id||Object.values(profile).some(Boolean))body.profile=profile;}
@@ -258,7 +267,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
   form.onsubmit=e=>{e.preventDefault();renderWorkspace(root,key,permissions,getWriteHeaders,'',{q:search.value.trim(),state:state.value,offset:0})};
   const pages=element('div');for(const [title,n,enabled] of [['Précédent',Math.max(0,filters.offset-100),filters.offset>0],['Suivant',filters.offset+100,data.nextOffset===filters.offset+100]]){const b=element('input');b.type='button';b.value=title;b.disabled=!enabled;b.onclick=()=>renderWorkspace(root,key,permissions,getWriteHeaders,'',{...filters,offset:n});pages.append(b)}supplierControls.append(pages);
  }
- if(key==='expenses')action(root,'Saisir une dépense réglée','spend',['category','reference','account','cash','amount']);
+ if(key==='expenses')action(root,'Saisir une dépense réglée','spend',['category','beneficiary','reason','amount','cash','reference','account']);
  if(key==='movements'){action(root,'Déclarer une perte','loss',['reference','eggs']);const history=element('section');list.append(history);const {renderInventoryHistory}=await import('./operational-admin.mjs');await renderInventoryHistory(history,{view:'movements'});return;}
  if(key==='documents')action(root,'Approuver une empreinte PDF','approve',['kind','id','hash']);
  root.append(editor);if(supplierControls)root.append(supplierControls);root.append(list);
@@ -546,11 +555,11 @@ function renderCompactFinance(root,key,data,filters,reload,recognize){
    const panel=element('details'),line=element('summary'),main=element('span'),detail=element('div'),posted=row.posting_status==='posted';
    const ref=row.display_reference&&!/^(CMD|DEV)-/i.test(row.display_reference.trim())?row.display_reference:'Référence à vérifier';
    const state=posted?'Comptabilisée':!sales?'À vérifier':row.approved_at?'En attente d’écriture':row.status==='fulfilled'?'À comptabiliser':'Remise en attente';
-   main.append(element('strong',sales?row.customer_name:row.category),element('small',sales?ref:row.source_ref||'Justificatif non renseigné'));
+   main.append(element('strong',sales?row.customer_name:row.category),element('small',sales?ref:row.source_ref||'Justificatif non renseigné'));if(!sales&&row.beneficiary)main.append(element('small',row.beneficiary));
    const badge=element('span',state);badge.className=posted?'zp-ok':'zp-check';
    line.append(element('time',date(row.posted_day||row.day)),main,element('span',sales?row.order_reference||'—':row.cash_name||'Non renseigné'),badge,element('strong',fmt(sales?row.total_centimes:row.amount_centimes)));
    const dl=element('dl');
-   const entries=sales?[['Facture',ref],['Date de facture',date(row.day)],['Comptabilisation',posted?date(row.posted_day):'En attente'],['Commande',row.order_reference],['Devis',row.quote_reference],['Œufs',row.eggs],['Marchandises',fmt(row.merchandise_centimes)],['Livraison',fmt(row.delivery_fee_centimes)]]:[['Compte débité',row.charge_name||'Non renseigné'],['Code du compte de paiement',row.cash_account||'Non renseigné']];
+   const entries=sales?[['Facture',ref],['Date de facture',date(row.day)],['Comptabilisation',posted?date(row.posted_day):'En attente'],['Commande',row.order_reference],['Devis',row.quote_reference],['Œufs',row.eggs],['Marchandises',fmt(row.merchandise_centimes)],['Livraison',fmt(row.delivery_fee_centimes)]]:[['Bénéficiaire',row.beneficiary||'Non renseigné'],['Motif du paiement',row.reason||'Non renseigné'],['Compte débité',row.charge_name||'Non renseigné'],['Code du compte de paiement',row.cash_account||'Non renseigné']];
    for(const [label,value] of entries)dl.append(element('dt',label),element('dd',value??'—'));
    detail.append(dl);
    if(sales&&!posted&&!row.approved_at&&row.status==='fulfilled')recognize(detail,row);
