@@ -205,7 +205,7 @@ function sectionTasks(root,modules,permissions,select,director,onDispose){
   if(!items.length)queue.append(node('p',warnings.length?'Contrôle incomplet.':'Aucune tâche détectée dans les dossiers consultés.'));
   for(const [label,v] of values)metrics.append(node('dt',label),node('dd',String(v)));
   if(!values.length)metrics.append(node('dt','Aucun indicateur accessible.'));
-  status.textContent=[...warnings,'Mise à jour à '+new Date().toLocaleTimeString('fr-FR',{timeZone:'America/Port-au-Prince'})+' · Haïti'].join(' · ');
+  status.textContent=[...warnings,'Mise à jour à '+new Date().toLocaleTimeString('en-US',{timeZone:'America/Port-au-Prince',hour12:true})+' · Haïti'].join(' · ');
  }
  const dispose=()=>{disposed=true;generation++;controller?.abort();clearInterval(timer);};
  const timer=setInterval(()=>{if(!root.isConnected)dispose();else if(!document.hidden)refresh()},120000);
