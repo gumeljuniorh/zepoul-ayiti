@@ -24,6 +24,30 @@ function operationMetrics(rows){
  const grid=el('div');grid.className='zp-institution-metrics';
  for(const [label,value,note,tone] of rows){const card=el('article');card.className='zp-institution-metric';card.dataset.tone=tone||'green';card.append(el('p',label),el('strong',value),el('small',note));grid.append(card);}return grid;
 }
+export function feedQuantity(rows,key){
+ if(!Array.isArray(rows))return 'Non disponible';
+ const amounts=new Map();
+ for(const x of rows){
+  if(!units[x.unit]||!Number.isSafeInteger(x[key])||x[key]<0)return 'Non disponible';
+  const u=x.unit==='g'?'kg':x.unit;
+  const n=x[key]/(x.unit==='g'?1000000:1000);
+  amounts.set(u,(amounts.get(u)||0)+n);
+ }
+ return amounts.size?[...amounts].map(([u,n])=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:6}).format(n)+' '+units[u]).join(' · '):'0 kg';
+}
+export function renderFeedSummary(root,data){
+ const rows=data?.success===true?data.feedSummary:null;
+ const section=el('section');section.className='zp-institution-section zp-feed-summary';
+ section.append(el('h3','Gestion des aliments'),operationMetrics([
+  ['Quantité achetée',feedQuantity(rows,'purchased_milli'),'Depuis le début du registre','blue'],
+  ['Quantité consommée',feedQuantity(rows,'consumed_milli'),'Consommations déduites du stock','amber'],
+  ['Stock disponible',feedQuantity(rows,'available_milli'),'Utilisable · hors péremption','green'],
+  ['Consommation du jour',feedQuantity(rows,'today_milli'),'Sorties de consommation comptabilisées ce jour','violet']
+ ]));
+ if(Array.isArray(rows)&&rows.some(x=>x.lost_milli>0||x.expired_milli>0))section.append(el('p','Pertes enregistrées : '+feedQuantity(rows,'lost_milli')+' · Stock expiré : '+feedQuantity(rows,'expired_milli')));
+ section.append(el('small','Les consommations non rapprochées du dépôt ne sont pas comptées dans ces sorties. Les unités incompatibles restent séparées.'));
+ root.append(section);return section;
+}
 const breakdown=v=>acquisitionCost(scaled(v.cost,2),optionalMoney(v.transport_cost),optionalMoney(v.other_cost));
 function table(title,headers,rows){const section=el('section');section.append(el('h3',title));if(!rows.length){section.append(el('p','Aucun enregistrement.'));return section}const wrap=el('div');wrap.className='table-wrap';const t=el('table'),head=el('thead'),tr=el('tr'),body=el('tbody');for(const h of headers){const th=el('th',h);th.scope='col';tr.append(th)}head.append(tr);for(const values of rows){const row=el('tr');for(const v of values)row.append(el('td',String(v??'—')));body.append(row)}t.append(head,body);wrap.append(t);section.append(wrap);return section}
 export function bagQuantityMilli(count,weightKg,unit){
@@ -55,7 +79,7 @@ export function renderDepotSummary(root,data,{expanded=false}={}){
  for(const [label,n] of [['Articles suivis',data.items.length],['À réapprovisionner',data.items.filter(low).length],['Articles avec stock expiré',data.items.filter(expired).length]]){
   const card=el('article');card.className='zp-pilotage-metric';card.append(el('p',label),el('strong',String(n)));summary.append(card);
  }
- panel.append(summary);
+ if(expanded)renderFeedSummary(panel,data);panel.append(summary);
  const sorted=[...data.items].sort((a,b)=>Number(expired(b))-Number(expired(a))||Number(low(b))-Number(low(a))||a.name.localeCompare(b.name,'fr'));
  if(sorted.length){
   const preview=el('div');preview.className='zp-depot-preview';
@@ -549,7 +573,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  const low=x=>x.on_hand_milli-x.expired_milli<=x.threshold_milli;
  const stats=[['Articles suivis',d.items.length],['Au seuil de réapprovisionnement',d.items.filter(low).length],['Lots expirés avec stock',(d.lots||[]).filter(x=>x.available_milli>0&&x.expiry&&x.expiry<day()).length]];
  for(const [label,value] of stats){const card=el('article');card.append(el('p',label),el('strong',String(value)));indicators.append(card);}
- overview.append(el('h3','Situation du dépôt'),operationMetrics([['Aliments disponibles',feedAvailable(d.items),'Stock utilisable, hors péremption','green']]),indicators);
+ overview.append(el('h3','Situation du dépôt'));renderFeedSummary(overview,d);overview.append(indicators);
  const filters=el('div');filters.className='zp-stock-filters';const search=el('input'),category=el('select'),alerts=el('select');
  search.type='search';search.placeholder='Nom de l’article';search.setAttribute('aria-label','Rechercher un article');
  for(const [v,t] of [['','Toutes les catégories'],...Object.entries(cats)]){const o=el('option',t);o.value=v;category.append(o);}
