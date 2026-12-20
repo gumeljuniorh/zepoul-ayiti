@@ -244,12 +244,7 @@ export async function mountERP(root,{getWriteHeaders}={}){
  if(!target.isConnected)return;
  
  // Only contextual links; each operational workspace has one owning section.
- if(key==='production'){
-  const tabs=node('nav');tabs.className='zp-stock-nav';tabs.setAttribute('aria-label','Production · accès associés');
-  
-  if(modules.has('farm-inputs')&&permissions.has('finance.write'))tabs.append(action('Achats de poules',()=>select('farm-inputs',{tab:'flock'})));
-  if(tabs.childElementCount)target.before(tabs);
- }
+ // Poultry purchases are owned exclusively by Stocks et approvisionnements.
  if(key==='orders'&&Number.isSafeInteger(options.caisses)&&options.caisses>0){const field=target.querySelector('input[name=caisses]');if(field){field.value=String(options.caisses);field.dispatchEvent(new Event('input'));}}
  if(options.returnToControls&&modules.has('internal-controls'))target.prepend(action('Retour aux contrôles · Actualiser',()=>select('internal-controls')));
  if(options.back)target.prepend(action('Retour au dossier',()=>select('manage-orders',{id:options.back})));
