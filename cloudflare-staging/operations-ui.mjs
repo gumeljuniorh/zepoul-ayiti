@@ -24,7 +24,7 @@ const nativeUrl=(kind,id)=>'/api/admin/native-document-source?kind='+encodeURICo
 const invoiceUrl=id=>nativeUrl('invoice',id);
 function orderAmounts(row){
  const block=element('dl');block.className='zp-order-amounts';
- for(const [label,v] of [['Montant total',row.total_centimes],['Avance enregistrée',row.advance_centimes],['Solde restant dû',row.balance_due]])block.append(element('dt',label),element('dd',Number.isSafeInteger(v)?money.format(v/100):'Non renseigné'));
+ for(const [label,v] of [...(row.discount?[['Montant brut',row.discount.gross_centimes],['Rabais',-row.discount.discount_centimes]]:[]),['Montant total',row.total_centimes],['Avance enregistrée',row.advance_centimes],['Solde restant dû',row.balance_due]])block.append(element('dt',label),element('dd',Number.isSafeInteger(v)?money.format(v/100):'Non renseigné'));
  return block;
 }
 async function previewNative(kind,id,reference,title){const {openPdfPreview}=await import('../verification/pdf-preview.mjs');return openPdfPreview(document.body,async()=>{const r=await fetch(nativeUrl(kind,id),{credentials:'same-origin',cache:'no-store'});if(!r.ok||!r.headers.get('content-type')?.startsWith('application/pdf'))throw Error('Pièce indisponible');return new Uint8Array(await r.arrayBuffer())},(reference||kind)+'.pdf',{title,allowPrint:true});}
