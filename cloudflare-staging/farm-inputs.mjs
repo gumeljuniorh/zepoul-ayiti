@@ -142,7 +142,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  const financial=permissions.has('finance.read')||permissions.has('procurement.read'),procurementWrite=permissions.has('procurement.write')&&typeof getWriteHeaders==='function',stockWrite=permissions.has('stock.write')&&typeof getWriteHeaders==='function',financeWrite=permissions.has('finance.write')&&typeof getWriteHeaders==='function';
  const status=el('p');status.setAttribute('role','status');root.classList.add('zp-stock-workspace','zp-stock-depot');const heading=el('h2',({depot:'Dépôt · articles et lots',procurement:'Stocks et approvisionnements',production:'Poulaillers et lots de poules',payments:'Dettes fournisseurs'})[scope]||'Stocks et approvisionnements');if(!root.childElementCount){root.append(heading,status);status.textContent='Chargement…';}
  const api='/api/admin/farm-inputs',draftApi='/api/admin/purchase-draft';
- const loadStock=async()=>{const r=await fetch(api,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Stock indisponible');const d=await r.json();if(!d.success)throw Error('Stock indisponible');return d;};
+ const loadStock=async()=>{const r=await fetch(api+(scope==='payments'?'?view=payments':''),{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Stock indisponible');const d=await r.json();if(!d.success)throw Error('Stock indisponible');return d;};
  const loadDraft=async()=>{try{const r=await fetch(draftApi,{credentials:'same-origin',cache:'no-store'}),v=await r.json();if(!r.ok||!v.success||!Number.isSafeInteger(v.revision)||!['draft','unconfirmed','recorded','conflict'].includes(v.outcome))throw Error();return v;}catch{return null;}};
  const needsDraft=procurementWrite&&(scope==='all'||scope==='procurement');
  // Independent, fresh GET requests. No financial data or permission decision is cached.
@@ -176,7 +176,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   const isHen=lastSaved.action==='flock-payment',lot=(isHen?d.flockPurchases:d.lots)?.find(x=>x.id===(isHen?lastSaved.purchase_id:lastSaved.lot_id));
   const saved=el('section');saved.className='zp-admin-card';saved.dataset.savedPayment=lastSaved.id;
   saved.append(el('h3','Règlement fournisseur enregistré'),el('p',(lot?.supplier_name||'Fournisseur')+' · '+(lot?.reference||lastSaved.reference)),el('p','Montant réglé : '+money(lastSaved.amount_centimes)+' · '+(lastSaved.cash_account==='101'?'Caisse':'Banque HTG')));
-  if(Number.isSafeInteger(lot?.payable_centimes))saved.append(el('p',lot.payable_centimes===0?'Dette entièrement réglée.':'Reste à régler : '+money(lot.payable_centimes)));
+  if(Number.isSafeInteger(lot?.payable_centimes))saved.append(el('p',lot.payable_centimes===0?'Dette entièrement réglée.':'Reste à régler : '+money(lot.payable_centimes)));else if(scope==='payments'&&!lot)saved.append(el('p','Dette entièrement réglée.'));
   root.append(saved);
  }
  const funds=Object.fromEntries((d.funding||[]).map(r=>[r.code,r.balance_centimes]));
@@ -462,7 +462,7 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
   else root.append(table('Dettes fournisseurs',['Fournisseur','Référence','Article / lot','Montant initial','Déjà réglé ou imputé','Reste dû'],all.map(x=>[x.supplier_name,x.reference,x.item_name||('Poules · '+x.lot),money(x.cost_centimes),money(x.cost_centimes-x.payable_centimes),money(x.payable_centimes)])));
   if(inputs.length){if(procurementWrite)root.append(makeInputPayment());else root.append(el('p','Règlement des achats d’intrants : permission Approvisionnement requise.'));}
   if(hens.length){if(d.flockWrite&&financeWrite){const editor=makeFlockPayment();editor.open=true;root.append(editor);}else root.append(el('p','Règlement des achats de poules : permissions existantes requises.'));}
-  const hist=el('details');hist.append(el('summary','Historique des règlements fournisseurs'),table('Achats et intrants',['Fournisseur','Article','Date','Montant','Référence'],(d.payments||[]).map(x=>[x.supplier_name,x.item_name,x.day,money(x.amount_centimes),x.reference])),table('Achats de poules',['Fournisseur','Lot','Date','Montant','Référence'],(d.flockPayments||[]).map(x=>[x.supplier_name,x.lot,x.day,money(x.amount_centimes),x.reference])));root.append(hist);
+  const hist=el('details');hist.append(el('summary','Historique des règlements fournisseurs'),table('Achats et intrants',['Fournisseur','Article','Date','Montant','Référence'],(d.payments||[]).map(x=>[x.supplier_name,x.item_name,x.day,money(x.amount_centimes),x.reference])),table('Achats de poules',['Fournisseur','Lot','Date','Montant','Référence'],(d.flockPayments||[]).map(x=>[x.supplier_name,x.lot,x.day,money(x.amount_centimes),x.reference])));root.append(hist,el('p','Historique : 100 derniers règlements par catégorie.'));
   return;
  }
  const flockSection=el('section');flockSection.className='zp-daily-entry';flockSection.append(el('h3',scope==='production'?'Effectif et occupation':'Achats de poules'));if(!d.flock&&!(scope!=='production'&&d.flockWrite&&financeWrite&&productionWrite))flockSection.append(el('p','Effectif initial à confirmer par la Direction.'));
