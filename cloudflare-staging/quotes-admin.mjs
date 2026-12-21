@@ -222,6 +222,47 @@ async function bankRequestPanel(root,getWriteHeaders,onChange){
  }
  refresh.onclick=load;await load();
 }
+// Actual transfers between existing HTG accounts; no external payment is initiated.
+async function renderInternalTransfers(root,{getWriteHeaders,onChanged}={}){
+ const api='/api/admin/cash-register?section=internal-transfers',names={'101':'Caisse','102':'Banque HTG','103':'MonCash','104':'NatCash'};
+ const status=el('p'),editor=el('div'),history=el('div'),refresh=button('Actualiser les transferts'),prev=button('Précédent'),next=button('Suivant');
+ status.setAttribute('role','status');root.append(el('h3','Transferts entre comptes'),status,editor,history,refresh,prev,next);let data=null,offset=0,seq=0;
+ const proofInput=()=>{const x=el('input');x.required=true;x.minLength=3;x.maxLength=128;return x;};
+ const proofValue=(value,account)=>{const ref=value.trim(),prefix=account==='103'?'MONCASH:':account==='104'?'NATCASH:':'';if(!prefix)return ref;const normalized=ref.toUpperCase();return normalized.startsWith(prefix)?normalized:prefix+normalized;};
+ function form(row=null){
+  if(!data?.canWrite||typeof getWriteHeaders!=='function')return;
+  const f=el('form'),msg=el('p'),source=el('select'),dest=el('select'),amount=el('input'),proof=proofInput(),ack=el('input'),save=el('button',row?'Confirmer la réception':'Enregistrer le transfert'),cancel=button('Annuler');
+  ack.type='checkbox';ack.required=true;amount.required=true;amount.inputMode='decimal';save.type='submit';msg.setAttribute('role','status');
+  const option=(code,title)=>{const o=el('option',title);o.value=code;return o};
+  for(const [code,name] of Object.entries(names)){const balance=data.accounts.find(x=>x.code===code)?.balance_centimes;source.append(option(code,name+' · '+(Number.isSafeInteger(balance)?money(balance):'Solde indisponible')));}
+  function choices(){const old=dest.value;dest.replaceChildren();for(const [code,name] of Object.entries(names))if(code!==source.value&&!(source.value==='101'&&code==='102'))dest.append(option(code,name));if([...dest.options].some(x=>x.value===old))dest.value=old;}
+  source.onchange=choices;choices();
+  if(row)f.append(el('h4','Confirmer la réception'),el('p',names[row.source_account]+' → '+names[row.destination_account]+' · '+money(row.amount_centimes)),label('Référence de réception / justificatif',proof),label('Je confirme que le compte destinataire a réellement reçu le montant.',ack));
+  else f.append(el('h4','Nouveau transfert'),label('Compte de départ',source),label('Compte de destination',dest),label('Montant (HTG)',amount),label('Référence de transaction / justificatif',proof),el('p','Caisse vers Banque : utilisez le dépôt bancaire habituel.'),label('Je confirme la sortie réelle des fonds.',ack));
+  f.append(save,cancel,msg);editor.replaceChildren(f);cancel.onclick=()=>editor.replaceChildren();let pending=null;
+  f.onsubmit=async e=>{e.preventDefault();if(save.disabled||!f.checkValidity())return;
+   const payload=row?{action:'confirm',day:data.day,transfer_id:row.id,proof:proofValue(proof.value,row.destination_account),confirmed:true}:{action:'transfer',day:data.day,source_account:source.value,destination_account:dest.value,amount_centimes:cents(amount.value),proof:proofValue(proof.value,source.value),confirmed:true};
+   if(!row&&(!Number.isSafeInteger(payload.amount_centimes)||payload.amount_centimes<=0)){msg.textContent='Montant positif requis.';return;}
+   if(proof.value.trim().length<3){msg.textContent='Référence de transaction requise.';return;}
+   const fingerprint=JSON.stringify(payload);if(pending&&pending.fingerprint!==fingerprint){msg.textContent='Réessayez les mêmes valeurs pour contrôler la réponse précédente.';return;}pending??={fingerprint,id:crypto.randomUUID()};save.disabled=cancel.disabled=true;
+   try{const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');const r=await fetch(api,{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...payload,requestId:pending.id})}),v=await r.json();
+    if(!r.ok||!v.success){if([400,403,409,415].includes(r.status))pending=null;throw Error(v.message||'Transfert non confirmé.');}
+    editor.replaceChildren();await load(offset);onChanged?.();
+   }catch(error){msg.textContent=error.message||'Confirmation indisponible.';}finally{save.disabled=cancel.disabled=false;}
+  };
+ }
+ async function load(n=0){const run=++seq;status.textContent='Chargement…';prev.disabled=next.disabled=true;
+  try{const r=await fetch(api+'&offset='+n,{credentials:'same-origin',cache:'no-store'}),v=await r.json();if(run!==seq)return;if(!r.ok||!v.success)throw Error();data=v;offset=n;
+   status.textContent='Fonds en transit : '+money(v.in_transit_centimes);
+   history.replaceChildren();if(v.canWrite&&typeof getWriteHeaders==='function'){const b=button('Nouveau transfert');b.className='erp-primary';b.onclick=()=>form();history.append(b);}
+   const grid=el('div');grid.className='erp-kpis';for(const account of v.accounts){const card=el('article');card.append(el('p',names[account.code]),el('strong',money(account.balance_centimes)));grid.append(card);}history.append(grid);
+   history.append(el('h4','Historique des transferts'));for(const row of v.rows){const card=el('article');card.append(el('p',row.day+' · '+names[row.source_account]+' → '+names[row.destination_account]+' · '+money(row.amount_centimes)),el('p','Référence : '+row.proof+' · '+(row.state==='confirmed'?'Reçu le '+row.confirmation_day:'En transit')));if(row.state==='confirmed')card.append(el('p','Justificatif de réception : '+row.confirmation_proof));else if(v.canWrite&&typeof getWriteHeaders==='function'){const b=button('Confirmer la réception');b.onclick=()=>form(row);card.append(b);}history.append(card);}
+   if(!v.rows.length)history.append(el('p','Aucun transfert enregistré.'));prev.disabled=n===0;next.disabled=v.nextOffset==null;
+  }catch{if(run===seq){data=null;status.textContent='Transferts entre comptes indisponibles.';history.replaceChildren();}}
+ }
+ refresh.onclick=()=>{editor.replaceChildren();load(offset)};prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);await load();
+}
+
 export async function renderCashRegister(root,{getWriteHeaders,onReady,initialAction,auditTransit=false}={}){
  const title=el('h2',auditTransit?'Dépôts bancaires à confirmer':'Caisse · Ouverture et dépôts'),status=el('p'),summary=el('div'),editor=el('div'),history=el('div'),filter=el('form'),from=el('input'),to=el('input'),apply=el('button','Afficher la période'),prev=button('Précédent'),next=button('Suivant'),refresh=button('Actualiser');
  from.type=to.type='date';apply.type='submit';status.setAttribute('role','status');
@@ -290,7 +331,7 @@ export async function renderCashRegister(root,{getWriteHeaders,onReady,initialAc
    prev.disabled=n===0;next.disabled=d.nextOffset==null;
   }catch{if(run===generation){status.textContent='Situation de caisse indisponible. Aucune opération confirmée.';actions.replaceChildren();summary.replaceChildren();history.replaceChildren();}}
  }
- filter.onsubmit=e=>{e.preventDefault();editor.replaceChildren();load(0)};prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);refresh.onclick=()=>{editor.replaceChildren();load(offset)};await load();if(initialAction==='reopen'&&data?.canReopen&&data.close)command('reopen');else if(initialAction==='open'&&data&&!data.open&&!data.unclosedDay)command('open');else if(initialAction&&data?.open&&!data.close&&onReady)await onReady();
+ filter.onsubmit=e=>{e.preventDefault();editor.replaceChildren();load(0)};prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);refresh.onclick=()=>{editor.replaceChildren();load(offset)};const internal=el('section');internal.className='zp-cash-deposits';if(!auditTransit)root.append(internal);await Promise.all([load(),auditTransit?null:renderInternalTransfers(internal,{getWriteHeaders,onChanged:()=>load(offset)})]);if(initialAction==='reopen'&&data?.canReopen&&data.close)command('reopen');else if(initialAction==='open'&&data&&!data.open&&!data.unclosedDay)command('open');else if(initialAction&&data?.open&&!data.close&&onReady)await onReady();
 }
 
 export async function renderWebRequests(root){
