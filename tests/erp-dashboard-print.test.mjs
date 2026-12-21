@@ -16,13 +16,20 @@ test('dashboard remainder and print presentation in Chromium',async()=>{
   return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('..'+path,import.meta.url))});
  if(path==='/api/admin/production')return route.fulfill({json:{success:true,records:[]}});
  if(path==='/api/admin/farm-inputs'){assert.equal(new URL(route.request().url()).searchParams.get('view'),'depot');return route.fulfill({json:{success:true,items:[{id:'feed',name:'Aliment pondeuse test',category:'feed',unit:'kg',on_hand_milli:100000,expired_milli:0,threshold_milli:150000},{id:'vaccine',name:'Vaccin test',category:'vaccine',unit:'dose',on_hand_milli:20000,expired_milli:2000,threshold_milli:5000}],lots:[]}});}
- if(path==='/api/admin/dashboard')return route.fulfill({json:{success:true,currency:'HTG',scope:'selected_period',period:{from:'2026-12-01',to:'2026-12-11'},metrics:{eggs:125},current:{available_eggs:currentStock,available_cartons:Math.floor(currentStock/30),egg_case_price_centimes:casePrice,egg_commercial_stock_centimes:Math.floor(currentStock/30)*casePrice,treasury_centimes:2900000,cash_centimes:2900000,supplier_debt_centimes:1000000,treasury_after_supplier_debt_centimes:1900000},controls:{},expense_breakdown:[],trends:[]}});
+ if(path==='/api/admin/dashboard')return route.fulfill({json:{success:true,currency:'HTG',scope:'selected_period',period:{from:'2026-12-01',to:'2026-12-11'},metrics:{eggs:125},current:{available_eggs:currentStock,available_cartons:Math.floor(currentStock/30),egg_case_price_centimes:casePrice,egg_commercial_stock_centimes:Math.floor(currentStock/30)*casePrice,treasury_centimes:2900000,cash_centimes:1500000,bank_centimes:1000000,moncash_centimes:300000,natcash_centimes:100000,supplier_debt_centimes:1000000,treasury_after_supplier_debt_centimes:1900000},controls:{},expense_breakdown:[],trends:[]}});
  return route.abort();
  });
  await page.goto('https://erp-staging.zepoulayiti.com/erp');
  const remainder=page.locator('dt').filter({hasText:'Œufs disponibles hors caisse complète'}).locator('xpath=following-sibling::dd[1]');
  await page.locator('.zp-overview-tiles').waitFor();
  const extra=page.getByText('Autres informations et rapports',{exact:true});assert.equal(await extra.locator('..').getAttribute('open'),null);
+ const position=page.locator('.zp-dashboard-financial-position');
+ assert.equal(await position.count(),1);assert.equal(await position.isVisible(),true);
+ for(const [label,expected] of [['Caisse','15000,00HTG'],['Banque HTG','10000,00HTG'],['MonCash','3000,00HTG'],['NatCash','1000,00HTG']]){
+  const card=position.locator('article').filter({has:page.getByText(label,{exact:true})});
+  assert.equal(await card.count(),1,label);assert.equal(await card.isVisible(),true,label);
+  assert.equal((await card.locator('strong').textContent()).replace(/\s/g,''),expected,label);
+ }
  await extra.click();await remainder.waitFor();
  const hero=page.locator('.zp-pilotage-primary');
  assert.match(await hero.locator('strong').textContent(),/^9 caisses \+ 24 œufs$/);
