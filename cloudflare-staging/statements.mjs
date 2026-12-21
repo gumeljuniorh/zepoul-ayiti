@@ -75,7 +75,7 @@ export function statementModel(id,data){
 }
 
 // All exports use the same local PDF, without serializing the ERP DOM.
-export async function reportPdf({title,period,sections,wide=false,status}){
+export async function reportPdf({title,period,sections,wide=false,status,costNote}){
  const direction=title==='Rapport de direction'&&!!status;
  const [,{logoB64}]=await Promise.all([import('../verification/vendor/pdf-lib-1.17.1.min.js'),import('../verification/graham-logo.mjs')]);
  const {PDFDocument,StandardFonts,rgb}=globalThis.PDFLib;
@@ -91,7 +91,7 @@ export async function reportPdf({title,period,sections,wide=false,status}){
  if(direction){
   const now=new Date();issued=new Intl.DateTimeFormat('fr-FR',{timeZone:'America/Port-au-Prince',dateStyle:'short',timeStyle:'short',hour12:true}).format(now).replace(/\s+/g,' ');
   reference='DIR-'+crypto.randomUUID().toUpperCase();
-  const payload=new TextEncoder().encode(JSON.stringify({reference,issued,title,period,status,sections}));
+  const payload=new TextEncoder().encode(JSON.stringify({reference,issued,title,period,status,costNote,sections}));
   hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',payload)),x=>x.toString(16).padStart(2,'0')).join('');
   await pdf.attach(payload,'rapport.json',{mimeType:'application/json',description:'Données du rapport pour vérification locale'});
   const {default:make}=await import('../verification/qrcode.mjs');
@@ -176,9 +176,7 @@ export async function reportPdf({title,period,sections,wide=false,status}){
   box(48,543,499,81,cream);box(48,543,3,81,gold);
   fit(status,63,518,285,19,serif);
   if(show(v('Résultat'))!=='n.d.')fit(v('Résultat')+' HTG',531,518,175,16,bold,navy,true);
-  const missingCost=alerts.some(row=>row.join(' ').includes('coût des œufs vendus'));
-  const count=show(val(checks,'Mouvements non valorisés'));
-  const note=missingCost&&Number(count)>0?('Le coût des ventes reste à établir. Il faut valoriser les mouvements de stock en attente ('+count+') et rapprocher les sorties d’œufs des ventes avant de calculer le résultat net.'):missingCost?'Le coût des ventes reste à établir. La Direction doit rapprocher les sorties d’œufs des ventes avant de déterminer le résultat de la période.':alerts.length?'Des contrôles restent à effectuer avant la clôture. Les observations et les mesures proposées figurent dans la section consacrée aux contrôles.':show(v('Résultat'))==='n.d.'?'Les informations disponibles ne permettent pas encore de déterminer le résultat de la période.':'Ce résultat repose sur les écritures de la période. La clôture comptable permettra de le confirmer.';
+  const note=costNote||(alerts.length?'Des contrôles restent à effectuer avant la clôture. Les observations et les mesures proposées figurent dans la section consacrée aux contrôles.':show(v('Résultat'))==='n.d.'?'Les informations disponibles ne permettent pas encore de déterminer le résultat de la période.':'Ce résultat repose sur les écritures de la période. La clôture comptable permettra de le confirmer.');
   wrap(note,465,10.5).forEach((s,i)=>text(s,63,496-i*14,10.5,normal,ink));
   const left=ledger('Trésorerie et tiers',summary.slice(3,6).concat(funds.filter(r=>r[0].includes('Dettes'))),48,427,237,21);
   const right=ledger('Investissements à ce jour',summary.slice(6,8).concat(funds.filter(r=>!r[0].includes('Dettes'))),310,427,237,21);
@@ -210,7 +208,7 @@ export async function reportPdf({title,period,sections,wide=false,status}){
    for(const [i,row] of items.entries()){
     if(y-high(row)-(i?0:22)<90){heading='Points à régulariser';next()}
     if(!i||y===622){
-     box(48,y,499,22,mist);text('Observations',56,y-15,10,bold,navy);text('Actions proposées',290,y-15,10,bold,navy);y-=22;
+     box(48,y,499,22,mist);text('Observations',56,y-15,10,bold,navy);text(costNote?'Suivi du calcul':'Actions proposées',290,y-15,10,bold,navy);y-=22;
     }
     row.forEach((col,j)=>col.forEach((s,k)=>fit(s,j?290:56,y-13-11*k,j?246:219,9,normal,ink)));
     y-=high(row);line(y,48,547);
