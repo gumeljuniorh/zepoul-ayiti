@@ -12,6 +12,29 @@ function details(title,...children){const panel=el('details');panel.className='e
 const displayDay=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v.split('-').reverse().join('/'):v||'—';
 const profitabilityExpenseLabels={cost_of_sales:'Coût des ventes',losses:'Pertes comptabilisées',production_expenses:'Autres dépenses de production',operating_expenses:'Dépenses d’exploitation hors production',depreciation:'Amortissements comptabilisés',interest:'Intérêts',taxes:'Impôts et taxes',other_expenses:'Autres dépenses'};
 const profitIssueLabels={accounting_controls:'Écritures en attente, mouvements non valorisés ou écart comptable à résoudre',missing_expenses:'Aucune dépense comptabilisée pour les ventes de cette période',missing_cost_of_sales:'Coût des ventes non comptabilisé',expense_reconciliation:'Ventilation des dépenses non rapprochée'};
+function eggCostNote(data){
+ const p=data.egg_cost_projection;
+ if(p?.state==='projected')return 'Le coût des ventes est calculé au coût moyen pondéré des œufs livrés. Le calcul évolue avec les collectes et les consommations enregistrées avant la comptabilisation automatique.';
+ return ({
+  production:'Le coût de production ne peut pas être confirmé avec les consommations et les charges enregistrées. Le calcul reprend dès que les données concordent.',
+  recognition:'Les sorties d’œufs et les ventes comptabilisées ne concordent pas encore. Le rapprochement est automatique dès que la remise et la facture sont confirmées.',
+  balance:'Les quantités ou les valeurs du stock ne concordent pas avec les écritures. Le calcul est suspendu pour éviter un résultat erroné.',
+  backlog:'Plusieurs opérations restent à traiter dans l’ordre des mouvements de stock. Le calcul sera actualisé après le traitement automatique.',
+  scheduled:'La comptabilisation automatique des mouvements de stock est en attente.',
+  restricted:'Un mouvement concerne une période verrouillée, une date future ou une séquence comptable incohérente.',
+  unsupported:'Un retour ou un ajustement de stock nécessite une vérification de sa valeur d’origine.',
+  refresh:'Le calcul automatique n’a pas pu être confirmé lors de cette actualisation.'
+ })[p?.reason]||'Le coût des ventes est calculé automatiquement à partir des sorties et des coûts enregistrés. Les données disponibles ne permettent pas encore de confirmer le montant.';
+}
+function withEggCosts(data){
+ const p=data.egg_cost_projection,m=data.metrics;
+ if(p?.state!=='projected')return m;
+ const revenue=m.revenue_centimes,gross=Number.isSafeInteger(revenue)?revenue-p.cogs_centimes:null;
+ const margin=n=>Number.isSafeInteger(n)&&revenue>0?Math.round(n/revenue*10000)/100:null;
+ return {...m,cogs_centimes:p.cogs_centimes,accounted_expense_centimes:p.expense_centimes,
+  recorded_result_centimes:p.result_centimes,recorded_gross_centimes:Number.isSafeInteger(gross)?gross:null,
+  recorded_gross_margin_pct:margin(gross),recorded_net_margin_pct:margin(p.result_centimes)};
+}
 function profitStatus(p){return p?.period_status==='incomplete'?'Non calculable — données comptables incomplètes':p?.period_status==='provisional'?'Résultat enregistré provisoire, non certifié':'Aucun résultat disponible';}
 function profitabilityPanel(data){
  const p=data.profitability,section=el('section');section.append(el('h3','Rentabilité et suivi de l’investissement'));
@@ -20,8 +43,9 @@ function profitabilityPanel(data){
  section.append(el('h4','Résultat de la période sélectionnée'),cards([['revenue_centimes','Chiffre d’affaires comptabilisé'],['cogs_centimes','Coût des ventes'],['recorded_gross_centimes','Résultat brut enregistré'],['accounted_expense_centimes','Total des dépenses (coût des ventes inclus)'],['recorded_result_centimes','Bénéfice / perte net enregistré'],['recorded_net_margin_pct','Marge nette']],m));
  if(breakdown){const entries=Object.entries(profitabilityExpenseLabels).map(([key,label])=>({category:label,amount_centimes:breakdown[key]}));section.append(details('Ventilation des dépenses comptabilisées — sans double comptage',table([['category','Nature de la dépense'],['amount_centimes','Montant HTG']],entries)));}
  else section.append(el('p','Ventilation non disponible ou non rapprochée.'));
- section.append(el('p',profitStatus(p)));
- if(p.period_status==='incomplete'){const ul=el('ul');for(const issue of p.period_issues||[])ul.append(el('li',profitIssueLabels[issue]||'Contrôle comptable à résoudre'));section.append(ul,el('p','Le résultat net, les marges et les séries de bénéfices sont masqués tant que les contrôles nécessaires ne sont pas satisfaits. Les dépenses affichées, si disponibles, restent partielles.'));}
+ if(Number.isSafeInteger(data.egg_cost_projection?.result_centimes))section.append(el('p','Résultat estimé avant comptabilisation automatique du stock.'));
+ else section.append(el('p',profitStatus(p)));
+ if(p.period_status==='incomplete'&&!Number.isSafeInteger(data.egg_cost_projection?.result_centimes)){const ul=el('ul');for(const issue of p.period_issues||[])ul.append(el('li',profitIssueLabels[issue]||'Contrôle comptable à résoudre'));section.append(ul,el('p','Le résultat net, les marges et les séries de bénéfices sont masqués tant que les contrôles nécessaires ne sont pas satisfaits. Les dépenses affichées, si disponibles, restent partielles.'));}
  if(m.invalid_laying_days>0)section.append(el('p','Production : '+m.invalid_laying_days+' jour(s) avec effectif ou collecte incohérents. Taux de ponte non calculable.'));
  section.append(el('h4','Bénéfices cumulés depuis la reprise comptable'));
  if(p.status==='incomplete'&&p.opening){section.append(cards([['initial_capital_centimes','Capital historique comptabilisé']],p.opening),el('p','Capital confirmé le '+displayDay(p.opening.day)+'. Bénéfice cumulé, progression et dates de seuil non calculables jusqu’à résolution des contrôles comptables.'));return section;}
@@ -103,19 +127,20 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
     finance.className='zp-dashboard-commitments zp-pilotage-period';
     grid.className='zp-pilotage-grid zp-depot-metrics';
     finance.append(el('h3','Finance · '+periodName(data.period.from,data.period.to)));
-    const net=metrics.recorded_result_centimes,partial=data.partial_recorded_result_centimes;
+    const projected=data.egg_cost_projection?.state==='projected',net=withEggCosts(data).recorded_result_centimes,partial=projected?null:data.partial_recorded_result_centimes;
     const amount=n=>format('amount_centimes',n);
     const tile=(title,n,caption)=>{const card=el('article');card.className='zp-pilotage-metric';card.append(el('p',title),el('strong',amount(n)),el('small',caption));grid.append(card);};
     tile('Total des achats et dépenses engagés',flow.committed_centimes,'Achats + personnel + autres dépenses directes');
     tile('Total des paiements effectués',flow.payments_centimes,'Fournisseurs, personnel et frais, avances incluses · hors virements internes');
-    tile(Number.isSafeInteger(net)?'Résultat net comptable':Number.isSafeInteger(partial)?'Solde provisoire':'Résultat net comptable',net??partial,Number.isSafeInteger(net)?'Produits moins charges comptabilisées':data.profitability?.period_status==='incomplete'?'Coûts ou écritures à rapprocher · voir les contrôles':'Aucune écriture sur cette période');
+    if(projected)tile('Résultat net estimé',net,Number.isSafeInteger(net)?'Coût des ventes inclus · calcul automatique':'Autres contrôles en attente');
+    else tile(Number.isSafeInteger(net)?'Résultat net comptable':Number.isSafeInteger(partial)?'Solde provisoire':'Résultat net comptable',net??partial,Number.isSafeInteger(net)?'Produits moins charges comptabilisées':data.profitability?.period_status==='incomplete'?'Coûts ou écritures à rapprocher · voir les contrôles':'Aucune écriture sur cette période');
     tile('Achats au comptant',flow.cash_purchases_centimes,'Réglés intégralement à l’achat');
     tile('Achats à crédit',flow.credit_purchases_centimes,'Factures entières, même avec acompte');
     tile('Encaissements clients',metrics.customer_inflows_centimes,'Avant remboursements');
     tile('Dépenses de personnel',flow.payroll_centimes,'Salaires acquis, payés ou à payer');
     tile('Autres dépenses engagées',flow.other_commitments_centimes,'Frais directs hors achats et salaires');
     tile('Coût de production',flow.production_cost_centimes,'Intrants consommés et coûts directs');
-    tile('Coût des ventes',metrics.cogs_centimes,'Valeur comptable des œufs vendus');
+    tile(projected?'Coût des ventes estimé':'Coût des ventes',withEggCosts(data).cogs_centimes,projected?'Calcul automatique au coût moyen pondéré':'Valeur comptable des œufs vendus');
     finance.append(grid);
     if(!flow.purchases_reconciled)finance.append(el('p','Écart entre les achats et leurs modes de règlement. Vérifier les écritures fournisseurs.'));
     finance.append(el('p','Les règlements réduisent la dette. Seules les charges comptabilisées entrent dans le résultat.'));
@@ -225,17 +250,23 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    const periodSection=el('section');periodSection.className='zp-pilotage-period';periodSection.append(el('h3','Résultats de la période'),el('p',periodName(data.period.from,data.period.to)));
    const periodGrid=el('div');periodGrid.className='zp-pilotage-grid zp-pilotage-grid-period';
    const result=metrics.recorded_result_centimes,partial=data.partial_recorded_result_centimes;const resultCaption=Number.isSafeInteger(result)?(result>0?'Bénéficiaire':result<0?'Déficitaire':'À l’équilibre')+' · résultat comptabilisé provisoire':profitStatus(data.profitability);
-   periodGrid.append(makeMetric('Ventes',format('revenue_centimes',metrics.revenue_centimes),'Chiffre d’affaires comptabilisé','manage-sales'),makeMetric('Dépenses',format('accounted_expense_centimes',metrics.accounted_expense_centimes),'Dépenses comptabilisées','finance'),makeMetric(Number.isSafeInteger(result)||!Number.isSafeInteger(partial)?'Résultat net':'Solde comptabilisé (partiel)',format('recorded_result_centimes',Number.isSafeInteger(result)?result:partial),Number.isSafeInteger(result)||!Number.isSafeInteger(partial)?resultCaption:'Montant enregistré · bénéfice net non confirmé','finance'));
+   if(data.egg_cost_projection?.state==='projected'){
+    const costs=withEggCosts(data);
+    periodGrid.append(makeMetric('Ventes',format('revenue_centimes',metrics.revenue_centimes),'Chiffre d’affaires comptabilisé','manage-sales'),
+     makeMetric('Dépenses estimées',format('accounted_expense_centimes',costs.accounted_expense_centimes),'Coût des ventes inclus','finance'),
+     makeMetric('Résultat net estimé',format('recorded_result_centimes',costs.recorded_result_centimes),'Calcul automatique provisoire','finance'));
+   }else periodGrid.append(makeMetric('Ventes',format('revenue_centimes',metrics.revenue_centimes),'Chiffre d’affaires comptabilisé','manage-sales'),makeMetric('Dépenses',format('accounted_expense_centimes',metrics.accounted_expense_centimes),'Dépenses comptabilisées','finance'),makeMetric(Number.isSafeInteger(result)||!Number.isSafeInteger(partial)?'Résultat net':'Solde comptabilisé (partiel)',format('recorded_result_centimes',Number.isSafeInteger(result)?result:partial),Number.isSafeInteger(result)||!Number.isSafeInteger(partial)?resultCaption:'Montant enregistré · bénéfice net non confirmé','finance'));
    periodSection.append(periodGrid);if(data.profitability?.period_status==='incomplete'){
     const pending=el('div');pending.className='zp-admin-card';
     pending.append(el('h4','Comptabilité automatique · suivi'));
     const c=data.controls||{},recon=data.reconciliation||{};
     if(recon.first_flock_event)pending.append(el('p',c.unvalued_flock_events+' sortie(s) de poules sans valeur comptable validée · '+recon.first_flock_event));
     if(c.pending_recognition_centimes>0)pending.append(el('p','Ventes remises en attente de comptabilisation · '+format('pending_recognition_centimes',c.pending_recognition_centimes)));
-    if(recon.first_movement)pending.append(el('p','Premier mouvement à valoriser · '+recon.movement_day+' · '+recon.first_movement));
+    if(data.egg_cost_projection)pending.append(el('p',eggCostNote(data)));
+    else if(recon.first_movement)pending.append(el('p','Premier mouvement à valoriser · '+recon.movement_day+' · '+recon.first_movement));
     if(recon.first_pending)pending.append(el('p','Première écriture en attente · '+recon.first_pending));
     if(recon.first_review_day)pending.append(el('p','Premier écart de coût de production · '+recon.first_review_day));
-    if(c.unvalued_movements>0)pending.append(el('p',c.unvalued_movements+' mouvement(s) de stock en attente de coût réel. Les coûts vérifiables sont calculés automatiquement après la journée de production.'));
+    if(!data.egg_cost_projection&&c.unvalued_movements>0)pending.append(el('p',c.unvalued_movements+' mouvement(s) de stock en attente de coût réel. Les coûts vérifiables sont calculés automatiquement après la journée de production.'));
     if(c.pending_postings>0)pending.append(el('p',c.pending_postings+' écriture(s) à rapprocher.'));
     if(c.production_cost_review_days>0)pending.append(el('p',c.production_cost_review_days+' journée(s) dont les coûts ont été complétés après valorisation.'));
     if(Number.isSafeInteger(c.journal_difference_centimes)&&c.journal_difference_centimes!==0)pending.append(el('p','Écart comptable à vérifier.'));
@@ -243,7 +274,8 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
     periodSection.append(pending);
    }if(data.cash_activity){const activity=el('section');activity.append(el('h3','Achats et mouvements de trésorerie · période'));const g=el('div');g.className='zp-pilotage-grid zp-depot-metrics';for(const [key,label] of [['total_purchases_centimes','Total des achats, investissements compris'],['fixed_investment_centimes','Bâtiments et équipements'],['production_cost_centimes','Coûts directs de production'],['cogs_centimes','Coût des ventes'],['payroll_centimes','Dépenses de personnel · paie'],['other_expense_centimes','Autres dépenses hors paie et coût des ventes'],['flock_purchase_centimes','Achats de poules'],['input_purchase_centimes','Achats d’aliments et intrants'],['cash_in_centimes','Entrées de trésorerie'],['supplier_payments_centimes','Règlements fournisseurs'],['cash_out_centimes','Sorties de trésorerie'],['net_cash_movement_centimes','Variation nette de trésorerie']])g.append(makeMetric(label,format(key,key==='cogs_centimes'?metrics[key]:data.cash_activity[key]),'Écritures comptabilisées','finance'));activity.append(g,el('p','La trésorerie inclut la caisse, les banques et les portefeuilles électroniques. Les entrées et sorties incluent les transferts internes, qui se compensent dans la variation nette. Les règlements fournisseurs sont inclus dans les sorties, ne pas les déduire une seconde fois. Les achats de stock et de poules diminuent la trésorerie lorsqu’ils sont payés, sans être immédiatement déduits du bénéfice comptable.'));periodSection.append(details('Encaissements, décaissements et achats',activity));}
    const warnings=el('section');warnings.className='zp-dashboard-controls';const p=data.profitability;
-   if(p?.period_status==='incomplete'||p?.status==='incomplete'){warnings.append(el('p',profitStatus(p)));const issues=el('ul');for(const issue of p.period_issues||[])issues.append(el('li',profitIssueLabels[issue]||'Contrôle comptable à résoudre'));warnings.append(issues);}
+   if(Number.isSafeInteger(data.egg_cost_projection?.result_centimes))warnings.append(el('p',eggCostNote(data)));
+   else if(p?.period_status==='incomplete'||p?.status==='incomplete'){warnings.append(el('p',profitStatus(p)));const issues=el('ul');for(const issue of p.period_issues||[])issues.append(el('li',profitIssueLabels[issue]||'Contrôle comptable à résoudre'));warnings.append(issues);}
    if(data.metrics?.invalid_laying_days>0)warnings.append(el('p','Production : '+data.metrics.invalid_laying_days+' jour(s) avec effectif ou collecte incohérents. Taux de ponte non calculable.'));
    if(p?.status==='awaiting_opening')warnings.append(el('p','Aucune reprise historique enregistrée. Le capital affiché repose sur les apports comptabilisés.'));
    if(data.controls?.pending_postings>0||data.controls?.unvalued_movements>0||Number.isFinite(data.controls?.journal_difference_centimes)&&data.controls.journal_difference_centimes!==0)warnings.append(el('p','Contrôles comptables à traiter · consulter le détail ci-dessous.'));
@@ -339,28 +371,29 @@ export async function directionModel(data){
  const get=async url=>{try{const r=await fetch(url,{credentials:'same-origin',cache:'no-store'});if(r.ok){const v=await r.json();if(v.success&&v.from===from&&v.to===to)return v}}catch{}return null};
  const url='/api/admin/finance?'+new URLSearchParams({section:'workspace',from,to});
  const [workspace,analysis]=await Promise.all([get(url),get(url+'&view=analytics')]);
- const a=analysis?.analytics||{},c=data.current||{},m=data.metrics,f=data.cash_activity||{},k=data.controls||{};
+ const a=analysis?.analytics||{},c=data.current||{},m=withEggCosts(data),f=data.cash_activity||{},k=data.controls||{};
  const model=dashboardModel(data),sections=[];
  const value=(v,key='value_centimes')=>format(key,v).replace(/\s*(HTG|G)$/,'').replace(/\s+/g,' ');
  const table=(title,rows,page)=>sections.push({headers:[title,'Valeur'],widths:[341,167],right:1,rows,page});
  const entries=(source,pairs)=>pairs.map(([key,label])=>[label,value(source[key],key)]);
  const find=prefix=>model.sections.find(x=>x.headers[0].startsWith(prefix))?.rows||[];
- const net=data.profitability?.period_status==='provisional'?m.recorded_result_centimes:null;
- const status=Number.isSafeInteger(net)?(net<0?'Perte provisoire':net>0?'Bénéfice provisoire':'Résultat nul provisoire'):'Résultat net non calculable';
+ const projected=data.egg_cost_projection?.state==='projected';
+ const net=projected?m.recorded_result_centimes:data.profitability?.period_status==='provisional'?m.recorded_result_centimes:null;
+ const status=projected&&Number.isSafeInteger(net)?(net<0?'Perte estimée':net>0?'Bénéfice estimé':'Résultat estimé nul'):Number.isSafeInteger(net)?(net<0?'Perte provisoire':net>0?'Bénéfice provisoire':'Résultat nul provisoire'):'Résultat net non calculable';
  const balances=workspace?.accounts||[],close=code=>balances.find(x=>x.code===code)?.closing;
  const total=workspace?.totals;
  table('Synthèse de direction',[
   ['Chiffre d’affaires',value(m.revenue_centimes)],['Achats et dépenses engagés',value(f.committed_centimes)],
-  ['Résultat net comptable',value(net)],['Trésorerie au '+to,value(total?.closing)],
+  [projected?'Résultat net estimé':'Résultat net comptable',value(net)],['Trésorerie au '+to,value(total?.closing)],
   ...entries(c,[['supplier_debt_centimes','Dettes fournisseurs actuelles'],['outstanding_centimes','Créances clients actuelles'],['investments_centimes','Investissements cumulés à ce jour'],['investment_gap_centimes','Investissements restant à couvrir']]),
   ['Production de la période',value(m.eggs,'eggs')+' œufs'],['Rejets',value(m.rejected,'eggs')+' œufs']
  ]);
  table('Engagements de la période',entries(f,[['full_cash_centimes','Achats au comptant'],['full_credit_centimes','Achats à crédit'],['mixed_purchases_centimes','Achats avec paiement partiel'],['total_purchases_centimes','Total des achats, investissements compris'],['fixed_investment_centimes','Bâtiments et équipements'],['payroll_centimes','Dépenses de personnel'],['other_commitments_centimes','Autres dépenses engagées']]));
  table('Financement à ce jour',[['Capital investi',value(c.invested_capital_centimes)],['Dettes salariales',value(c.salary_debt_centimes)]]);if(Object.hasOwn(c,'net_book_value_centimes'))table('Patrimoine comptable enregistré · provisoire',[['Immobilisations initiales comptabilisées',value(c.initial_fixed_investments_centimes)],['Total des actifs comptabilisés',value(c.total_assets_book_centimes)],['Total des dettes comptabilisées',value(c.total_liabilities_book_centimes)],['Valeur nette comptable enregistrée',value(c.net_book_value_centimes)]]);
  table('Performance financière et commerciale',[
-  ...entries(m,[['revenue_centimes','Chiffre d’affaires'],['cogs_centimes','Coût des ventes'],['recorded_gross_centimes','Résultat brut'],['recorded_gross_margin_pct','Marge brute'],['accounted_expense_centimes','Dépenses comptabilisées'],['recorded_net_margin_pct','Marge nette']]),
+  ...entries(m,[['revenue_centimes','Chiffre d’affaires'],['cogs_centimes',projected?'Coût des ventes estimé':'Coût des ventes'],['recorded_gross_centimes','Résultat brut'],['recorded_gross_margin_pct','Marge brute'],['accounted_expense_centimes',projected?'Dépenses estimées, coût des ventes inclus':'Dépenses comptabilisées'],['recorded_net_margin_pct','Marge nette']]),
   ['Coûts directs de production',value(f.production_cost_centimes)],['Autres dépenses hors paie et coût des ventes',value(f.other_expense_centimes)],
-  ...(Number.isSafeInteger(data.partial_recorded_result_centimes)?[['Solde partiel hors écritures manquantes',value(data.partial_recorded_result_centimes)]]:[])
+  ...(!projected&&Number.isSafeInteger(data.partial_recorded_result_centimes)?[['Solde partiel hors écritures manquantes',value(data.partial_recorded_result_centimes)]]:[])
  ],'Finance et trésorerie');
  table('Trésorerie au '+to,[['Caisse',value(close('101'))],['Banque HTG',value(close('102'))],['MonCash',value(close('103'))],['NatCash',value(close('104'))],['Fonds en transit',value(close('105'))],['Disponibilités',value(total?.closing)]]);
  table('Mouvements de la période',[
@@ -374,11 +407,19 @@ export async function directionModel(data){
  ],'Production, stocks et contrôles');
  table('Stocks actuels · valeurs distinctes',find('Stock et').filter(([label])=>!['Créances','Dettes'].some(s=>label.startsWith(s))));
  table('Contrôles à la date d’édition',find('Contrôles'));
- const issues=(data.profitability?.period_issues||[]).map(code=>[profitIssueLabels[code]||'Contrôle à effectuer',code==='missing_cost_of_sales'?'Rapprocher les sorties et le coût des œufs vendus.':code==='missing_expenses'?'Vérifier les dépenses et leur comptabilisation.':'Ouvrir les contrôles comptables et régulariser les écarts.']);
+ const codes=data.profitability?.period_issues||[];
+ const costNote=projected||data.egg_cost_projection||codes.includes('missing_cost_of_sales')?eggCostNote(data):null;
+ const issues=[];
+ if(costNote)issues.push([projected?'Coût des ventes estimé au coût moyen pondéré':'Calcul automatique des coûts en attente',costNote]);
+ for(const code of codes){
+  if(costNote&&(code==='missing_cost_of_sales'||code==='missing_expenses'))continue;
+  if(code==='accounting_controls'&&costNote&&k.unvalued_movements>0&&!k.pending_postings&&!k.journal_difference_centimes&&!k.production_cost_review_days&&!k.unvalued_flock_events&&!k.pending_recognition_centimes)continue;
+  issues.push([profitIssueLabels[code]||'Contrôle à effectuer',code==='missing_expenses'?'Les dépenses enregistrées restent à confirmer.':'Consulter les écarts signalés dans les contrôles comptables.']);
+ }
  if(issues.length)sections.push({headers:['Observation','Action proposée'],widths:[256,252],right:2,rows:issues});
  const details=model.sections.filter(x=>x.headers[0]==='Classification'||x.headers[0]==='Évolution'&&x.rows.length>1);
  const commercial=find('Activité');
  if(commercial.length)sections.splice(6,0,{headers:['Activité commerciale actuelle','Valeur'],widths:[341,167],right:1,rows:commercial});
  sections.push(...details);
- return {...model,sections,status};
+ return {...model,sections,status,costNote};
 }
