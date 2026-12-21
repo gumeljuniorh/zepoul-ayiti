@@ -30,8 +30,13 @@ export function mountHandover(root,{getWriteHeaders,order,onDone}={}){
  const node=(t,s)=>{const n=document.createElement(t);if(s!==undefined)n.textContent=s;return n};
  const picker=node('section'),searchForm=node('form'),label=node('label','Client, numéro de facture ou commande'),query=node('input'),find=node('button','Rechercher'),results=node('div'),prev=node('button','Précédent'),next=node('button','Suivant');query.type='search';query.maxLength=128;label.append(query);find.type='submit';prev.type=next.type='button';searchForm.append(label,find);picker.append(node('h2','Commandes intégralement réglées'),searchForm,results,prev,next);
  if(order){inputs.recipient.value=order.customer_name||'';inputs.proof_ref.value=order.invoice_reference||'';}
+ const cache=getWriteHeaders?.recovery;
+ const save=()=>cache?.write('handover',{id:inputs.order_id.value,qty:inputs.caisses.value,recipient:inputs.recipient.value,proof:inputs.proof_ref.value,
+  reference:order?.display_reference||selection?.display_reference,remaining:order?order.eggs-order.delivered_eggs:selection?.remaining_eggs,pending});
+ const autosave=()=>{if(cache&&!pending&&inputs.order_id.value)save().catch(cache.draftFailure);};
+ form.addEventListener('input',autosave);
  const choose=row=>{selection=row;signed.checked=false;inputs.recipient.value=row.customer_name||'';inputs.proof_ref.value=row.invoice_reference||'';inputs.order_id.value=row.id;inputs.caisses.max=String(row.remaining_eggs/30);inputs.caisses.value=inputs.caisses.max;inputs.caisses.step=row.remaining_eggs%30?'any':'1';inputs.caisses.min=row.remaining_eggs%30?String(1/30):'1';status.textContent=row.display_reference+' · '+row.customer_name+' · '+commercialCaisses(row.remaining_eggs)+' à remettre';button.disabled=false;};
- async function load(n){if(pending)return;const token=++seq;selection=null;inputs.order_id.value='';inputs.caisses.value='';inputs.caisses.removeAttribute('max');button.disabled=true;prev.disabled=next.disabled=true;results.replaceChildren(node('p','Chargement…'));try{const r=await fetch('/api/admin/handover?'+new URLSearchParams({q:search,offset:String(n)}),{credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok||!d.success||!Array.isArray(d.rows))throw Error();if(token!==seq)return;offset=n;results.replaceChildren();for(const row of d.rows){const b=node('button',(row.invoice_reference||row.display_reference)+' · '+row.customer_name+' · '+commercialCaisses(row.remaining_eggs)+' · '+(row.handover_mode==='delivery'?'Livraison':'Retrait'));b.type='button';b.onclick=()=>{if(!pending)choose(row)};results.append(b)}if(!d.rows.length)results.append(node('p','Aucune commande éligible à la remise.'));prev.disabled=n===0;next.disabled=d.nextOffset!==n+50;}catch{if(token===seq)results.replaceChildren(node('p','Liste indisponible. Réessayez.'));}}
+ async function load(n){if(pending)return;const token=++seq;selection=null;inputs.order_id.value='';inputs.caisses.value='';inputs.caisses.removeAttribute('max');button.disabled=true;prev.disabled=next.disabled=true;results.replaceChildren(node('p','Chargement…'));try{const r=await fetch('/api/admin/handover?'+new URLSearchParams({q:search,offset:String(n)}),{credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok||!d.success||!Array.isArray(d.rows))throw Error();if(token!==seq)return;offset=n;results.replaceChildren();for(const row of d.rows){const b=node('button',(row.invoice_reference||row.display_reference)+' · '+row.customer_name+' · '+commercialCaisses(row.remaining_eggs)+' · '+(row.handover_mode==='delivery'?'Livraison':'Retrait'));b.type='button';b.onclick=()=>{if(!pending){choose(row);autosave();}};results.append(b)}if(!d.rows.length)results.append(node('p','Aucune commande éligible à la remise.'));prev.disabled=n===0;next.disabled=d.nextOffset!==n+50;}catch{if(token===seq)results.replaceChildren(node('p','Liste indisponible. Réessayez.'));}}
  searchForm.onsubmit=e=>{e.preventDefault();search=query.value.trim();load(0)};prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);
  form.addEventListener("submit",async e=>{
  e.preventDefault();if(button.disabled)return;
@@ -42,13 +47,24 @@ export function mountHandover(root,{getWriteHeaders,order,onDone}={}){
  if(pending&&pending.key!==key){status.textContent="Une remise précédente reste à vérifier. Réessayez avec les mêmes données.";return;}
  pending??={key,id:crypto.randomUUID()};button.disabled=true;
  try{
- const headers=new Headers(await getWriteHeaders());headers.set("Content-Type","application/json");
+ const headers=new Headers(await getWriteHeaders());await save();headers.set("Content-Type","application/json");
  const response=await fetch("/api/admin/handover",{method:"POST",credentials:"same-origin",headers,body:JSON.stringify({...payload,id:pending.id})});
  const result=await response.json();if(!response.ok||result.success!==true){
  const messages={signed_valid_invoice_required:"La facture de remise doit être authentifiée et valide. Revenez au dossier de la commande pour autoriser la remise.",handover_not_confirmed:"Remise non enregistrée : contrôle de paiement, de stock ou de facture. Vérifiez le dossier avant de réessayer.",handover_unavailable:"Service de remise indisponible. Réessayez sans modifier les données."};
  status.textContent=messages[result.error]||(response.status===403?"Session MFA ou droit de remise requis.":"Remise non confirmée. Vérifiez la commande ou réessayez sans modifier les données.");return;
  }
- status.textContent="Remise enregistrée : "+(result.handover.display_reference||'confirmée');pending=null;form.reset();if(onDone)await onDone();else if(!order)await load(offset);
+ status.textContent="Remise enregistrée : "+(result.handover.display_reference||'confirmée');cache?.clear('handover');pending=null;form.reset();if(onDone)await onDone();else if(!order)await load(offset);
  }catch{status.textContent="Remise non confirmée. Vérifiez la commande ou réessayez sans modifier les données.";}finally{button.disabled=!order&&!selection;}
- });root.replaceChildren(...(order?[form]:[picker,form]));if(!order)load(0);
+ });root.replaceChildren(...(order?[form]:[picker,form]));if(!cache){if(!order)load(0);return;}
+ button.disabled=true;
+ cache.read('handover').then(draft=>{
+  if(!draft||order&&draft.id!==order.id){
+   if(order)button.disabled=false;else load(0);
+   return;
+  }
+  if(!order)choose({id:draft.id,display_reference:draft.reference||draft.id,customer_name:draft.recipient,remaining_eggs:draft.remaining});
+  inputs.caisses.value=draft.qty;inputs.recipient.value=draft.recipient;inputs.proof_ref.value=draft.proof;
+  signed.checked=false;pending=draft.pending;button.disabled=false;
+  status.textContent=(draft.reference||draft.id)+' · '+(pending?'Remise à vérifier. Réessayez avec les mêmes données.':'Remise reprise. Vérifiez la commande et la signature.');
+ }).catch(cache.draftFailure);
 }

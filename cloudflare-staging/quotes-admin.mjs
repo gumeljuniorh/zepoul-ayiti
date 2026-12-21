@@ -27,23 +27,34 @@ export async function renderQuotes(root,{onConverted,initialReference="",initial
  find.onclick=()=>{query=search.value.trim();load(0)};prev.onclick=()=>load(Math.max(0,offset-100));next.onclick=()=>load(offset+100);
  await load(0);
  // Durable preparation is independent from a numbered quote. Never store customer data in localStorage.
+ const cache=getWriteHeaders?.recovery,slot='quote';
+ let unsynced=false,serial=0;
  let quoteDraft=null,draftRevision=0,draftReady=typeof getWriteHeaders!=='function',draftConflict=false,draftQueue=Promise.resolve();
  const draftApi='/api/admin/quote-draft';
  async function loadDraft(){
   if(!canWrite||typeof getWriteHeaders!=='function')return;
-  try{const r=await fetch(draftApi,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error(r.status===401||r.status===403?'Accès au brouillon refusé. Vérifiez votre session et les droits Ventes.':'Brouillon indisponible (HTTP '+r.status+').');const d=await r.json();if(!d.success||!Number.isSafeInteger(d.revision)||d.revision<0)throw Error('Réponse du brouillon invalide.');quoteDraft=d.draft??null;draftRevision=d.revision;draftReady=true;status.textContent='';}
+  try{const r=await fetch(draftApi,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error(r.status===401||r.status===403?'Accès au brouillon refusé. Vérifiez votre session et les droits Ventes.':'Brouillon indisponible (HTTP '+r.status+').');const d=await r.json();if(!d.success||!Number.isSafeInteger(d.revision)||d.revision<0)throw Error('Réponse du brouillon invalide.');quoteDraft=d.draft??null;draftRevision=d.revision;
+   const saved=await cache?.read(slot).catch(cache.draftFailure);
+   if(saved&&saved.revision===d.revision&&!quoteDraft?.pending&&!saved.value.pending){
+    quoteDraft=saved.value;unsynced=true;
+   }
+   draftReady=true;status.textContent='';}
   catch(e){draftReady=false;status.textContent=(e.message||'Brouillon indisponible.')+' Réessayez avant de préparer un devis.';}
  }
  await loadDraft();
  const persistDraft=value=>{
+  const version=++serial;
+  if(cache&&value&&!value.pending)cache.write(slot,{revision:draftRevision,value}).catch(cache.draftFailure);
   if(typeof getWriteHeaders!=='function')return Promise.resolve();
   const run=draftQueue.then(async()=>{
    if(!draftReady||draftConflict)throw Error('Brouillon indisponible ou modifié ailleurs. Actualisez.');
-   if(JSON.stringify(quoteDraft)===JSON.stringify(value))return;
+   if(!unsynced&&JSON.stringify(quoteDraft)===JSON.stringify(value))return;
    const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
    const r=await fetch(draftApi,{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:JSON.stringify({revision:draftRevision,draft:value})}),d=await r.json();
    if(!r.ok||!d.success||!Number.isSafeInteger(d.revision)){if(r.status===409)draftConflict=true;throw Error('Brouillon non enregistré. Actualisez en cas de conflit.');}
    quoteDraft=value;draftRevision=d.revision;
+   unsynced=false;
+   if(cache&&version===serial)try{cache.clear(slot);}catch{cache.draftFailure();}
   });draftQueue=run.catch(()=>{});return run;
  };
  if(canWrite){const create=button(quoteDraft?'Reprendre le brouillon':'Nouveau devis');create.className='erp-primary';registerView.insertBefore(create,editor);create.disabled=!draftReady;const retry=button('Recharger le brouillon');retry.hidden=draftReady;registerView.insertBefore(retry,editor);retry.onclick=async()=>{retry.disabled=true;try{await loadDraft();create.disabled=!draftReady;retry.hidden=draftReady;create.textContent=quoteDraft?'Reprendre le brouillon':'Nouveau devis';if(draftReady&&startOpen)await openEditor();}finally{retry.disabled=false;}};const returnToRegister=()=>{

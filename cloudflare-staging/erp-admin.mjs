@@ -217,7 +217,7 @@ function sectionTasks(root,modules,permissions,select,director,onDispose){
 
 export async function mountERP(root,{getWriteHeaders}={}){
  root.textContent='Vérification de votre accès…';let session;
- try{const response=await fetch('/api/admin/me',{credentials:'same-origin',cache:'no-store'});if(!response.ok)throw Error();session=await response.json();if(session.success!==true||!Array.isArray(session.permissions)||!Object.hasOwn(roles,session.staff?.role))throw Error()}catch{root.textContent='Accès indisponible ou non autorisé.';return}
+ try{const response=await fetch('/api/admin/me',{credentials:'same-origin',cache:'no-store'});if(!response.ok)throw Error();session=await response.json();if(getWriteHeaders?.actor&&getWriteHeaders.actor!==session.staff?.id+"|"+session.staff?.role)throw Error();if(session.success!==true||!Array.isArray(session.permissions)||!Object.hasOwn(roles,session.staff?.role))throw Error()}catch{root.textContent='Accès indisponible ou non autorisé.';return}
  const directToken=document.defaultView?.location.hash.match(/^#verify=([a-f0-9]{64})$/)?.[1];
  if(directToken){if(!session.permissions.includes('documents.read')){root.textContent='Document indisponible.';return}await renderClientVerification(root,{getWriteHeaders,token:directToken});return}
  const permissions=new Set(session.permissions),identity=document.createElement('p'),nav=document.createElement('nav'),panel=document.createElement('section'),buttons=[];nav.className='erp-sidebar';panel.className='erp-main-panel';identity.className='erp-session-identity';
@@ -236,6 +236,7 @@ export async function mountERP(root,{getWriteHeaders}={}){
  const parentSection=sections.find(([, ,keys])=>keys.includes(key));
  const activeKey=key==='dashboard'?'home':parentSection?sectionKey(parentSection[0],parentSection[2],modules):key;
  const win=document.defaultView;
+ if(key==='manage-orders'&&getWriteHeaders?.recovery)getWriteHeaders.recovery.write('folder',options.id||null).catch(getWriteHeaders.recovery.draftFailure);
  if(win?.location.protocol==='https:'||win?.location.protocol==='http:')win.history.replaceState(null,'','#'+key);
  for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.report===activeKey));for(const b of mobileButtons)b.setAttribute('aria-pressed',String(b.dataset.mobileReport===activeKey));root.classList.remove('erp-mobile-open');root.querySelector('.erp-mobile-nav button[aria-expanded]')?.setAttribute('aria-expanded','false');const target=document.createElement('div');target.className='zp-unified-content';panel.replaceChildren();
  if(parentSection)panel.append(workspaceToolbar(parentSection,key,modules,select,options));
@@ -301,5 +302,6 @@ export async function mountERP(root,{getWriteHeaders}={}){
  for(const [id,label,icon] of [['home','Accueil','home'],['production','Production','egg'],['stocks','Stocks','box'],['sales','Ventes','cart']]){const entry=sections.find(s=>s[0]===id);if(id!=='home'&&!entry?.[2].some(k=>modules.has(k)))continue;const key=id==='home'?'home':sectionKey(id,entry[2],modules);const btn=action(label,()=>select(key,{workspaceLanding:true}));btn.dataset.mobileReport=key;btn.prepend(glyph(icon));mobile.append(btn);mobileButtons.push(btn);}
  const more=action('Plus',()=>{const open=root.classList.toggle('erp-mobile-open');more.setAttribute('aria-expanded',String(open));});more.prepend(glyph('menu'));more.setAttribute('aria-expanded','false');mobile.append(more);root.append(mobile);
  const linked=canonicalSection(document.defaultView?.location.hash.slice(1));
- await select(linked==='farm-inputs'&&modules.has('farm-depot')&&!modules.has('farm-inputs')?'farm-depot':modules.has(linked)||sections.some(([id,,keys])=>linked==='section-'+id&&keys.some(k=>modules.has(k)))?linked:'home');
+ const id=linked==='manage-orders'&&modules.has(linked)?await getWriteHeaders?.recovery?.read('folder').catch(getWriteHeaders.recovery.draftFailure):null;
+ await select(linked==='farm-inputs'&&modules.has('farm-depot')&&!modules.has('farm-inputs')?'farm-depot':modules.has(linked)||sections.some(([id,,keys])=>linked==='section-'+id&&keys.some(k=>modules.has(k)))?linked:'home',id?{id}:{});
 }

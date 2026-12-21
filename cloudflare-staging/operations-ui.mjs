@@ -65,20 +65,31 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  if((res&&!res.ok)||!data.success){status.textContent=data.message||'Accès refusé. Vérifiez votre session.';return}
  // Only a focused commercial dossier may prepare a durable receipt draft.
  const draftApi=focused&&permissions.has('payment.approve')&&typeof getWriteHeaders==='function'?'/api/admin/payment-draft?order='+encodeURIComponent(filters.focus):null;
+ const cache=getWriteHeaders?.recovery,slot='payment:'+filters.focus;
+ let unsynced=false,serial=0;
  let paymentDraft=null,paymentRevision=0,paymentOutcome='draft',paymentReady=!draftApi,paymentConflict=false,paymentQueue=Promise.resolve();
  if(draftApi){
   try{const r=await fetch(draftApi,{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok||!d.success||!Number.isSafeInteger(d.revision)||!['draft','recorded','unconfirmed','conflict'].includes(d.outcome))throw Error();
-   paymentDraft=d.draft;paymentRevision=d.revision;paymentOutcome=d.outcome;paymentReady=true;
+   paymentDraft=d.draft;paymentRevision=d.revision;
+   const saved=await cache?.read(slot).catch(cache.draftFailure);
+   if(saved&&saved.revision===d.revision&&!paymentDraft?.pending&&!saved.value.pending){
+    paymentDraft=saved.value;unsynced=true;
+   }
+   paymentOutcome=d.outcome;paymentReady=true;
   }catch{status.textContent='Brouillon de paiement indisponible. Actualisez le dossier avant tout encaissement.';}
  }
  const persistPayment=value=>{
+  const version=++serial;
+  if(cache&&value&&!value.pending)cache.write(slot,{revision:paymentRevision,value}).catch(cache.draftFailure);
   if(!draftApi)return Promise.resolve();
   const run=paymentQueue.then(async()=>{
    if(!paymentReady||paymentConflict)throw Error('Brouillon indisponible ou modifié ailleurs. Actualisez le dossier.');
-   if(JSON.stringify(paymentDraft)===JSON.stringify(value))return;
+   if(!unsynced&&JSON.stringify(paymentDraft)===JSON.stringify(value))return;
    const headers=await getWriteHeaders(),r=await fetch(draftApi,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({revision:paymentRevision,draft:value})}),d=await r.json();
    if(!r.ok||!d.success||!Number.isSafeInteger(d.revision)){if(r.status===409)paymentConflict=true;throw Error('Brouillon non enregistré. Actualisez ou vérifiez le paiement en attente.');}
    paymentRevision=d.revision;paymentDraft=value;paymentOutcome=d.outcome;
+   unsynced=false;
+   if(cache&&version===serial)try{cache.clear(slot);}catch{cache.draftFailure();}
   });paymentQueue=run.catch(()=>{});return run;
  };
  let activeEditor=null,primaryAction=null;const cachedEditors=new Map();
