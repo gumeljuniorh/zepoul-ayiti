@@ -67,9 +67,9 @@ function productionSalesChart(trends){
 // procurement-first/depot-fallback policy and fresh reads (no data cache).
 export async function dashboardSupplement(data,{canReadProduction=false,modules,signal,fetcher=fetch,shouldStop=()=>false}={}){
  const read=async(path,check)=>{if(signal?.aborted||shouldStop())return null;try{const r=await fetcher(path,{credentials:'same-origin',cache:'no-store',signal});if(!r.ok)return null;const v=await r.json();return check(v)?v:null;}catch{return null;}};
- const dailyTask=(async()=>{if(data.today)return data.today;if(!canReadProduction)return null;const j=await read('/api/admin/production',v=>v.success&&Array.isArray(v.records));return j?.records.find(r=>r.day===isoDate(new Date()))||null;})();
+ const dailyTask=(async()=>{if(data.today)return data.today;if(data.today===null&&data.scope==='selected_period')return null;if(!canReadProduction)return null;const j=await read('/api/admin/production',v=>v.success&&Array.isArray(v.records));return j?.records.find(r=>r.day===isoDate(new Date()))||null;})();
  const stockTask=(async()=>{const check=v=>v.success===true&&Array.isArray(v.items);let procurement=null,depot=null;
-  if(modules?.has('farm-inputs')){procurement=await read('/api/admin/farm-inputs',check);depot=procurement;}
+  if(modules?.has('farm-inputs')){procurement=await read('/api/admin/farm-inputs?view=dashboard',check);depot=procurement;}
   if(canReadProduction&&!depot)depot=await read('/api/admin/farm-inputs?view=depot',check);
   return {depot,procurement};
  })();
@@ -135,6 +135,7 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    summary.append(makeMetric('Œufs disponibles à la vente',eggValue(current.available_eggs),eggCaption(current.available_eggs),'inventory',true),makeMetric('Production du jour',eggValue(daily?.eggs),eggCaption(daily?.eggs),'production'));
    const {feedAvailable}=await import('./farm-inputs.mjs');if(signal.aborted)return;
    summary.append(makeMetric('Effectif vivant',Number.isSafeInteger(procurement?.flock?.after_count)?number.format(procurement.flock.after_count)+' poules':'Non confirmé','Registre actuel du cheptel',modules?.has('farm-flock')?'farm-flock':'production'),makeMetric('Aliments disponibles',feedAvailable(depot?.items),'Stock utilisable du dépôt',modules?.has('farm-depot')?'farm-depot':'inventory'));
+   if(Number.isSafeInteger(daily?.feed_grams))summary.append(makeMetric('Consommation du jour',format('feed_grams',daily.feed_grams)+' kg','Distributions cumulées','production'));
    const otherProduction=el('div');otherProduction.className='zp-pilotage-grid';otherProduction.append(makeMetric('Œufs réservés',eggValue(current.reserved_eggs),eggCaption(current.reserved_eggs),'inventory'));
    currentSection.append(summary,details('Réservations',otherProduction));content.append(currentSection);
    if(Object.hasOwn(current,'recorded_inventory_value_centimes')){
@@ -266,7 +267,7 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    extra.append(details('Évolution de l’activité',table([['period','Période'],['revenue_centimes','CA'],['accounted_expense_centimes','Dépenses'],['recorded_result_centimes','Résultat'],['eggs','Œufs'],['laying_rate','Taux de ponte']],data.trends)));
    const csv=el('a','Exporter les séries CSV');const download=new URL(report);download.searchParams.set('format','csv');csv.href=download.pathname+download.search;content.append(csv);
    const {attachReport}=await import('./statements.mjs');
-   if(!signal.aborted){attachReport(content,'dashboard',()=>dashboardModel(data));for(const d of content.querySelectorAll('details')){const title=d.querySelector('summary')?.textContent;if(detailStates.has(title))d.open=detailStates.get(title);}}
+   if(!signal.aborted){attachReport(content,'dashboard',()=>directionModel(data));for(const d of content.querySelectorAll('details')){const title=d.querySelector('summary')?.textContent;if(detailStates.has(title))d.open=detailStates.get(title);}}
   }catch{if(!signal.aborted)status.textContent=lastSuccess?'Actualisation impossible · dernières données affichées à '+clock.format(lastSuccess)+' (Haïti).':'Données indisponibles, période invalide ou accès non autorisé.';}finally{if(!signal.aborted)submit.disabled=false;}
  }
  form.addEventListener('submit',e=>{e.preventDefault();load();});
@@ -300,7 +301,7 @@ function periodName(from,to){
  const a=frenchDay(from).split(' ');
  return 'Du '+(from.slice(0,7)===to.slice(0,7)?a[0]:from.slice(0,4)===to.slice(0,4)?a.slice(0,2).join(' '):a.join(' '))+' au '+frenchDay(to);
 }
-function dashboardModel(data){
+export function dashboardModel(data){
  const {from,to}=data.period;
  const section=(name,labels,values)=>({
   headers:[name,'Valeur'],widths:[348,160],right:1,
@@ -332,4 +333,53 @@ function dashboardModel(data){
    row[i]=row[i].replace(/\s*(HTG|G)$/,'').replace(/\s+/g,' ');
   }
  return {title:'Rapport de direction',period:periodName(from,to),sections};
+}
+
+export async function directionModel(data){
+ const {from,to}=data.period;
+ const get=async url=>{try{const r=await fetch(url,{credentials:'same-origin',cache:'no-store'});if(r.ok){const v=await r.json();if(v.success&&v.from===from&&v.to===to)return v}}catch{}return null};
+ const url='/api/admin/finance?'+new URLSearchParams({section:'workspace',from,to});
+ const [workspace,analysis]=await Promise.all([get(url),get(url+'&view=analytics')]);
+ const a=analysis?.analytics||{},c=data.current||{},m=data.metrics,f=data.cash_activity||{},k=data.controls||{};
+ const model=dashboardModel(data),sections=[];
+ const value=(v,key='value_centimes')=>format(key,v).replace(/\s*(HTG|G)$/,'').replace(/\s+/g,' ');
+ const table=(title,rows,page)=>sections.push({headers:[title,'Valeur'],widths:[341,167],right:1,rows,page});
+ const entries=(source,pairs)=>pairs.map(([key,label])=>[label,value(source[key],key)]);
+ const find=prefix=>model.sections.find(x=>x.headers[0].startsWith(prefix))?.rows||[];
+ const net=data.profitability?.period_status==='provisional'?m.recorded_result_centimes:null;
+ const status=Number.isSafeInteger(net)?(net<0?'Perte provisoire':net>0?'Bénéfice provisoire':'Résultat nul provisoire'):'Résultat net non calculable';
+ const balances=workspace?.accounts||[],close=code=>balances.find(x=>x.code===code)?.closing;
+ const total=workspace?.totals;
+ table('Synthèse de direction',[
+  ['Chiffre d’affaires',value(m.revenue_centimes)],['Achats et dépenses engagés',value(f.committed_centimes)],
+  ['Résultat net comptable',value(net)],['Trésorerie au '+to,value(total?.closing)],
+  ...entries(c,[['supplier_debt_centimes','Dettes fournisseurs actuelles'],['outstanding_centimes','Créances clients actuelles'],['investments_centimes','Investissements cumulés à ce jour'],['investment_gap_centimes','Investissements restant à couvrir']]),
+  ['Production de la période',value(m.eggs,'eggs')+' œufs'],['Rejets',value(m.rejected,'eggs')+' œufs']
+ ]);
+ table('Engagements de la période',entries(f,[['full_cash_centimes','Achats au comptant'],['full_credit_centimes','Achats à crédit'],['mixed_purchases_centimes','Achats avec paiement partiel'],['total_purchases_centimes','Total des achats, investissements compris'],['fixed_investment_centimes','Bâtiments et équipements'],['payroll_centimes','Dépenses de personnel'],['other_commitments_centimes','Autres dépenses engagées']]));
+ table('Financement à ce jour',[['Capital investi',value(c.invested_capital_centimes)],['Dettes salariales',value(c.salary_debt_centimes)]]);
+ table('Performance financière et commerciale',[
+  ...entries(m,[['revenue_centimes','Chiffre d’affaires'],['cogs_centimes','Coût des ventes'],['recorded_gross_centimes','Résultat brut'],['recorded_gross_margin_pct','Marge brute'],['accounted_expense_centimes','Dépenses comptabilisées'],['recorded_net_margin_pct','Marge nette']]),
+  ['Coûts directs de production',value(f.production_cost_centimes)],['Autres dépenses hors paie et coût des ventes',value(f.other_expense_centimes)],
+  ...(Number.isSafeInteger(data.partial_recorded_result_centimes)?[['Solde partiel hors écritures manquantes',value(data.partial_recorded_result_centimes)]]:[])
+ ],'Finance et trésorerie');
+ table('Trésorerie au '+to,[['Caisse',value(close('101'))],['Banque HTG',value(close('102'))],['MonCash',value(close('103'))],['NatCash',value(close('104'))],['Fonds en transit',value(close('105'))],['Disponibilités',value(total?.closing)]]);
+ table('Mouvements de la période',[
+  ['Ouverture',value(total?.opening)],['Entrées externes',value(total?.entries)],['Sorties externes',value(total?.exits)],['Transferts internes nets',value(total?.transfer_net)],
+  ...entries(m,[['customer_inflows_centimes','Encaissements clients'],['customer_outflows_centimes','Sorties de fonds clients'],['received_centimes','Flux clients net']]),
+  ['Règlements fournisseurs',value(f.supplier_payments_centimes)],['Paiements hors transferts internes',value(f.payments_centimes)]
+ ]);
+ table('Production et alimentation',[
+  ['Poules vivantes à la clôture',value(a.living,'hens')],['Mortalités de la période',value(a.mortalities,'hens')],
+  ...find('Production'),['Stock alimentaire utilisable (kg)',value(a.feed_stock_kg,'kg')],['Autonomie selon la consommation enregistrée (jours)',value(a.feed_autonomy_days,'days')]
+ ],'Production, stocks et contrôles');
+ table('Stocks actuels · valeurs distinctes',find('Stock et').filter(([label])=>!['Créances','Dettes'].some(s=>label.startsWith(s))));
+ table('Contrôles à la date d’édition',find('Contrôles'));
+ const issues=(data.profitability?.period_issues||[]).map(code=>[profitIssueLabels[code]||'Contrôle à effectuer',code==='missing_cost_of_sales'?'Rapprocher les sorties et le coût des œufs vendus.':code==='missing_expenses'?'Vérifier les dépenses et leur comptabilisation.':'Ouvrir les contrôles comptables et régulariser les écarts.']);
+ if(issues.length)sections.push({headers:['Observation','Action proposée'],widths:[256,252],right:2,rows:issues});
+ const details=model.sections.filter(x=>['Classification','Évolution'].includes(x.headers[0])&&x.rows.length>1);
+ if(details.length||find('Activité').some(r=>!['0','0,00','Non disponible'].includes(r[1])&&r[0]!==find('Activité')[0][0])){
+  table('Activité commerciale actuelle',find('Activité'),'Détail des opérations');sections.push(...details);
+ }
+ return {...model,sections,status};
 }

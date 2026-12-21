@@ -11,8 +11,8 @@ test('dashboard: independent reads start together without waiting for either',as
  const started=[],pending=new Map(),signal=new AbortController().signal;
  const fetcher=(path,options)=>{started.push(path);assert.equal(options.cache,'no-store');assert.equal(options.credentials,'same-origin');assert.equal(options.signal,signal);return new Promise(resolve=>pending.set(path,resolve));};
  const work=dashboardSupplement({}, {modules,canReadProduction:true,signal,fetcher});
- assert.deepEqual(started,['/api/admin/production','/api/admin/farm-inputs']);
- pending.get('/api/admin/farm-inputs')(response(stock));
+ assert.deepEqual(started,['/api/admin/production','/api/admin/farm-inputs?view=dashboard']);
+ pending.get('/api/admin/farm-inputs?view=dashboard')(response(stock));
  pending.get('/api/admin/production')(response({success:true,records:[today]}));
  const result=await work;
  assert.deepEqual(result,{daily:today,depot:stock,procurement:stock});
@@ -22,7 +22,7 @@ test('dashboard: permission scope, supplied daily data, fallback and abort remai
  let calls=[];
  const fetcher=async path=>{calls.push(path);return path.endsWith('?view=depot')?response(stock):{ok:false};};
  assert.deepEqual(await dashboardSupplement({today},{modules,canReadProduction:true,fetcher}),{daily:today,depot:stock,procurement:null});
- assert.deepEqual(calls,['/api/admin/farm-inputs','/api/admin/farm-inputs?view=depot']);
+ assert.deepEqual(calls,['/api/admin/farm-inputs?view=dashboard','/api/admin/farm-inputs?view=depot']);
  calls=[];
  assert.deepEqual(await dashboardSupplement({},{canReadProduction:false,fetcher}),{daily:null,depot:null,procurement:null});
  assert.deepEqual(calls,[]);

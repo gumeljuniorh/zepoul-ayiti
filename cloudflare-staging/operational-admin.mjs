@@ -51,7 +51,7 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
   if(!inputs?.success)root.append(node('p','Stock d’aliments indisponible. Aucune déduction automatique sans lot.'));
   const reload=()=>renderOperational(root,key,{getWriteHeaders,isDirector});
   root.classList.add('zp-production-workspace');
-  const today=dateHT(),row=data.records.find(x=>x.day===today),recorded=row?.active_hens!=null,feed=recorded&&Number.isSafeInteger(row.feed_grams)?row.feed_grams:null;
+  const today=dateHT(),row=data.records.find(x=>x.day===today),recorded=row?.active_hens!=null,feed=Number.isSafeInteger(row?.feed_grams)?row.feed_grams:null;
   const overview=node('section','');overview.className='zp-production-today';
   overview.append(node('h3','Aujourd’hui · '+dateFR(today)),stockCards([['Poules vivantes',Number.isSafeInteger(data.flock?.current?.after_count)?stockNum.format(data.flock.current.after_count):'À confirmer'],['Œufs commercialisables',Number.isSafeInteger(row?.saleable_eggs)?commercialCaisses(row.saleable_eggs):'Non saisi'],['Aliments consommés',feed===null?'Non saisi':new Intl.NumberFormat('fr-HT',{maximumFractionDigits:3}).format(feed/1000)+' kg'],['Suivi de l’élevage',recorded?'Enregistré':'À enregistrer']]));
   if(recorded&&['exception','legacy'].includes(row.feed_trace_state)){const warning=node('p',row.feed_trace_state==='exception'?'Alimentation du jour : exception à contrôler. Coût complet non confirmé.':'Alimentation du jour : historique non rapproché.');warning.className='zp-visible-warning';root.append(warning);}
@@ -63,7 +63,7 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
   mountFlock(daily,data.flock,data.records,getWriteHeaders,reload,isDirector);
   if(typeof getWriteHeaders==='function'){
    const care=node('section','');care.className='zp-admin-card zp-production-operation';care.append(node('h3','Consommation alimentaire et suivi quotidien'));daily.append(care);
-   mountProductionForm(care,getWriteHeaders,reload,lots,data.records,inputs?.issues||[],data.flock?.current);
+   mountDistributions(care,data,inputs,lots,getWriteHeaders,reload,isDirector);const sheet=node("details","");sheet.append(node("summary","Suivi quotidien et alimentation antérieure · ne pas ressaisir les distributions"));care.append(sheet);mountProductionForm(sheet,getWriteHeaders,reload,lots,data.records,inputs?.issues||[],data.flock?.current);
   }
   renderProductionHealth(daily,inputs,{getWriteHeaders,reload});
   const depot=node('div','');renderDepotSummary(depot,inputs);for(const p of depot.querySelectorAll('details'))p.open=false;root.append(depot);
@@ -301,4 +301,71 @@ export async function renderInventoryHistory(root,{view='daily'}={}){
   }catch{if(run===generation){status.textContent='Historique indisponible ou période invalide (366 jours maximum).';if(daily)current.replaceChildren(node('p','Situation actuelle indisponible.'));}}
  }
  form.onsubmit=e=>{e.preventDefault();load(0)};prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);await Promise.all([load(),depotReady]);
+}
+
+function mountDistributions(root,data,inputs,lots,headers,reload,director){
+ const today=dateHT(),houses=data.flock?.houses||[],count=data.feeding?.n;
+ const form=node('form',''),house=node('select',''),lot=node('select',''),qty=node('input','');
+ const submit=node('button','Enregistrer la distribution'),msg=node('p','');
+ msg.setAttribute('role','status');submit.type='submit';
+ function add(field,name,title){
+  const label=node('label',title);field.name=name;field.required=true;label.append(field);form.append(label);
+ }
+ function option(field,id,text){const o=node('option',text);o.value=id;field.append(o)}
+ for(const x of houses)option(house,x.id,x.name);
+ const available=lots.filter(x=>x.day<=today&&(!x.expiry||x.expiry>=today));
+ for(const x of available)option(lot,x.id,x.item_name+' · '+x.lot+' · '+(x.available_milli/(x.unit==='kg'?1000:1000000))+' kg');
+ qty.inputMode='decimal';qty.autocomplete='off';
+ add(house,'distribution_house','Poulailler');add(lot,'distribution_lot','Type d’aliment et lot');add(qty,'distribution_kg','Quantité distribuée (kg)');
+ form.append(submit);root.append(form,msg);
+ if(!available.length||!houses.length){submit.disabled=true;msg.textContent=!houses.length?'Aucun poulailler enregistré.':'Aucun lot utilisable disponible.'}
+ const hens=data.flock?.current?.after_count,grams=data.records.find(x=>x.day===today)?.feed_grams;
+ const week=data.feedWeek,stock=inputs?.feedSummary;
+ const kg=stock?.length&&stock.every(x=>['g','kg'].includes(x.unit))?stock.reduce((s,x)=>s+x.available_milli/(x.unit==='g'?1000000:1000),0):null;
+ const rate=week?.days===7&&week.grams>0&&kg!=null?Math.floor(kg*7000/week.grams*10)/10:null;
+ const stats=[['Distributions du jour',count??'—'],['Moyenne du jour par poule',hens>0&&grams!=null?stockNum.format(grams/hens)+' g':'—'],['Autonomie · 7 jours complets',rate==null?'Historique insuffisant':stockNum.format(rate)+' j']];
+ if(Number.isSafeInteger(data.feeding?.cost_centimes))stats.push(['Coût des distributions du jour',money(data.feeding.cost_centimes)]);
+ root.append(stockCards(stats));
+ const history=node('details','');history.append(node('summary','Dernières distributions'));
+ const stamp=new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',hour12:true,timeZone:'America/Port-au-Prince'});
+ const buttons=[submit];let busy=false,pending;
+ async function save(body){
+  if(busy)return;
+  const key=JSON.stringify(body);
+  if(pending&&pending.key!==key){msg.textContent='Vérifiez la distribution en attente avant de modifier la saisie.';return}
+  pending??={key,id:crypto.randomUUID()};
+  busy=true;buttons.forEach(b=>b.disabled=true);msg.textContent='Enregistrement…';
+  try{
+   const h=new Headers(await headers());h.set('content-type','application/json');
+   const r=await fetch('/api/admin/production',{method:'POST',credentials:'same-origin',headers:h,body:JSON.stringify({...body,id:pending.id})});
+   const v=await r.json();
+   if(!r.ok||!v.success||v.id!==pending.id){
+    if([400,403,409].includes(r.status))pending=null;
+    msg.textContent=v.message||'Enregistrement non confirmé. Vérifiez vos droits et le stock.';
+   }else{
+    msg.textContent='Opération enregistrée.';
+    const host=root.closest('.zp-production-workspace');
+    const draft=[...(host?.querySelectorAll('input[name],textarea[name],select[name]')||[])].filter(x=>!form.contains(x)&&!x.readOnly&&!x.disabled&&x.type!=='hidden'&&x.type!=='password'&&x.value&&x.value!==x.defaultValue&&x.tagName!=='SELECT').map(x=>[x.name,x.value]);
+    return reload().then(()=>{
+     for(const [name,value] of draft){
+      const matches=[...host.querySelectorAll('input[name],textarea[name]')].filter(x=>x.name===name&&!x.readOnly&&!x.disabled);
+      if(matches.length===1&&!matches[0].value){matches[0].value=value;matches[0].dispatchEvent(new Event('input',{bubbles:true}))}
+     }
+    });
+   }
+  }catch{msg.textContent='Réponse indisponible. Réessayez avec les mêmes données.'}
+  busy=false;buttons.forEach(b=>b.disabled=false);submit.disabled=!available.length||!houses.length;
+ }
+ form.onsubmit=e=>{e.preventDefault();const grams=feedGrams(qty.value);
+  if(!grams||!lot.value||!house.value){msg.textContent='Indiquez un poids positif avec trois décimales au maximum.';return}
+  save({day:today,action:'feed',grams,lot_id:lot.value,house_id:house.value});
+ };
+ for(const x of data.distributions||[]){
+  const p=node('p',dateFR(x.day)+' · '+stamp.format(new Date(x.recorded_at.replace(' ','T')+'Z'))+' · '+x.house+' · '+x.item+' · '+x.grams/1000+' kg'+(x.reason?' · Annulée — '+x.reason:''));history.append(p);
+  if(director&&x.day===today&&!x.reason){
+   const undo=node('button','Annuler et rétablir le stock');undo.type='button';buttons.push(undo);p.append(undo);
+   undo.onclick=()=>{const reason=prompt('Motif de la correction (4 à 200 caractères). Saisissez ensuite la bonne distribution.');if(reason?.trim().length>=4&&reason.length<=200)save({day:today,action:'feed-correct',event_id:x.id,reason})};
+  }
+ }
+ root.append(history);
 }

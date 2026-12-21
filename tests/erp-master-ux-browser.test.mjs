@@ -14,7 +14,7 @@ const screens={
  suppliers:{module:'operations-ui',call:"renderWorkspace(root,'suppliers',new Set(['commercial.read']))",fn:'renderWorkspace',heading:'Fournisseurs',required:['Rechercher un fournisseur','Aucun enregistrement.']},
  settings:{module:'settings-admin',call:"renderSettings(root,{})",fn:'renderSettings',heading:'Paramètres',required:['Configuration actuelle','Modifier le tarif et la durée de vérification']},
  statement:{module:'statements',call:"renderStatement(root,'trial')",fn:'renderStatement',heading:'Balance générale',required:['Exporter CSV']},
- accounting:{module:'accounting-workspace',call:"renderAccounting(root,{permissions:new Set(['finance.read'])})",fn:'renderAccounting',heading:'Comptabilité',required:['Vue d’ensemble','Cahier comptable','Graphiques financiers et tendances']},
+ accounting:{module:'accounting-workspace',call:"renderAccounting(root,{permissions:new Set(['finance.read'])})",fn:'renderAccounting',heading:'Comptabilité',required:['Vue d’ensemble','Trésorerie','Graphiques financiers et tendances']},
  shell:{module:'erp-admin',call:"mountERP(root,{getWriteHeaders:async()=>({})})",fn:'mountERP',heading:'Production',required:['Achats de poules','Consommation alimentaire et suivi quotidien']},
 
  production:{module:'operational-admin',call:"renderOperational(root,'production',{getWriteHeaders:async()=>({}),isDirector:true})",fn:'renderOperational',heading:'Production',required:['Consommation alimentaire et suivi quotidien','Enregistrer une collecte','Alimentation du jour : exception à contrôler. Coût complet non confirmé.']},
@@ -67,7 +67,7 @@ test('responsive presentation and critical controls in isolated Chromium fixture
    await page.goto('https://erp-fixture.test/erp'+(key==='shell'?'#production':''));
    await page.locator((key==='shell'?'#erp':'#screen')+'[data-ready=yes]').waitFor({timeout:10000});
    await page.getByRole('heading',{name:screen.heading,exact:true}).first().waitFor();
-   if(key==='accounting')await page.getByText('Registres · Vue d’ensemble',{exact:true}).click();
+   if(key==='accounting')assert.deepEqual(await page.locator('.erp-accounting-tabs [role=tab]').allTextContents(),['Vue d’ensemble','Trésorerie','Comptabilité']);
    if(key==='depot')await page.getByText('Registres · Dépôt',{exact:true}).click();
    for(const label of screen.required)assert.ok(await page.getByText(label,{exact:true}).first().isVisible(),key+' '+width+' '+label);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),key+' horizontal overflow at '+width);
@@ -93,6 +93,8 @@ test('responsive presentation and critical controls in isolated Chromium fixture
    if(key==='production'){
     assert.ok(await page.evaluate(()=>document.querySelector('.zp-daily-entry').compareDocumentPosition(document.querySelector('.zp-production-today'))&Node.DOCUMENT_POSITION_FOLLOWING));
     assert.ok(await page.locator('[name=collection_caisses]').isVisible());
+    assert.ok(await page.locator('[name=distribution_kg]').isVisible());
+    await page.locator('summary').filter({hasText:'Suivi quotidien et alimentation'}).click();
     assert.ok(await page.locator('[name=feed_kg]').isVisible());
     assert.ok(await page.getByText('Mortalité et mouvements du cheptel',{exact:true}).isVisible());
     assert.ok(await page.getByRole('heading',{name:'Santé animale · traitements et vaccinations',exact:true}).isVisible());
