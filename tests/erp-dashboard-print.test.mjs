@@ -37,7 +37,7 @@ test('dashboard remainder and print presentation in Chromium',async()=>{
  assert.match(await hero.locator('strong').textContent(),/^9 caisses \+ 24 œufs$/);
  assert.match(await hero.locator('small').textContent(),/294 œufs/);
  assert.equal(await page.locator('.zp-pilotage-current h3').textContent(),'Situation actuelle');
- assert.equal(await page.locator('.zp-pilotage-period h3').textContent(),'Résultats de la période');
+ assert.equal(await page.locator('.zp-pilotage-period:not(.zp-business-coverage) > h3').textContent(),'Résultats de la période');
  const cashTile=page.locator('.zp-overview-tile').filter({hasText:'Trésorerie actuelle'});assert.equal(await cashTile.count(),1);assert.match((await cashTile.locator('strong').textContent()).replace(/\s/g,''),/^29000,00HTG$/);for(const title of ['Chiffre d’affaires','Production du jour','Valeur commerciale du stock d’œufs','Flux clients net']){const tile=page.locator('.zp-overview-tile').filter({hasText:title});assert.equal(await tile.count(),1);assert.equal(await tile.isVisible(),true);}const after=page.locator('.zp-overview-tile').filter({hasText:'Trésorerie après dettes fournisseurs'});assert.match((await after.locator('strong').textContent()).replace(/\s/g,''),/^19000,00HTG$/);
  const eggTile=page.locator('.zp-overview-tile').filter({hasText:'Valeur commerciale du stock d’œufs'});assert.match((await eggTile.locator('strong').textContent()).replace(/\s/g,''),/^5400,00HTG$/);assert.match(await eggTile.textContent(),/9 caisses disponibles/);
  assert.equal(await page.locator('.erp-kpi-mark').count(),0,'No decorative marks');
