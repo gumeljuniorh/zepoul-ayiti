@@ -298,7 +298,7 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    extra.append(details('Évolution de l’activité',table([['period','Période'],['revenue_centimes','CA'],['accounted_expense_centimes','Dépenses'],['recorded_result_centimes','Résultat'],['eggs','Œufs'],['laying_rate','Taux de ponte']],data.trends)));
    const csv=el('a','Exporter les séries CSV');const download=new URL(report);download.searchParams.set('format','csv');csv.href=download.pathname+download.search;content.append(csv);
    const {attachReport}=await import('./statements.mjs');
-   if(!signal.aborted){attachReport(content,'dashboard',()=>directionModel(data));for(const d of content.querySelectorAll('details')){const title=d.querySelector('summary')?.textContent;if(detailStates.has(title))d.open=detailStates.get(title);}}
+   if(!signal.aborted){attachReport(content,'dashboard',()=>directionModel(data,permissions.has('investments.read')));for(const d of content.querySelectorAll('details')){const title=d.querySelector('summary')?.textContent;if(detailStates.has(title))d.open=detailStates.get(title);}}
   }catch{if(!signal.aborted)status.textContent=lastSuccess?'Actualisation impossible · dernières données affichées à '+clock.format(lastSuccess)+' (Haïti).':'Données indisponibles, période invalide ou accès non autorisé.';}finally{if(!signal.aborted)submit.disabled=false;}
  }
  form.addEventListener('submit',e=>{e.preventDefault();load();});
@@ -366,7 +366,7 @@ export function dashboardModel(data){
  return {title:'Rapport de direction',period:periodName(from,to),sections};
 }
 
-export async function directionModel(data){
+export async function directionModel(data,investments=false){
  const {from,to}=data.period;
  const get=async url=>{try{const r=await fetch(url,{credentials:'same-origin',cache:'no-store'});if(r.ok){const v=await r.json();if(v.success&&v.from===from&&v.to===to)return v}}catch{}return null};
  const url='/api/admin/finance?'+new URLSearchParams({section:'workspace',from,to});
@@ -421,5 +421,9 @@ export async function directionModel(data){
  const commercial=find('Activité');
  if(commercial.length)sections.splice(6,0,{headers:['Activité commerciale actuelle','Valeur'],widths:[341,167],right:1,rows:commercial});
  sections.push(...details);
+ if(investments){
+  try{const {directionTables}=await import('./investments-ui.mjs');for(const [title,rows] of await directionTables())table(title,rows)}
+  catch{table('Patrimoine et participations',[['Situation actuelle','Indisponible']])}
+ }
  return {...model,sections,status,costNote};
 }
