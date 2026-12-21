@@ -128,6 +128,19 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    }
    financialPosition.append(positionGrid,el('p','Le solde après dettes fournisseurs ne déduit pas les salaires, autres dettes ni les engagements non comptabilisés.'));
    overview.after(financialPosition);
+   const salaryAlert=el('section');salaryAlert.className='zp-admin-card zp-payroll-reminder';const pay=data.payroll_reminder;
+   if(pay?.show===true){
+    salaryAlert.setAttribute('role','status');
+    salaryAlert.append(el('h3','Rappel · Paie et salaires'));
+    if(pay.current_alert){const due=pay.due_day.split('-').reverse().join('/');const days=pay.days_until_due;
+     salaryAlert.append(el('p',days>0?'Échéance le '+due+' · Dans '+days+' jour'+(days===1?'':'s'):days===0?'Échéance aujourd’hui · '+due:'Échéance dépassée depuis '+(-days)+' jour'+(days===-1?'':'s')+' · '+due));
+     if(pay.recorded_count===0)salaryAlert.append(el('p','Aucun salaire enregistré pour ce mois. Préparer et vérifier la paie.'));
+     else salaryAlert.append(el('p',pay.unpaid_count+' salaire(s) à régler · '+format('outstanding_centimes',pay.outstanding_centimes)));
+    }
+    if(pay.prior_unpaid_count>0)salaryAlert.append(el('p','Salaires antérieurs non réglés : '+pay.prior_unpaid_count+' · '+format('prior_outstanding_centimes',pay.prior_outstanding_centimes)));
+    if(select&&modules?.has('finance')){const b=el('button','Consulter la paie');b.type='button';b.onclick=()=>select('finance',{auditTab:'payroll'});salaryAlert.append(b);}
+    content.prepend(salaryAlert);
+   }
    const liabilities=el('section');liabilities.className='zp-dashboard-liabilities';liabilities.append(el('h3','Créances et dettes'));const liabilitiesGrid=el('div');liabilitiesGrid.className='zp-pilotage-grid zp-depot-metrics';liabilitiesGrid.append(makeMetric('Dettes fournisseurs',format('supplier_debt_centimes',current.supplier_debt_centimes),'Solde du compte 201 · tous achats à crédit, moins règlements','finance'),makeMetric('Créances clients',format('outstanding_centimes',current.outstanding_centimes),'Solde actuel · indépendant de la période','finance'));liabilities.append(liabilitiesGrid);
    if(procurement&&Number.isSafeInteger(current.supplier_debt_centimes)&&current.supplier_debt_centimes>0){
     const open=[...(procurement.lots||[]).map(x=>({...x,paymentAction:'payment'})),...(procurement.flockPurchases||[]).map(x=>({...x,item_name:x.quantity+' poules · '+x.breed,paymentAction:'flock-payment'}))].filter(x=>Number.isSafeInteger(x.payable_centimes)&&x.payable_centimes>0);
@@ -176,7 +189,7 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    overview.after(periodSection,liabilities,currentSection);
    if(warnings.children.length){const controlsDetail=details('Contrôles à traiter',warnings);currentSection.after(controlsDetail);}
    const extra=details('Autres informations et rapports');
-   for(const node of [...content.children])if(node!==overview&&node!==periodSection&&node!==liabilities&&node!==currentSection&&node.tagName!=='DETAILS')extra.append(node);
+   for(const node of [...content.children])if(node!==overview&&node!==periodSection&&node!==liabilities&&node!==currentSection&&node!==financialPosition&&node!==salaryAlert&&node.tagName!=='DETAILS')extra.append(node);
    content.append(extra);
    extra.append(details('Rentabilité et investissement · détail',profitabilityPanel(data)));if(data.commercial){extra.append(details('Activité commerciale · situation actuelle',cards([['completed_sales_centimes','Ventes réalisées · période'],['unpaid_order_centimes','Reste à encaisser'],['paid_pending_release_centimes','Payé · remise en attente'],['pending_release_caisses','Caisses à remettre']],data.commercial)));extra.append(details('Suivi commercial · période sélectionnée',list({issued_invoice_centimes:'Factures émises',issued_invoice_count:'Nombre de factures',confirmed_order_count:'Commandes confirmées ou remises',completed_sales_count:'Ventes intégralement remises',completed_sales_centimes:'Montant des ventes réalisées',released_caisses:'Caisses remises',pending_recognition_centimes:'Ventes remises · comptabilisation en attente'},data.commercial)));}
    const originalCharts=visualCharts(data.trends,daily);const mainCharts=el('div');mainCharts.className='zp-overview-charts';const rate=originalCharts.lastElementChild;mainCharts.append(productionSalesChart(data.trends),rate);extra.append(mainCharts);const graphs=details('Graphiques et tendances',originalCharts);graphs.classList.add('zp-unified-charts');graphs.open=false;extra.append(graphs);extra.append(details('Tous les indicateurs de la période',list(metricLabels,data.metrics)),list({available_loose_eggs:currentLabels.available_loose_eggs},{available_loose_eggs:Number.isSafeInteger(data.current?.available_eggs)&&data.current.available_eggs>=0?data.current.available_eggs%30:null}),details('Détail du stock et des créances',list(Object.fromEntries(Object.entries(currentLabels).filter(([key])=>key!=='available_loose_eggs')),data.current)));
