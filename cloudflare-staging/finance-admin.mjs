@@ -29,7 +29,7 @@ export async function renderFinance(root,{getWriteHeaders,isDirector=false,focus
  }
  table('Trésorerie par canal',[['Compte',r=>r.name],['Solde comptabilisé',r=>money(r.balance_centimes)]],data.treasury);
  if(Array.isArray(data.treasury)&&data.treasury.length&&data.treasury.every(r=>Number.isSafeInteger(r.balance_centimes)))section.append(node('p','Trésorerie consolidée : '+money(data.treasury.reduce((sum,r)=>sum+r.balance_centimes,0))));
- table('Résultats mensuels',[['Période',r=>r.period],['Revenus',r=>money(r.revenue_centimes)],['Charges',r=>money(r.expense_centimes)],['Résultat',r=>money(r.recorded_result_centimes)]],data.monthly);
+ table('Résultats mensuels',[['Période',r=>r.period],['Revenus',r=>money(r.revenue_centimes)],['Dépenses',r=>money(r.expense_centimes)],['Résultat',r=>money(r.recorded_result_centimes)]],data.monthly);
  table('Affectations trimestrielles',[['Période',r=>r.period],['Réserve',r=>money(r.reserve_centimes)],['Dividende maximal',r=>money(r.maximum_dividend_centimes)],['Rapprochement',r=>r.reconciled===1?'Conforme':'À revoir']],data.allocations);
  const preview=document.createElement('section');section.append(preview);
  const previewForm=document.createElement('form'),quarter=document.createElement('input'),quarterLabel=node('label','Trimestre (AAAA-Q1 à AAAA-Q4)'),previewButton=node('button','Consulter'),previewReport=document.createElement('section');

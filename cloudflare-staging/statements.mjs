@@ -1,5 +1,5 @@
 const names={balance:"Bilan comptable",income:"Compte de résultat",trial:"Balance générale"};
-const labels={assets_centimes:"Actif",liabilities_centimes:"Passif",equity_including_result_centimes:"Capitaux propres, résultat inclus",revenue_centimes:"Produits",expense_centimes:"Charges",result_centimes:"Résultat",code:"Compte",name:"Libellé",kind:"Nature",debit_centimes:"Débit",credit_centimes:"Crédit"};
+const labels={assets_centimes:"Actif",liabilities_centimes:"Passif",equity_including_result_centimes:"Capitaux propres, résultat inclus",revenue_centimes:"Produits",expense_centimes:"Dépenses",result_centimes:"Résultat",code:"Compte",name:"Libellé",kind:"Nature",debit_centimes:"Débit",credit_centimes:"Crédit"};
 const money=new Intl.NumberFormat("fr-HT",{style:"currency",currency:"HTG"});
 export async function renderStatement(container,report){
  if(!Object.hasOwn(names,report))throw Error("invalid report");
@@ -118,32 +118,9 @@ export async function reportPdf({title,period,sections,wide=false}){
  }
  next();
  const show=v=>v==='Non disponible'?'n.d.':String(v).replace(/\s+/g,' ').trim();
- if(title==='Rapport de direction'){
-  const compact=(section,x,top)=>{
-   text(section.headers[0],x,top,11,bold,navy);line(top-7,x,x+237);
-   let pos=top-23;
-   for(const [label,v] of section.rows){
-    const value=show(v),limit=226-normal.widthOfTextAtSize(value,9.5);
-    if(limit<60)throw Error('Montant trop long');
-    let current='';
-    for(const word of label.split(' ')){
-     const test=(current+' '+word).trim();
-     if(normal.widthOfTextAtSize(test,9.3)>limit){text(current,x,pos,9.3);pos-=11;current=word}
-     else current=test;
-    }
-    text(current,x,pos,9.3);text(value,x+237,pos,9.5,normal,ink,true);pos-=16;
-   }
-   return pos-13;
-  };
-  const [finance,commerce,production,stock,controls]=sections;
-  const left=compact(production,58,compact(commerce,58,compact(finance,58,y)));
-  const right=compact({...controls,headers:['Contrôles comptables']},317,compact({...stock,headers:['Stock, valorisation et créances']},317,y));
-  y=Math.min(left,right);
-  if(y<122)throw Error('Le rapport de direction dépasse la zone imprimable.');
-  text('Stock et créances à la date de consultation, hors filtre de période.',58,y,8.5,normal,gray);
-  text('Coût moyen pondéré des mouvements validés. Les mouvements non valorisés sont exclus de la valeur comptabilisée.',58,y-13,8.5,normal,gray);y-=32;
- }
- for(const section of sections.slice(title==='Rapport de direction'?5:0)){
+ // Dashboard sections vary with the period and available controls.
+ // Paginate each named section without assuming a fixed position.
+ for(const section of sections){
   const {headers,right,rows,total}=section,widths=section.widths.map(v=>v*contentWidth/508);
   const prepare=(cells,kind)=>{
    const font=kind==='row'?normal:bold;

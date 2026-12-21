@@ -128,7 +128,7 @@ function sectionTasks(root,modules,permissions,select,director,onDispose){
    const row=d.records[0];if(!row)return;
    const fmt=x=>Number.isFinite(x)?(x/100).toFixed(2)+' HTG':'Données insuffisantes';
    values.push(['Aliments consommés · '+row.day,fmt(row.feed_cost)],['Coût enregistré par œuf · '+row.day,fmt(row.recorded_cost_per_egg_centimes)],['Coût enregistré par caisse · '+row.day,fmt(row.recorded_cost_per_carton_centimes)]);
-   warnings.push('Coûts partiels sur charges et consommations enregistrées, hors ventilation des charges indirectes.');
+   warnings.push('Coûts partiels sur dépenses et consommations enregistrées, hors ventilation des dépenses indirectes.');
   });
   if(director)read('issue-documents','order-cash?review=documents',d=>{
    let closed=0;
@@ -165,7 +165,7 @@ function sectionTasks(root,modules,permissions,select,director,onDispose){
   });
   read('dashboard','dashboard?from='+day+'&to='+day+'&group=day',d=>{
    if(d.scope!=='selected_period'||d.period?.from!==day||d.period?.to!==day)throw Error();
-   values.push(['Ventes du jour',money(d.metrics.revenue_centimes)],['Charges',money(d.metrics.accounted_expense_centimes)],['Résultat provisoire',money(d.metrics.recorded_result_centimes)]);
+   values.push(['Ventes du jour',money(d.metrics.revenue_centimes)],['Dépenses',money(d.metrics.accounted_expense_centimes)],['Résultat provisoire',money(d.metrics.recorded_result_centimes)]);
    if(d.controls?.pending_postings||d.controls?.journal_difference_centimes||d.controls?.unvalued_movements)task(0,'Écritures ou mouvements à contrôler','dashboard');
   });
   const farmKey=modules.has('farm-depot')?'farm-depot':'farm-inputs';
