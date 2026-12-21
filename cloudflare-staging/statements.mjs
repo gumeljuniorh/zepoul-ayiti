@@ -104,14 +104,23 @@ export async function reportPdf({title,period,sections,wide=false,status,costNot
  function line(top,x=58,end=rightEdge,color=rule,thickness=.45){
   page.drawLine({start:{x,y:top},end:{x:end,y:top},color,thickness});
  }
- const serif=direction?await pdf.embedFont(StandardFonts.TimesRoman):normal;
- const cream=rgb(.972,.965,.935),white=rgb(1,1,1),mist=rgb(.935,.952,.964);
+ const serif=await pdf.embedFont(StandardFonts.TimesRomanBold);
+ function center(s,z,size,face=serif,color=navy){
+  const width=face.widthOfTextAtSize(s,size);
+  const scale=Math.min(1,contentWidth/width);
+  text(s,(pageWidth-width*scale)/2,z,size*scale,face,color);
+ }
+ function footer(z){
+  line(z+15,58,rightEdge,rule,.65);line(z+15,58,101,gold,2);
+  const name='GL Zepoul Peyi',location='  |  Port-de-Paix, Haïti';
+  const w=bold.widthOfTextAtSize(name,9),x=(pageWidth-w-normal.widthOfTextAtSize(location,9))/2;
+  text(name,x,z,9,bold,gray);text(location,x+w,z,9,normal,gray);
+ }
  const show=v=>!direction?(v==='Non disponible'?'n.d.':String(v).replace(/\s+/g,' ').trim()):String(v).replace(/Non disponible/g,'n.d.').replace(/(\d{4})-(\d\d)-(\d\d)/g,'$3/$2/$1').replace(/\s+/g,' ').trim();
  function fit(v,x,top,w,size,font=bold,color=navy,right=false){
   const s=show(v);
   text(s,x,top,Math.min(size,w*size/Math.max(1,font.widthOfTextAtSize(s,size))),font,color,right);
  }
- function box(x,top,width,height,color){page.drawRectangle({x,y:top-height,width,height,color})}
  function wrap(s,w,size,font=normal){
   const lines=[''];
   for(const word of show(s).split(' ')){
@@ -122,23 +131,22 @@ export async function reportPdf({title,period,sections,wide=false,status,costNot
   return lines;
  }
  function masthead(first){
-  page.drawImage(logo,{x:48,y:763,width:44,height:44});
-  text('GL ZEPOUL PEYI',104,788,13,bold,navy);text('ZEPOUL AYITI',104,772,9,bold,gray);
-  ['Port-de-Paix, Nord-Ouest, Haïti','commercial@zepoulayiti.com','www.zepoulayiti.com'].forEach((s,i)=>text(s,547,796-12*i,8.4,normal,gray,true));
-  box(0,746,pageWidth,first?106:83,navy);
-  box(48,746,56,3,gold);
-  text(first?'SYNTHÈSE DE DIRECTION':'RAPPORT DE DIRECTION    /    '+String(pdf.getPageCount()).padStart(2,'0'),48,723,8.5,bold,white);
-  text('MONTANTS EN HTG',547,723,8,bold,white,true);
-  fit(heading,48,first?684:686,499,first?34:26,serif,white);
-  if(first)text(period,48,657,11,normal,white);
-  else text(period,48,643,9,normal,gray);
-  text('Édité le '+issued,547,first?657:643,8.5,normal,first?white:gray,true);
-  y=622;
-  line(82,48,547,navy,.65);
-  text((isProduction?'':'DOCUMENT DE TEST    /    ')+'CONFIDENTIEL    /    État provisoire non certifié',48,67,8,bold,navy);
-  text('n.d. = non disponible',547,67,8,normal,gray,true);
-  text(reference,48,52,7.5,normal,gray);
-  text('SHA-256 des données jointes    '+hash,48,37,7,normal,gray);
+  page.drawImage(logo,{x:58,y:751,width:50,height:50});
+  text('GL ZEPOUL PEYI',120,787,14,bold,navy);
+  text('ZEPOUL AYITI',120,771,9,bold,navy);
+  text('Production et commercialisation d’œufs',120,756,8.5,normal,gray);
+  ['Port-de-Paix, Nord-Ouest, Haïti','commercial@zepoulayiti.com','www.zepoulayiti.com'].forEach((s,i)=>text(s,rightEdge,787-15*i,8.7,normal,gray,true));
+  line(735,58,rightEdge,navy,.7);line(735,58,111,gold,2);
+  center(heading.toLocaleUpperCase('fr'),701,first?19:16);
+  center(first?'Synthèse de direction':'Rapport de direction',683,10,normal,gray);
+  text(period,58,660,9.5,bold,ink);text('Édité le '+issued+'   |   HTG',rightEdge,660,8.7,normal,gray,true);
+  y=635;
+  line(95);
+  text((isProduction?'':'DOCUMENT DE TEST   ·   ')+'CONFIDENTIEL   ·   État provisoire non certifié',58,81,8,bold,navy);
+  text('n.d. = non disponible',rightEdge,81,8,normal,gray,true);
+  text(reference,58,67,7.5,normal,gray);
+  text('SHA-256 des données jointes    '+hash,58,54,7,normal,gray);
+  footer(26);
  }
  function directionPages(){
   const used=new Set();
@@ -150,68 +158,65 @@ export async function reportPdf({title,period,sections,wide=false,status,costNot
   const summary=take('Synthèse'),funds=take('Financement'),assets=take('Patrimoine');
   const costs=take('Engagements'),profit=take('Performance'),cash=take('Trésorerie'),flows=take('Mouvements'),sales=take('Activité');
   const farm=take('Production'),stock=take('Stocks'),checks=take('Contrôles'),alerts=take('Observation');
-  const val=(rows,prefix)=>rows.find(r=>r[0].startsWith(prefix))?.[1]??'n.d.';
-  const v=prefix=>val(summary,prefix);
-  function highlight(labels,top){
-   labels.forEach(([label,value],i)=>{
-    const x=48+i*171;
-    text(label,x,top,9,bold,gray);fit(value,x,top-26,151,21,serif);
-    line(top-38,x,x+155,rule);
-   });
-  }
-  function ledger(label,rows,x,top,w=237,step=18){
-   if(!rows.length)return top;
-   fit(label,x,top,w,15,serif);
-   line(top-8,x,x+w,navy,.7);let cursor=top-8;
-   for(const [key,value] of rows){
-    const width=Math.max(50,Math.min(w*.47,bold.widthOfTextAtSize(show(value),9.4)+10));
-    const lines=wrap(key,w-width,9.3);
-    lines.forEach((s,i)=>fit(s,x,cursor-step*.69-i*11,w-width,9.3,normal,ink));
-    fit(value,x+w,cursor-step*.69,width-5,9.4,bold,navy,true);
-    cursor-=step+(lines.length-1)*11;line(cursor,x,x+w);
-   }
-   return cursor-25;
-  }
-  highlight([['Chiffre d’affaires',v('Chiffre')],['Achats et dépenses engagés',v('Achats')],['Production de la période',v('Production')]],604);
-  box(48,543,499,81,cream);box(48,543,3,81,gold);
-  fit(status,63,518,285,19,serif);
-  if(show(v('Résultat'))!=='n.d.')fit(v('Résultat')+' HTG',531,518,175,16,bold,navy,true);
-  const note=costNote||(alerts.length?'Des contrôles restent à effectuer avant la clôture. Les observations et les mesures proposées figurent dans la section consacrée aux contrôles.':show(v('Résultat'))==='n.d.'?'Les informations disponibles ne permettent pas encore de déterminer le résultat de la période.':'Ce résultat repose sur les écritures de la période. La clôture comptable permettra de le confirmer.');
-  wrap(note,465,10.5).forEach((s,i)=>text(s,63,496-i*14,10.5,normal,ink));
-  const left=ledger('Trésorerie et tiers',summary.slice(3,6).concat(funds.filter(r=>r[0].includes('Dettes'))),48,427,237,21);
-  const right=ledger('Investissements à ce jour',summary.slice(6,8).concat(funds.filter(r=>!r[0].includes('Dettes'))),310,427,237,21);
-  const low=Math.min(left,right);
-  if(assets.length)ledger('Patrimoine comptable provisoire',assets,48,low,499,20);
-  else{
-   text('Production et disponibilité',48,low,16,serif,navy);
-   highlight([['Rejets de la période',v('Rejets')],['Œufs disponibles',val(stock,'Œufs disponibles')],['Caisses complètes',val(stock,'Caisses complètes')]],low-24);
-  }
-  if(assets.length)fit('Rejets de la période    '+show(v('Rejets')),48,185,236,9,normal,gray);
-  heading='Finance et trésorerie';next();
-  highlight([['Flux clients net',val(flows,'Flux clients')],['Paiements hors transferts',val(flows,'Paiements')],['Trésorerie à la clôture',v('Trésorerie')]],607);
-  let l=ledger('Résultats de la période',profit,48,539);
-  l=ledger('Achats et dépenses',costs,48,l);
-  let r=ledger(show(summary[3][0]),cash,310,539,237,17);
-  r=ledger('Mouvements de la période',flows,310,r,237,17);
-  r=ledger('Activité commerciale',sales,310,r,237,17);
 
+
+  function ledger(label,rows,step=18){
+   if(!rows.length)return;
+   const heading=()=>{text(label,58,y,12,serif,navy);line(y-5,58,rightEdge,navy,.6);y-=6;};
+   if(y-6-step*Math.min(2,rows.length)<101)next();
+   heading();
+   for(const [key,value] of rows){
+    if(y-step<100){next();heading()}
+    const emphasis=/^(Bénéfice|Perte|Résultat|Disponibilités|Total des achats|Valeur nette comptable|Flux clients net|Valeur comptabilisée des stocks)/.test(key);
+    const size=step>=18?10:9.4,face=emphasis?bold:normal;
+    const width=Math.max(90,face.widthOfTextAtSize(show(value),size)+12);
+    fit(key,61,y-step*.71,contentWidth-width-6,size,face,ink);
+    fit(value,rightEdge-3,y-step*.71,width-9,size,face,ink,true);
+    y-=step;line(y,58,rightEdge,rule,.32);
+   }
+   y-=step>=18?17:12;
+  }
+  ledger('I.   Activité de la période',[summary[0],summary[1],summary[8],summary[9],[status,summary[2][1]]],19);
+  const note=costNote||(alerts.length?'Des contrôles restent à effectuer avant la clôture. Voir les observations en fin de rapport.':show(summary[2][1])==='n.d.'?'Les informations disponibles ne permettent pas encore de déterminer le résultat de la période.':'Ce résultat repose sur les écritures de la période. La clôture comptable permettra de le confirmer.');
+  wrap(note,contentWidth-6,10).forEach(s=>{text(s,61,y,10,normal,ink);y-=14;});
+  y-=10;
+  ledger('II.   Trésorerie et engagements',summary.slice(3,6).concat(funds.filter(r=>r[0].includes('Dettes'))),19);
+  ledger('III.   Investissements et financement',summary.slice(6,8).concat(funds.filter(r=>!r[0].includes('Dettes'))),19);
+  ledger('IV.   Patrimoine comptable provisoire',assets,19);
+  heading='Finance et trésorerie';next();
+  ledger('I.   Résultats de la période',profit,15);
+  ledger('II.   Achats et dépenses engagés',costs,15);
+  ledger('III.   '+show(summary[3][0]),cash,15);
+  ledger('IV.   Mouvements de la période',flows,15);
   heading='Production, stocks et contrôles';next();
-  highlight([['Poules à la clôture',val(farm,'Poules')],['Taux de ponte pondéré',val(farm,'Taux')],['Aliments consommés (kg)',val(farm,'Aliments')]],607);
-  l=ledger('Élevage et alimentation',farm,48,539,237,16);
-  l=ledger('Contrôles à ce jour',checks,48,l,237,16);
-  r=ledger('Stocks à ce jour',stock,310,539,237,16);
-  y=Math.min(l,r);
+  ledger('I.   Production et alimentation',farm,14);
+  ledger('II.   Stocks à la date d’édition',stock,14);
+  const pair=(label,rows,x,w)=>{
+   if(!rows.length)return 0;
+   text(label,x,y,11.5,serif,navy);line(y-5,x,x+w,navy,.6);
+   let z=y-6;
+   for(const [key,value] of rows){
+    const column=Math.max(45,Math.min(105,bold.widthOfTextAtSize(show(value),9)+8));
+    const lines=wrap(key,w-column-4,9);
+    lines.forEach((s,i)=>fit(s,x+2,z-11-i*10,w-column-4,9,normal,ink));
+    fit(value,x+w-2,z-11,column-5,9,bold,ink,true);
+    z-=15+10*(lines.length-1);line(z,x,x+w);
+   }
+   return y-z;
+  };
+  if(sales.length)y-=Math.max(pair('III.   Suivi des ventes',sales,58,230),pair('IV.   Contrôles comptables',checks,307,230))+10;
+  else ledger('III.   Contrôles comptables',checks,15);
   if(alerts.length){
-   const items=alerts.map(([a,b])=>[wrap(a,219,9),wrap(b,246,9)]);
+   const items=alerts.map(([a,b])=>[wrap(a,219,9),wrap(b,242,9)]);
    const high=rows=>Math.max(...rows.map(col=>col.length))*11+9;
-   if(y-22-items.reduce((n,row)=>n+high(row),0)<90&&items.length<=4){heading='Points à régulariser';next()}
+   if(y-22-items.reduce((n,row)=>n+high(row),0)<101&&items.length<=4){heading='Points à régulariser';next()}
    for(const [i,row] of items.entries()){
-    if(y-high(row)-(i?0:22)<90){heading='Points à régulariser';next()}
-    if(!i||y===622){
-     box(48,y,499,22,mist);text('Observations',56,y-15,10,bold,navy);text(costNote?'Suivi du calcul':'Actions proposées',290,y-15,10,bold,navy);y-=22;
+    if(y-high(row)-(i?0:22)<101){heading='Points à régulariser';next()}
+    if(!i||y===635){
+     line(y,58,rightEdge,navy,.6);text('Observations',60,y-15,10,bold,navy);text(costNote?'Suivi du calcul':'Actions proposées',290,y-15,10,bold,navy);y-=22;
     }
-    row.forEach((col,j)=>col.forEach((s,k)=>fit(s,j?290:56,y-13-11*k,j?246:219,9,normal,ink)));
-    y-=high(row);line(y,48,547);
+    row.forEach((col,j)=>col.forEach((s,k)=>fit(s,j?290:60,y-13-11*k,j?242:219,9,normal,ink)));
+    y-=high(row);line(y);
    }
   }
   return sections.filter(s=>!used.has(s));
@@ -227,7 +232,7 @@ export async function reportPdf({title,period,sections,wide=false,status,costNot
    text('Production et commercialisation d’œufs',120,698,8.5,normal,gray);
    ['Port-de-Paix, Nord-Ouest, Haïti','commercial@zepoulayiti.com','www.zepoulayiti.com'].forEach((v,i)=>text(v,rightEdge,727-i*14,8.5,normal,gray,true));
    line(681,58,rightEdge,navy,.7);line(681,58,108,gold,1.65);
-   text(title,58,651,17,bold,navy);
+   center(title.toLocaleUpperCase('fr'),651,17);
    text(period,58,631);text('Édité le '+date,rightEdge,631,9,normal,gray,true);
    text('Montants en HTG',rightEdge,617,9,normal,gray,true);y=601;
   }else{
@@ -236,7 +241,7 @@ export async function reportPdf({title,period,sections,wide=false,status,costNot
   }
   text(isProduction?'État provisoire non certifié':'État provisoire non certifié  ·  DOCUMENT DE TEST',58,71,8.5,normal,gray);
   if(missing)text('n.d. = donnée indisponible',rightEdge,71,8.5,normal,gray,true);
-  line(58);line(58,58,101,gold,1.6);text('GL ZEPOUL PEYI   |   Port-de-Paix, Haïti',58,40,8.5,bold,navy);
+  footer(40);
  }
  next();
  const remainingSections=direction?directionPages():sections;
@@ -276,10 +281,10 @@ export async function reportPdf({title,period,sections,wide=false,status,costNot
 
   const head=prepare(headers,'head'),body=rows.map(row=>prepare(
    direction&&headers[0]==='Classification'&&row[0]==='operating'?['Exploitation',...row.slice(1)]:row,'row'));
-  if(direction&&y<622&&y-104<head.height+body.reduce((h,b)=>h+b.height,0))next();
+  if(direction&&y<635&&y-104<head.height+body.reduce((h,b)=>h+b.height,0))next();
   if(total)body.push(prepare(total,'total'));
   let index=0;
-  const fullCapacity=(direction?622-104:695-94)-head.height;
+  const fullCapacity=(direction?635-104:695-94)-head.height;
   while(index<body.length){
    let room=y-(direction?104:94)-head.height,end=index;
    while(end<body.length&&body[end].height<=room){room-=body[end].height;end++}
@@ -293,7 +298,7 @@ export async function reportPdf({title,period,sections,wide=false,status,costNot
    }
    if(end<body.length&&body.length-end<4&&end-index>=7)end=Math.max(index+2,body.length-4);
    if(end===index||end-index===1&&body.length-index>1&&y<695){
-    if(y===695||direction&&y>=622)throw Error('Ligne trop longue');
+    if(y===695||direction&&y>=635)throw Error('Ligne trop longue');
     next();continue;
    }
    draw(head);while(index<end)draw(body[index++]);
@@ -309,10 +314,10 @@ export async function reportPdf({title,period,sections,wide=false,status,costNot
    const begin=c;while(c<size&&qr.isDark(r,c))c++;
    path+='M'+begin+' '+r+'H'+c+'V'+(r+1)+'H'+begin+'Z';
   }
-  first.drawSvgPath(path,{x:rightEdge-55,y:162,scale:unit,color:rgb(0,0,0)});
-  page=first;line(124,58,245);text('Signature et cachet de la Direction',58,110,8,normal,gray);
-  text('Référence et empreinte',rightEdge-66,130,7.5,normal,gray,true);
+  first.drawSvgPath(path,{x:rightEdge-55,y:168,scale:unit,color:rgb(0,0,0)});
+  page=first;line(127,58,245);text('Signature et cachet de la Direction',58,113,8,normal,gray);
+  text('Référence et empreinte des données',rightEdge-66,130,7.5,normal,gray,true);
  }
- pdf.getPages().forEach((p,i)=>{page=p;text('Page '+(i+1)+' / '+pdf.getPageCount(),rightEdge,direction?52:40,8.5,normal,gray,true)});
+ pdf.getPages().forEach((p,i)=>{page=p;text('Page '+(i+1)+' / '+pdf.getPageCount(),rightEdge,direction?26:40,8.5,normal,gray,true)});
  return pdf.save();
 }
