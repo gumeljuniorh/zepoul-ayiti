@@ -905,11 +905,20 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
  #erp .dashboard-report.zp-dashboard-v2>form{padding:10px 12px;margin-bottom:14px;gap:8px;border-radius:9px}
  #erp .dashboard-report.zp-dashboard-v2>form :is(input,select,button){min-height:40px}
  #erp .dashboard-report.zp-dashboard-v2 .zp-overview-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;min-width:0}
- #erp .dashboard-report.zp-dashboard-v2 .zp-overview-tile{--tile-ink:#17613c;--tile-bg:#edf9f1;--tile-icon:#c3ecd2;position:relative;isolation:isolate;display:grid;grid-template-columns:44px minmax(0,1fr);align-items:start;gap:12px;padding:18px 14px;min-width:0;min-height:124px;border:1px solid #dce5df;border-radius:14px;background:var(--tile-bg);box-shadow:0 2px 6px #182d2110;overflow:hidden}
- #erp .dashboard-report.zp-dashboard-v2 .zp-overview-tile[data-tone=amber]{--tile-ink:#9c4a0c;--tile-bg:#fff3e8;--tile-icon:#ffdfbe}
- #erp .dashboard-report.zp-dashboard-v2 .zp-overview-tile[data-tone=blue]{--tile-ink:#205b99;--tile-bg:#eef5fe;--tile-icon:#d1e4ff}
- #erp .dashboard-report.zp-dashboard-v2 .zp-overview-tile[data-tone=violet]{--tile-ink:#6943a4;--tile-bg:#f4effe;--tile-icon:#e3d6fa}
- #erp .dashboard-report.zp-dashboard-v2 .zp-overview-tile:after{content:"";position:absolute;z-index:-1;right:-18px;bottom:-29px;width:105px;height:65px;border-radius:62% 40% 0 0;background:var(--tile-icon);opacity:.65;transform:rotate(-12deg)}
+ /* One screen palette for the overview and every dashboard card grid. */
+ #erp .dashboard-report.zp-dashboard-v2 :is(.zp-overview-tile,:is(.zp-pilotage-grid>.zp-pilotage-metric,.erp-kpis>article):nth-child(4n+1),.zp-dashboard-sales-chart){--tile-ink:#17613c;--tile-bg:#edf9f1;--tile-icon:#c3ecd2;}
+ #erp .dashboard-report.zp-dashboard-v2 :is(.zp-overview-tile[data-tone=amber],:is(.zp-pilotage-grid>.zp-pilotage-metric,.erp-kpis>article):nth-child(4n+2),.zp-payroll-reminder,.zp-dashboard-laying-chart){--tile-ink:#9c4a0c;--tile-bg:#fff3e8;--tile-icon:#ffdfbe}
+ #erp .dashboard-report.zp-dashboard-v2 :is(.zp-overview-tile[data-tone=blue],:is(.zp-pilotage-grid>.zp-pilotage-metric,.erp-kpis>article):nth-child(4n+3),.zp-overview-combined-chart){--tile-ink:#205b99;--tile-bg:#eef5fe;--tile-icon:#d1e4ff}
+ #erp .dashboard-report.zp-dashboard-v2 :is(.zp-overview-tile[data-tone=violet],:is(.zp-pilotage-grid>.zp-pilotage-metric,.erp-kpis>article):nth-child(4n+4)){--tile-ink:#6943a4;--tile-bg:#f4effe;--tile-icon:#e3d6fa}
+ #erp .dashboard-report.zp-dashboard-v2 .zp-overview-tile{position:relative;isolation:isolate;display:grid;grid-template-columns:44px minmax(0,1fr);align-items:start;gap:12px;padding:18px 14px;min-width:0;min-height:124px;border:1px solid #dce5df;border-radius:14px;background:var(--tile-bg);box-shadow:0 2px 6px #182d2110;overflow:hidden}
+ #erp .dashboard-report.zp-dashboard-v2 :is(.zp-pilotage-grid>.zp-pilotage-metric,.erp-kpis>article){position:relative;isolation:isolate;overflow:hidden;border-radius:14px;background:var(--tile-bg);border-color:#dce5df;box-shadow:0 2px 6px #182d2110}
+ #erp .dashboard-report.zp-dashboard-v2 :is(.zp-overview-tile,.zp-pilotage-metric,.erp-kpis>article):after{pointer-events:none;content:"";position:absolute;z-index:-1;right:-18px;bottom:-29px;width:105px;height:65px;border-radius:62% 40% 0 0;background:var(--tile-icon);opacity:.65;transform:rotate(-12deg)}
+ #erp .dashboard-report.zp-dashboard-v2 :is(.zp-pilotage-grid>.zp-pilotage-metric,.erp-kpis>article)>p{color:#26392d}
+ #erp .dashboard-report.zp-dashboard-v2 :is(.zp-pilotage-grid>.zp-pilotage-metric,.erp-kpis>article)>strong{color:#14231b}
+ #erp .dashboard-report.zp-dashboard-v2 :is(.zp-pilotage-grid>.zp-pilotage-metric,.erp-kpis>article)>:is(small,button,button:hover){color:var(--tile-ink)}
+ #erp .dashboard-report.zp-dashboard-v2 :is(.zp-pilotage-grid>.zp-pilotage-metric,.erp-kpis>article)>button{border-top-color:var(--tile-icon)}
+ #erp .dashboard-report.zp-dashboard-v2 :is(.zp-pilotage-grid>.zp-pilotage-metric,.erp-kpis>article)>button:focus-visible{outline-color:var(--tile-ink)}
+ #erp .dashboard-report.zp-dashboard-v2 :is(.zp-pilotage-grid>.zp-pilotage-metric,.erp-kpis>article)>.zp-dashboard-metric-tag{color:var(--tile-ink);background:var(--tile-icon)}
  #erp .dashboard-report.zp-dashboard-v2 .zp-overview-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--tile-icon);color:var(--tile-ink)}
  #erp .dashboard-report.zp-dashboard-v2 .zp-overview-icon svg{width:24px;height:24px}
  #erp .dashboard-report.zp-dashboard-v2 .zp-overview-tile>div{min-width:0}
@@ -918,6 +927,7 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
  #erp .dashboard-report.zp-dashboard-v2 .zp-overview-tile small{display:block;color:var(--tile-ink);font-weight:600;font-size:.7rem;line-height:1.4;margin-top:8px;overflow-wrap:anywhere}
  #erp .dashboard-report.zp-dashboard-v2 .zp-overview-charts{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;align-items:stretch;min-width:0}
  #erp .dashboard-report.zp-dashboard-v2 .zp-overview-charts>.erp-chart-card{border-radius:14px;box-shadow:0 2px 8px #182d2110;min-width:0;padding:18px;background:#fff}
+ #erp .dashboard-report.zp-dashboard-v2 :is(.zp-overview-charts>.erp-chart-card,.erp-chart-grid>.erp-chart-card,.zp-payroll-reminder){background:var(--tile-bg);border-radius:14px}
  #erp .dashboard-report.zp-dashboard-v2 .zp-overview-charts>.erp-chart-card h3{font-size:clamp(.95rem,1.35vw,1.12rem);font-weight:700;margin:0 0 12px;color:#16281e}
  #erp .dashboard-report.zp-dashboard-v2 .zp-overview-combined-chart svg{width:100%;height:auto;max-height:none}
  #erp .dashboard-report.zp-dashboard-v2 .zp-dashboard-laying-chart{display:flex;flex-direction:column;align-items:center;justify-content:flex-start}

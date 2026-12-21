@@ -22,6 +22,20 @@ test('dashboard remainder and print presentation in Chromium',async()=>{
  await page.goto('https://erp-staging.zepoulayiti.com/erp');
  const remainder=page.locator('dt').filter({hasText:'Œufs disponibles hors caisse complète'}).locator('xpath=following-sibling::dd[1]');
  await page.locator('.zp-overview-tiles').waitFor();
+ // Compare with the actual overview colors, including cards inside closed details.
+ for(const width of [1366,375]){
+  await page.setViewportSize({width,height:812});
+  const {tones,checked,missed}=await page.evaluate(()=>{
+   const root=document.querySelector('#erp .dashboard-report.zp-dashboard-v2');
+   const bg=element=>getComputedStyle(element).backgroundColor;
+   const tones=[...new Set([...root.querySelectorAll('.zp-overview-tile')].map(bg))];
+   const cards=[...root.querySelectorAll('.zp-pilotage-metric,.erp-kpis>article,.erp-chart-card,.zp-payroll-reminder')];
+   return {tones,checked:cards.length,missed:cards.filter(card=>!tones.includes(bg(card))).map(card=>card.textContent.slice(0,40))};
+  });
+  assert.equal(tones.length,4);
+  assert.ok(checked>10);
+  assert.deepEqual(missed,[],`Uncolored dashboard cards at ${width}px`);
+ }
  const extra=page.getByText('Autres informations et rapports',{exact:true});assert.equal(await extra.locator('..').getAttribute('open'),null);
  const salary=page.locator('.zp-payroll-reminder');await salary.waitFor();assert.equal(await salary.isVisible(),true);assert.match(await salary.textContent(),/Dans 5 jours/);assert.match((await salary.textContent()).replace(/\s/g,''),/30000,00HTG/);
  const coverage=page.locator('.zp-business-coverage');await coverage.waitFor();assert.equal(await coverage.isVisible(),true);assert.match(await coverage.textContent(),/Première date de bénéfice net : 05\/12\/2026/);assert.match(await coverage.textContent(),/Première date de couverture excédentaire : 06\/12\/2026/);
