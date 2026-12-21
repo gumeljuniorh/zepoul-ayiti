@@ -97,6 +97,30 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    content.replaceChildren();
    const current=data.current||{},metrics=data.metrics;
    const overview=el('div');overview.className='zp-overview-tiles';overview.append(overviewTile('green','sales','Chiffre d’affaires',format('revenue_centimes',metrics.revenue_centimes),'Période sélectionnée · comptabilisé'),overviewTile('amber','production','Production du jour',format('eggs',daily?.eggs),'Œufs collectés'),overviewTile('blue','stock','Valeur commerciale du stock d’œufs',format('egg_commercial_stock_centimes',current.egg_commercial_stock_centimes),Number.isSafeInteger(current.egg_case_price_centimes)?(Number.isSafeInteger(current.available_cartons)?number.format(current.available_cartons)+' caisses disponibles × '+format('egg_case_price_centimes',current.egg_case_price_centimes):'Quantité disponible à vérifier'):'Prix par caisse à définir dans Paramètres'),overviewTile('violet','cash','Flux clients net',format('received_centimes',metrics.received_centimes),'Période sélectionnée · entrées moins sorties'),overviewTile('green','cash','Trésorerie actuelle',format('treasury_centimes',current.treasury_centimes),'Solde comptabilisé · toutes périodes'),overviewTile('violet','cash','Trésorerie après dettes fournisseurs',format('treasury_after_supplier_debt_centimes',current.treasury_after_supplier_debt_centimes),'Trésorerie moins dette fournisseurs restant à régler'));content.append(overview);
+   const flow=data.cash_activity;
+   if(flow&&Object.hasOwn(flow,'committed_centimes')){
+    const finance=el('section'),grid=el('div');
+    finance.className='zp-dashboard-commitments zp-pilotage-period';
+    grid.className='zp-pilotage-grid zp-depot-metrics';
+    finance.append(el('h3','Finance · '+periodName(data.period.from,data.period.to)));
+    const net=metrics.recorded_result_centimes,partial=data.partial_recorded_result_centimes;
+    const amount=n=>format('amount_centimes',n);
+    const tile=(title,n,caption)=>{const card=el('article');card.className='zp-pilotage-metric';card.append(el('p',title),el('strong',amount(n)),el('small',caption));grid.append(card);};
+    tile('Total des achats et dépenses engagés',flow.committed_centimes,'Achats + personnel + autres dépenses directes');
+    tile('Total des paiements effectués',flow.payments_centimes,'Fournisseurs, personnel et frais, avances incluses · hors virements internes');
+    tile(Number.isSafeInteger(net)?'Résultat net comptable':Number.isSafeInteger(partial)?'Solde provisoire':'Résultat net comptable',net??partial,Number.isSafeInteger(net)?'Produits moins charges comptabilisées':data.profitability?.period_status==='incomplete'?'Coûts ou écritures à rapprocher · voir les contrôles':'Aucune écriture sur cette période');
+    tile('Achats au comptant',flow.cash_purchases_centimes,'Réglés intégralement à l’achat');
+    tile('Achats à crédit',flow.credit_purchases_centimes,'Factures entières, même avec acompte');
+    tile('Encaissements clients',metrics.customer_inflows_centimes,'Avant remboursements');
+    tile('Dépenses de personnel',flow.payroll_centimes,'Salaires acquis, payés ou à payer');
+    tile('Autres dépenses engagées',flow.other_commitments_centimes,'Frais directs hors achats et salaires');
+    tile('Coût de production',flow.production_cost_centimes,'Intrants consommés et coûts directs');
+    tile('Coût des ventes',metrics.cogs_centimes,'Valeur comptable des œufs vendus');
+    finance.append(grid);
+    if(!flow.purchases_reconciled)finance.append(el('p','Écart entre les achats et leurs modes de règlement. Vérifier les écritures fournisseurs.'));
+    finance.append(el('p','Les règlements réduisent la dette. Seules les charges comptabilisées entrent dans le résultat.'));
+    content.append(finance);
+   }
    const currentSection=el('section');currentSection.className='zp-pilotage-current';
    currentSection.append(el('h3','Situation actuelle'),el('p','Stock et production du jour · indépendants de la période sélectionnée.'));
    const summary=el('div');summary.className='zp-pilotage-grid zp-unified-dashboard-grid';
@@ -131,6 +155,9 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    const business=el('section');business.className='zp-pilotage-period zp-business-coverage';const bc=data.business_coverage;
    if(bc&&bc.status!=='unavailable'){
     business.append(el('h3','Rentabilité de l’entreprise'),el('p','Depuis le début des opérations enregistrées · indépendamment de la période sélectionnée.'));
+    if(Object.hasOwn(current,'investments_centimes')){
+     business.append(cards([['invested_capital_centimes','Capital investi'],['investments_centimes','Total des investissements'],['investment_gap_centimes','Investissements restant à couvrir']],current),el('p','Investissements en poules, bâtiments et équipements, reprise comprise. Le montant à couvrir correspond aux investissements moins le résultat cumulé, avec un minimum de zéro.'));
+    }
     const bg=el('div');bg.className='zp-pilotage-grid zp-depot-metrics';
     const cumulative=bc.accounting_profit_available&&bc.status==='recorded'?bc.net_accounting_centimes:null;
     const resultLabel=Number.isSafeInteger(cumulative)?cumulative>0?'Entreprise bénéficiaire':cumulative<0?'Entreprise en perte':'À l’équilibre':'Résultat à vérifier';
@@ -141,7 +168,7 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
       makeMetric('Autres dépenses',format('direct_expenses_centimes',bc.direct_expenses_centimes),'Salaires, transport, fonctionnement et autres dépenses directes','finance'),
       makeMetric('Total achats et dépenses',format('total_costs_centimes',bc.total_costs_centimes),'Sans double comptage','finance'),
       makeMetric('Solde après achats et dépenses',format('coverage_centimes',bc.coverage_centimes),bc.status!=='recorded'?'Situation provisoire · contrôles à vérifier':bc.coverage_centimes>0?'Ventes supérieures aux coûts enregistrés':bc.coverage_centimes<0?'Achats et dépenses non encore couverts':'Coûts enregistrés couverts','finance'),
-      makeMetric('Montant restant à couvrir',format('remaining_centimes',bc.remaining_centimes),'Sur la base des ventes comptabilisées','finance'),
+      makeMetric('Ventes manquantes pour couvrir les engagements',format('remaining_centimes',bc.remaining_centimes),'Sur la base des ventes comptabilisées','finance'),
       makeMetric('Bénéfice / perte net cumulé',format('net_accounting_centimes',cumulative),resultLabel,'finance'));
     business.append(bg);
     if(bc.status==='recorded'){
@@ -218,16 +245,18 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    const warnings=el('section');warnings.className='zp-dashboard-controls';const p=data.profitability;
    if(p?.period_status==='incomplete'||p?.status==='incomplete'){warnings.append(el('p',profitStatus(p)));const issues=el('ul');for(const issue of p.period_issues||[])issues.append(el('li',profitIssueLabels[issue]||'Contrôle comptable à résoudre'));warnings.append(issues);}
    if(data.metrics?.invalid_laying_days>0)warnings.append(el('p','Production : '+data.metrics.invalid_laying_days+' jour(s) avec effectif ou collecte incohérents. Taux de ponte non calculable.'));
-   if(p?.status==='awaiting_opening')warnings.append(el('p','Bilan d’ouverture non comptabilisé : capital et seuil indisponibles.'));
+   if(p?.status==='awaiting_opening')warnings.append(el('p','Aucune reprise historique enregistrée. Le capital affiché repose sur les apports comptabilisés.'));
    if(data.controls?.pending_postings>0||data.controls?.unvalued_movements>0||Number.isFinite(data.controls?.journal_difference_centimes)&&data.controls.journal_difference_centimes!==0)warnings.append(el('p','Contrôles comptables à traiter · consulter le détail ci-dessous.'));
    if(warnings.children.length){warnings.prepend(el('h3','Contrôles à traiter'));if(select&&modules?.has('internal-controls')){const b=el('button','Examiner les contrôles internes');b.type='button';b.onclick=()=>select('internal-controls');warnings.append(b);}content.append(warnings);}
    // Mount the period section before positioning the historical charts.
    content.append(periodSection);
    // Keep only decision metrics expanded; existing supporting registers remain available.
-   overview.after(periodSection,liabilities,currentSection);
+   const commitments=content.querySelector('.zp-dashboard-commitments');
+   if(commitments)overview.after(commitments,liabilities,currentSection,periodSection);
+   else overview.after(periodSection,liabilities,currentSection);
    if(warnings.children.length){const controlsDetail=details('Contrôles à traiter',warnings);currentSection.after(controlsDetail);}
    const extra=details('Autres informations et rapports');
-   for(const node of [...content.children])if(node!==overview&&node!==periodSection&&node!==liabilities&&node!==currentSection&&node!==financialPosition&&node!==salaryAlert&&node!==business&&node.tagName!=='DETAILS')extra.append(node);
+   for(const node of [...content.children])if(node!==overview&&node!==commitments&&node!==periodSection&&node!==liabilities&&node!==currentSection&&node!==financialPosition&&node!==salaryAlert&&node!==business&&node.tagName!=='DETAILS')extra.append(node);
    content.append(extra);
    extra.append(details('Rentabilité et investissement · détail',profitabilityPanel(data)));if(data.commercial){extra.append(details('Activité commerciale · situation actuelle',cards([['completed_sales_centimes','Ventes réalisées · période'],['unpaid_order_centimes','Reste à encaisser'],['paid_pending_release_centimes','Payé · remise en attente'],['pending_release_caisses','Caisses à remettre']],data.commercial)));extra.append(details('Suivi commercial · période sélectionnée',list({issued_invoice_centimes:'Factures émises',issued_invoice_count:'Nombre de factures',confirmed_order_count:'Commandes confirmées ou remises',completed_sales_count:'Ventes intégralement remises',completed_sales_centimes:'Montant des ventes réalisées',released_caisses:'Caisses remises',pending_recognition_centimes:'Ventes remises · comptabilisation en attente'},data.commercial)));}
    const originalCharts=visualCharts(data.trends,daily);const mainCharts=el('div');mainCharts.className='zp-overview-charts';const rate=originalCharts.lastElementChild;mainCharts.append(productionSalesChart(data.trends),rate);extra.append(mainCharts);const graphs=details('Graphiques et tendances',originalCharts);graphs.classList.add('zp-unified-charts');graphs.open=false;extra.append(graphs);extra.append(details('Tous les indicateurs de la période',list(metricLabels,data.metrics)),list({available_loose_eggs:currentLabels.available_loose_eggs},{available_loose_eggs:Number.isSafeInteger(data.current?.available_eggs)&&data.current.available_eggs>=0?data.current.available_eggs%30:null}),details('Détail du stock et des créances',list(Object.fromEntries(Object.entries(currentLabels).filter(([key])=>key!=='available_loose_eggs')),data.current)));
@@ -282,6 +311,7 @@ function dashboardModel(data){
  const select=keys=>Object.fromEntries(keys.map(k=>[k,metricLabels[k]]));
  const sections=[
   ...(Number.isSafeInteger(data.partial_recorded_result_centimes)?[section('Solde partiel hors écritures manquantes',{partial_recorded_result_centimes:'Solde comptabilisé (partiel)'},data)]:[]),
+  ...(data.cash_activity?.committed_centimes!=null?[section('Engagements de la période',{cash_purchases_centimes:'Achats au comptant',credit_purchases_centimes:'Achats à crédit, acomptes inclus',other_commitments_centimes:'Autres dépenses engagées',committed_centimes:'Total des achats et dépenses engagés',payments_centimes:'Paiements effectués hors transferts internes'},data.cash_activity),section('Investissements cumulés',{invested_capital_centimes:'Capital investi',investments_centimes:'Total des investissements',investment_gap_centimes:'Investissements restant à couvrir'},current)]:[]),
   ...(data.cash_activity?[section('Achats et dépenses de la période',{total_purchases_centimes:'Total des achats, investissements compris',fixed_investment_centimes:'Bâtiments et équipements',production_cost_centimes:'Coûts directs de production',payroll_centimes:'Dépenses de personnel · paie',other_expense_centimes:'Autres dépenses hors paie et coût des ventes'},data.cash_activity)]:[]),
   section('Situation financière',select(['accounted_expense_centimes','recorded_result_centimes','recorded_net_margin_pct']),data.metrics),
   {headers:['Contrôle de rentabilité','État'],widths:[185,323],right:2,rows:[['Résultat et marges',profitStatus(data.profitability)],...(data.profitability?.period_issues||[]).map(k=>['Contrôle à résoudre',profitIssueLabels[k]||'Contrôle comptable'])]},
