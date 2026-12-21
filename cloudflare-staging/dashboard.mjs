@@ -134,8 +134,7 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    const eggCaption=n=>Number.isSafeInteger(n)&&n>=0?number.format(n)+' œufs':'Quantité non disponible';
    summary.append(makeMetric('Œufs disponibles à la vente',eggValue(current.available_eggs),eggCaption(current.available_eggs),'inventory',true),makeMetric('Production du jour',eggValue(daily?.eggs),eggCaption(daily?.eggs),'production'));
    const {feedAvailable}=await import('./farm-inputs.mjs');if(signal.aborted)return;
-   summary.append(makeMetric('Effectif vivant',Number.isSafeInteger(procurement?.flock?.after_count)?number.format(procurement.flock.after_count)+' poules':'Non confirmé','Registre actuel du cheptel',modules?.has('farm-flock')?'farm-flock':'production'),makeMetric('Aliments disponibles',feedAvailable(depot?.items),'Stock utilisable du dépôt',modules?.has('farm-depot')?'farm-depot':'inventory'));
-   if(Number.isSafeInteger(daily?.feed_grams))summary.append(makeMetric('Consommation du jour',format('feed_grams',daily.feed_grams)+' kg','Distributions cumulées','production'));
+   summary.append(makeMetric('Effectif vivant',Number.isSafeInteger(procurement?.flock?.after_count)?number.format(procurement.flock.after_count)+' poules':'Non confirmé','Registre actuel du cheptel',modules?.has('farm-flock')?'farm-flock':'production'),makeMetric('Aliments disponibles',feedAvailable(depot?.items),Number.isSafeInteger(daily?.feed_grams)?'Consommation du jour · '+format('feed_grams',daily.feed_grams)+' kg':'Stock utilisable du dépôt',modules?.has('farm-depot')?'farm-depot':'inventory'));
    const otherProduction=el('div');otherProduction.className='zp-pilotage-grid';otherProduction.append(makeMetric('Œufs réservés',eggValue(current.reserved_eggs),eggCaption(current.reserved_eggs),'inventory'));
    currentSection.append(summary,details('Réservations',otherProduction));content.append(currentSection);
    if(Object.hasOwn(current,'recorded_inventory_value_centimes')){
@@ -377,9 +376,9 @@ export async function directionModel(data){
  table('Contrôles à la date d’édition',find('Contrôles'));
  const issues=(data.profitability?.period_issues||[]).map(code=>[profitIssueLabels[code]||'Contrôle à effectuer',code==='missing_cost_of_sales'?'Rapprocher les sorties et le coût des œufs vendus.':code==='missing_expenses'?'Vérifier les dépenses et leur comptabilisation.':'Ouvrir les contrôles comptables et régulariser les écarts.']);
  if(issues.length)sections.push({headers:['Observation','Action proposée'],widths:[256,252],right:2,rows:issues});
- const details=model.sections.filter(x=>['Classification','Évolution'].includes(x.headers[0])&&x.rows.length>1);
- if(details.length||find('Activité').some(r=>!['0','0,00','Non disponible'].includes(r[1])&&r[0]!==find('Activité')[0][0])){
-  table('Activité commerciale actuelle',find('Activité'),'Détail des opérations');sections.push(...details);
- }
+ const details=model.sections.filter(x=>x.headers[0]==='Classification'||x.headers[0]==='Évolution'&&x.rows.length>1);
+ const commercial=find('Activité');
+ if(commercial.length)sections.splice(6,0,{headers:['Activité commerciale actuelle','Valeur'],widths:[341,167],right:1,rows:commercial});
+ sections.push(...details);
  return {...model,sections,status};
 }
