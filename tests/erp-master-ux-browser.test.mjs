@@ -263,6 +263,8 @@ test('operational capital contribution is directly accessible and only posted on
   return route.fulfill({status:404,json:{success:false}});
  });
  await page.goto('https://erp-fixture.test/erp');
+ assert.equal(await page.getByRole('button',{name:'Investisseurs',exact:true}).isVisible(),true);
+ assert.equal(await page.getByRole('button',{name:'Investissements initiaux',exact:true}).isVisible(),true);
  await page.getByRole('button',{name:'Apports en capital',exact:true}).click();
  await page.getByRole('heading',{name:'Apports en capital',exact:true}).waitFor();
  await page.getByLabel('Investisseur',{exact:true}).fill('Investisseur test');
