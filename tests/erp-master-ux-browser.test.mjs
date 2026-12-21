@@ -243,3 +243,37 @@ test('supplier debts are visible from accounting and reuse settlement actions fo
  await page.getByRole('button',{name:'Retour à la trésorerie'}).click();
  }finally{await browser.close()}
 });
+
+
+test('operational capital contribution is directly accessible and only posted on confirmed submission',async()=>{
+ const browser=await chromium.launch({executablePath:process.env.ZEPOUL_CHROME,args:['--no-sandbox']});
+ try{
+ const page=await browser.newPage({viewport:{width:390,height:900}}),writes=[],errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('https://erp-fixture.test/**',async route=>{
+  const u=new URL(route.request().url()),p=u.pathname;
+  if(p==='/erp')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><body><main id="root"></main><script type="module">import {renderAccounting} from "/accounting-workspace.mjs";await renderAccounting(document.querySelector("#root"),{permissions:new Set(["finance.read","finance.write"]),isDirector:true,getWriteHeaders:async()=>({})});</script></body></html>'});
+  if(/^\/[a-z0-9-]+\.(mjs|css)$/.test(p))return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(new URL('../cloudflare-staging'+p,import.meta.url))});
+  if(/^\/verification\/[a-z0-9-]+\.mjs$/.test(p))return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('..'+p,import.meta.url))});
+  if(p==='/api/admin/finance')return route.fulfill({json:{success:true,from:today.slice(0,7)+'-01',to:today,account:'all',accounts:[],financial:{revenue:0,charges:0,cogs:0},previous:{revenue:0,charges:0},controls:{unvalued_movements:0,pending_postings:0},cashTrends:[],trends:[],expenses:[]}});
+  if(p==='/api/admin/cash-register'&&u.searchParams.get('section')==='capital-contributions'){
+   if(route.request().method()==='POST'){const d=route.request().postDataJSON();writes.push(d);return route.fulfill({json:{success:true,id:d.requestId}});}
+   return route.fulfill({json:{success:true,day:today,canWrite:true,cashOpen:true,total_centimes:writes.length?500000:0,accounts:[{code:'101',name:'Caisse',balance_centimes:writes.length?500000:0}],rows:writes.map(x=>({...x,id:x.requestId})),nextOffset:null}});
+  }
+  return route.fulfill({status:404,json:{success:false}});
+ });
+ await page.goto('https://erp-fixture.test/erp');
+ await page.getByRole('button',{name:'Apports en capital',exact:true}).click();
+ await page.getByRole('heading',{name:'Apports en capital',exact:true}).waitFor();
+ await page.getByLabel('Investisseur',{exact:true}).fill('Investisseur test');
+ await page.getByLabel('Montant reçu (HTG)',{exact:true}).fill('5000');
+ await page.getByLabel('Compte crédité',{exact:true}).selectOption('101');
+ await page.getByLabel('Référence du justificatif',{exact:true}).fill('APPORT-TEST');
+ assert.equal(writes.length,0);
+ await page.getByLabel('Je confirme la réception réelle des fonds en capital.',{exact:true}).check();
+ await page.getByRole('button',{name:'Enregistrer l’apport',exact:true}).click();
+ await page.getByText('Apport enregistré. Trésorerie et capital mis à jour.',{exact:true}).waitFor();
+ assert.equal(writes.length,1);assert.equal(writes[0].amount_centimes,500000);assert.equal(writes[0].cash_account,'101');assert.equal(writes[0].confirmed,true);
+ assert.deepEqual(errors,[]);
+ }finally{await browser.close()}
+});
