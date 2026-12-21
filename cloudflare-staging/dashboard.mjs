@@ -127,6 +127,7 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
     positionGrid.append(metric);
    }
    financialPosition.append(positionGrid,el('p','Le solde après dettes fournisseurs ne déduit pas les salaires, autres dettes ni les engagements non comptabilisés.'));
+   overview.after(financialPosition);
    const liabilities=el('section');liabilities.className='zp-dashboard-liabilities';liabilities.append(el('h3','Créances et dettes'));const liabilitiesGrid=el('div');liabilitiesGrid.className='zp-pilotage-grid zp-depot-metrics';liabilitiesGrid.append(makeMetric('Dettes fournisseurs',format('supplier_debt_centimes',current.supplier_debt_centimes),'Solde du compte 201 · tous achats à crédit, moins règlements','finance'),makeMetric('Créances clients',format('outstanding_centimes',current.outstanding_centimes),'Solde actuel · indépendant de la période','finance'));liabilities.append(liabilitiesGrid);
    if(procurement&&Number.isSafeInteger(current.supplier_debt_centimes)&&current.supplier_debt_centimes>0){
     const open=[...(procurement.lots||[]).map(x=>({...x,paymentAction:'payment'})),...(procurement.flockPurchases||[]).map(x=>({...x,item_name:x.quantity+' poules · '+x.breed,paymentAction:'flock-payment'}))].filter(x=>Number.isSafeInteger(x.payable_centimes)&&x.payable_centimes>0);
@@ -174,7 +175,7 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    // Keep only decision metrics expanded; existing supporting registers remain available.
    overview.after(periodSection,liabilities,currentSection);
    if(warnings.children.length){const controlsDetail=details('Contrôles à traiter',warnings);currentSection.after(controlsDetail);}
-   const extra=details('Autres informations et rapports');extra.append(financialPosition);
+   const extra=details('Autres informations et rapports');
    for(const node of [...content.children])if(node!==overview&&node!==periodSection&&node!==liabilities&&node!==currentSection&&node.tagName!=='DETAILS')extra.append(node);
    content.append(extra);
    extra.append(details('Rentabilité et investissement · détail',profitabilityPanel(data)));if(data.commercial){extra.append(details('Activité commerciale · situation actuelle',cards([['completed_sales_centimes','Ventes réalisées · période'],['unpaid_order_centimes','Reste à encaisser'],['paid_pending_release_centimes','Payé · remise en attente'],['pending_release_caisses','Caisses à remettre']],data.commercial)));extra.append(details('Suivi commercial · période sélectionnée',list({issued_invoice_centimes:'Factures émises',issued_invoice_count:'Nombre de factures',confirmed_order_count:'Commandes confirmées ou remises',completed_sales_count:'Ventes intégralement remises',completed_sales_centimes:'Montant des ventes réalisées',released_caisses:'Caisses remises',pending_recognition_centimes:'Ventes remises · comptabilisation en attente'},data.commercial)));}
