@@ -194,3 +194,52 @@ test('responsive presentation and critical controls in isolated Chromium fixture
  }
  }finally{await browser.close();}
 });
+
+
+test('supplier debts are visible from accounting and reuse settlement actions for partial and full payments',async()=>{
+ const browser=await chromium.launch({executablePath:process.env.ZEPOUL_CHROME,args:['--no-sandbox']});
+ try{
+ const page=await browser.newPage({viewport:{width:390,height:900}}),errors=[],writes=[];
+ page.on('pageerror',e=>errors.push(e.message));let inputDue=100000,henDue=200000;
+ await page.route('https://erp-fixture.test/**',async route=>{
+  const u=new URL(route.request().url()),p=u.pathname;
+  if(p==='/erp')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><body><main id="root"></main><script type="module">import {renderAccounting} from "/accounting-workspace.mjs";await renderAccounting(document.querySelector("#root"),{permissions:new Set(["finance.read","finance.write","procurement.read","procurement.write"]),getWriteHeaders:async()=>({})});</script></body></html>'});
+  if(/^\/[a-z0-9-]+\.(mjs|css)$/.test(p))return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(new URL('../cloudflare-staging'+p,import.meta.url))});
+  if(/^\/verification\/[a-z0-9-]+\.mjs$/.test(p))return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('..'+p,import.meta.url))});
+  if(p==='/api/admin/finance')return route.fulfill({json:{success:true,from:today.slice(0,7)+'-01',to:today,account:'all',accounts:[],financial:{revenue:0,charges:0,cogs:0},previous:{revenue:0,charges:0},controls:{unvalued_movements:0,pending_postings:0},cashTrends:[],trends:[],expenses:[]}});
+  if(p==='/api/admin/farm-inputs'){
+   if(route.request().method()==='POST'){
+    const d=route.request().postDataJSON();writes.push(d);
+    assert.match(d.id,/^[a-f0-9-]{36}$/);
+    if(d.action==='payment'){assert.equal(d.lot_id,'input-debt');inputDue-=d.amount_centimes;}
+    else if(d.action==='flock-payment'){assert.equal(d.purchase_id,'hen-debt');assert.equal(d.confirmed,true);henDue-=d.amount_centimes;}
+    else throw Error('Unexpected payment action');
+    return route.fulfill({json:{success:true,id:d.id}});
+   }
+   assert.equal(u.searchParams.get('view'),'payments');
+   return route.fulfill({json:{success:true,items:[],suppliers:[],funding:[{code:'101',balance_centimes:1000000}],flockWrite:true,
+    lots:inputDue>0?[{id:'input-debt',supplier_name:'Fournisseur A',reference:'ACH-A',item_name:'Aliment',cost_centimes:100000,payable_centimes:inputDue}]:[],
+    flockPurchases:henDue>0?[{id:'hen-debt',supplier_name:'Fournisseur B',reference:'ACH-B',lot:'Lot B',cost_centimes:200000,payable_centimes:henDue}]:[],payments:[],flockPayments:[]}});
+  }
+  return route.fulfill({status:404,json:{success:false}});
+ });
+ await page.goto('https://erp-fixture.test/erp');
+ await page.getByRole('button',{name:'Dettes fournisseurs',exact:true}).click();
+ const input=page.locator('form[data-action=payment]'),hen=page.locator('form[data-action=flock-payment]');
+ await input.waitFor();assert.equal(await hen.isVisible(),true);
+ assert.equal(writes.length,0);
+ await input.locator('[name=lot_id]').selectOption('input-debt');
+ await input.locator('[name=amount]').fill('250');await input.locator('[name=cash_account]').selectOption('101');await input.locator('[name=reference]').fill('TEST-A');
+ await input.getByRole('button',{name:'Enregistrer',exact:true}).click();
+ await page.getByText('Règlement fournisseur enregistré',{exact:true}).waitFor();assert.equal(inputDue,75000);
+ await input.locator('[name=lot_id]').selectOption('input-debt');
+ assert.equal(await input.locator('[name=amount]').inputValue(),'750.00');
+ await input.locator('[name=cash_account]').selectOption('101');await input.locator('[name=reference]').fill('TEST-B');await input.getByRole('button',{name:'Enregistrer',exact:true}).click();
+ await input.waitFor({state:'detached'});
+ await hen.locator('[name=hen_purchase]').selectOption('hen-debt');await hen.locator('[name=hen_cash]').selectOption('101');await hen.locator('[name=hen_proof]').fill('TEST-C');await hen.locator('input[type=checkbox]').check();
+ await hen.getByRole('button',{name:'Enregistrer',exact:true}).click();
+ await page.getByText('Aucune dette fournisseur en cours.',{exact:true}).waitFor();
+ assert.equal(henDue,0);assert.equal(writes.length,3);assert.equal(new Set(writes.map(w=>w.id)).size,3);assert.deepEqual(errors,[]);
+ await page.getByRole('button',{name:'Retour à la trésorerie'}).click();
+ }finally{await browser.close()}
+});
