@@ -976,3 +976,24 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
  #erp .zp-institution-section>h3{margin-top:0}
  #erp .zp-institution-section>.zp-stock-form{margin:12px 0 0}
 }
+
+/* Investissements et participations */
+.za-invest{max-width:100%;min-width:0;overflow-wrap:anywhere;color:#102849;margin:1rem 0}
+.za-invest .za-tabs,.za-invest .za-grid{display:flex;flex-wrap:wrap;gap:.65rem;align-items:end;margin:.85rem 0}
+.za-invest .za-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))}
+.za-invest form.za-grid{border-block:1px solid #c7cfd8;padding:1rem 0}
+.za-invest .za-grid label{display:grid;gap:.35rem;min-width:0;font-size:.91rem;line-height:1.35}
+.za-invest .za-wide{grid-column:1/-1}
+.za-invest .za-grid :is(input,select){max-width:100%;width:100%;min-width:0;padding:.55rem;border:1px solid #8998ab;border-radius:4px;min-height:44px;background:white;color:#122844;font:inherit}
+.za-invest .za-grid input[type=checkbox]{width:1.25rem;height:1.25rem;min-height:0}
+.za-invest button{border:1px solid #96a5b5;border-radius:5px;padding:.65rem .85rem;background:white;color:#102849;cursor:pointer;min-height:44px;white-space:normal}
+.za-invest button:is([aria-pressed=true],[type=submit],:hover){background:#102849;color:white}
+.za-invest .za-scroll{max-width:100%;overflow:auto;margin:1.3rem 0}
+.za-invest .za-scroll table{width:100%;border-collapse:collapse;font-size:.91rem;font-variant-numeric:tabular-nums;background:white}
+.za-invest .za-scroll caption{font-weight:700;text-align:left;color:#102849;padding:.55rem 0}
+.za-invest .za-scroll :is(td,th){padding:.65rem;text-align:left;vertical-align:top;border-bottom:1px solid #d7dee5;min-width:7rem;max-width:20rem;white-space:normal;overflow-wrap:anywhere}
+.za-invest .za-scroll th{background:#edf1f5;color:#102849}
+.za-invest .za-scroll :is(a,small){display:block;padding:.3rem 0;min-width:9rem}
+.za-invest .za-scroll a{color:#184679;text-decoration:underline}
+.za-invest :focus-visible{outline:3px solid #ae8016;outline-offset:2px}
+@media(max-width:640px){.za-invest .za-tabs button{flex:1 1 43%;font-size:.9rem}.za-invest .za-grid{grid-template-columns:1fr}.za-invest .za-grid input{font-size:16px}}
