@@ -141,10 +141,14 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  const productionWrite=permissions.has('production.write')&&typeof getWriteHeaders==='function';
  const financial=permissions.has('finance.read')||permissions.has('procurement.read'),procurementWrite=permissions.has('procurement.write')&&typeof getWriteHeaders==='function',stockWrite=permissions.has('stock.write')&&typeof getWriteHeaders==='function',financeWrite=permissions.has('finance.write')&&typeof getWriteHeaders==='function';
  const status=el('p');status.setAttribute('role','status');root.classList.add('zp-stock-workspace','zp-stock-depot');const heading=el('h2',({depot:'Dépôt · articles et lots',procurement:'Stocks et approvisionnements',production:'Poulaillers et lots de poules'})[scope]||'Stocks et approvisionnements');if(!root.childElementCount){root.append(heading,status);status.textContent='Chargement…';}
- const api='/api/admin/farm-inputs';const r=await fetch(api,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Stock indisponible');const d=await r.json();if(!d.success)throw Error('Stock indisponible');status.textContent=notice;
- const draftApi='/api/admin/purchase-draft';
+ const api='/api/admin/farm-inputs',draftApi='/api/admin/purchase-draft';
+ const loadStock=async()=>{const r=await fetch(api,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Stock indisponible');const d=await r.json();if(!d.success)throw Error('Stock indisponible');return d;};
+ const loadDraft=async()=>{try{const r=await fetch(draftApi,{credentials:'same-origin',cache:'no-store'}),v=await r.json();if(!r.ok||!v.success||!Number.isSafeInteger(v.revision)||!['draft','unconfirmed','recorded','conflict'].includes(v.outcome))throw Error();return v;}catch{return null;}};
+ const needsDraft=procurementWrite&&(scope==='all'||scope==='procurement');
+ // Independent, fresh GET requests. No financial data or permission decision is cached.
+ const [d,savedDraft]=await Promise.all([loadStock(),needsDraft?loadDraft():null]);status.textContent=notice;
  let purchaseDraft=null,purchaseRevision=0,purchaseOutcome='draft',purchaseReady=false,purchaseConflict=false,purchaseQueue=Promise.resolve();
- if(procurementWrite&&(scope==='all'||scope==='procurement')){try{const r=await fetch(draftApi,{credentials:'same-origin',cache:'no-store'}),v=await r.json();if(!r.ok||!v.success||!Number.isSafeInteger(v.revision)||!['draft','unconfirmed','recorded','conflict'].includes(v.outcome))throw Error();purchaseDraft=v.draft;purchaseRevision=v.revision;purchaseOutcome=v.outcome;purchaseReady=true;}catch{status.textContent='Brouillon d’achat indisponible. Actualisez avant toute nouvelle réception.';}}
+ if(needsDraft){if(savedDraft){purchaseDraft=savedDraft.draft;purchaseRevision=savedDraft.revision;purchaseOutcome=savedDraft.outcome;purchaseReady=true;}else status.textContent='Brouillon d’achat indisponible. Actualisez avant toute nouvelle réception.';}
  const persistPurchase=value=>{
   const run=purchaseQueue.then(async()=>{
    if(!purchaseReady||purchaseConflict)throw Error('Brouillon indisponible ou modifié ailleurs. Actualisez.');
