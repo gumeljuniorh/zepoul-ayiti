@@ -63,6 +63,20 @@ function productionSalesChart(trends){
  const legend=el('div');legend.className='erp-chart-legend';if(amounts.length){const a=el('span','Ventes · HTG (axe gauche)');a.className='erp-legend-sales';legend.append(a);}if(counts.length){const b=el('span','Production · œufs (axe droit)');b.className='erp-legend-profit';legend.append(b);}card.append(svg,legend);return card;
 }
 
+// Independent read-only dashboard requests share one abort signal. Keep the
+// procurement-first/depot-fallback policy and fresh reads (no data cache).
+export async function dashboardSupplement(data,{canReadProduction=false,modules,signal,fetcher=fetch,shouldStop=()=>false}={}){
+ const read=async(path,check)=>{if(signal?.aborted||shouldStop())return null;try{const r=await fetcher(path,{credentials:'same-origin',cache:'no-store',signal});if(!r.ok)return null;const v=await r.json();return check(v)?v:null;}catch{return null;}};
+ const dailyTask=(async()=>{if(data.today)return data.today;if(!canReadProduction)return null;const j=await read('/api/admin/production',v=>v.success&&Array.isArray(v.records));return j?.records.find(r=>r.day===isoDate(new Date()))||null;})();
+ const stockTask=(async()=>{const check=v=>v.success===true&&Array.isArray(v.items);let procurement=null,depot=null;
+  if(modules?.has('farm-inputs')){procurement=await read('/api/admin/farm-inputs',check);depot=procurement;}
+  if(canReadProduction&&!depot)depot=await read('/api/admin/farm-inputs?view=depot',check);
+  return {depot,procurement};
+ })();
+ const [daily,{depot,procurement}]=await Promise.all([dailyTask,stockTask]);
+ return {daily,depot,procurement};
+}
+
 export async function renderDashboard(container,endpoint='/api/admin/dashboard',{select,modules,canReadProduction=false,permissions=new Set()}={}){
  const origin=container.ownerDocument.defaultView.location.origin;const url=new URL(endpoint,origin);if(url.origin!==origin)throw Error('invalid origin');
  const heading=el('h2','Tableau de bord'),form=el('form'),from=el('input'),to=el('input'),group=el('select'),submit=el('button','Actualiser'),status=el('p','Chargement…'),content=el('section');
@@ -77,12 +91,8 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    if(automatic&&container.ownerDocument.querySelector('dialog[open]'))return;
    if(data.scope!=='selected_period'){status.textContent='Filtres non pris en charge par cette version du serveur. Cumul historique uniquement.';content.replaceChildren();content.append(list(legacyLabels,{...data.metrics,profit_centimes:data.profit_centimes}));return;}
    lastSuccess=new Date();status.textContent=periodName(data.period.from,data.period.to)+' · Actualisé à '+clock.format(lastSuccess)+' (Haïti) · Résultats provisoires, non certifiés.';
-   let daily=data.today||null;if(!daily&&canReadProduction)try{const rr=await fetch('/api/admin/production',{cache:'no-store',credentials:'same-origin',signal});if(rr.ok){const j=await rr.json();if(j.success&&Array.isArray(j.records))daily=j.records.find(r=>r.day===isoDate(new Date()))||null}}catch{}if(signal.aborted)return;
-   if(automatic&&container.ownerDocument.querySelector('dialog[open]'))return;
-   let depot=null,procurement=null;
-   if(modules?.has('farm-inputs'))try{const r=await fetch('/api/admin/farm-inputs',{credentials:'same-origin',cache:'no-store',signal});if(r.ok){const v=await r.json();if(v.success===true&&Array.isArray(v.items)){procurement=v;depot=v;}}}catch{}
-   if(canReadProduction&&!depot)try{const r=await fetch('/api/admin/farm-inputs?view=depot',{credentials:'same-origin',cache:'no-store',signal});if(r.ok){const v=await r.json();if(v.success===true&&Array.isArray(v.items))depot=v;}}catch{}
-   if(signal.aborted)return;
+   const {daily,depot,procurement}=await dashboardSupplement(data,{canReadProduction,modules,signal,shouldStop:()=>automatic&&!!container.ownerDocument.querySelector('dialog[open]')});
+   if(signal.aborted||automatic&&container.ownerDocument.querySelector('dialog[open]'))return;
    const snapshot=JSON.stringify([data,daily,depot,procurement]);if(automatic&&snapshot===lastSnapshot)return;lastSnapshot=snapshot;
    content.replaceChildren();
    const current=data.current||{},metrics=data.metrics;
