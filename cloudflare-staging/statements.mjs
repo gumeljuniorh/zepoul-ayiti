@@ -155,9 +155,9 @@ export async function reportPdf({title,period,sections,wide=false,status,costNot
    if(s)used.add(s);
    return s?.rows||[];
   }
-  const summary=take('Synthèse'),funds=take('Financement'),assets=take('Patrimoine');
-  const costs=take('Engagements'),profit=take('Performance'),cash=take('Trésorerie'),flows=take('Mouvements'),sales=take('Activité');
-  const farm=take('Production'),stock=take('Stocks'),checks=take('Contrôles'),alerts=take('Observation');
+  const summary=take('Synthèse'),funds=take('Financement'),assets=take('Patrimoine comptable enregistré');
+  const costs=take('Engagements de la période'),profit=take('Performance'),cash=take('Trésorerie'),flows=take('Mouvements'),sales=take('Activité');
+  const farm=take('Production et alimentation'),stock=take('Stocks'),checks=take('Contrôles à la date'),alerts=take('Observation');
 
 
   function ledger(label,rows,step=18){
@@ -182,7 +182,9 @@ export async function reportPdf({title,period,sections,wide=false,status,costNot
   y-=10;
   ledger('II.   Trésorerie et engagements',summary.slice(3,6).concat(funds.filter(r=>r[0].includes('Dettes'))),19);
   ledger('III.   Investissements et financement',summary.slice(6,8).concat(funds.filter(r=>!r[0].includes('Dettes'))),19);
-  ledger('IV.   Patrimoine comptable provisoire',assets,19);
+  // The first page reserves its bottom band for a signature and the verification mark.
+  if(assets.length&&y-6-assets.length*16>=180)ledger('IV.   Patrimoine comptable provisoire',assets,16);
+  else if(assets.length)used.delete(sections.find(s=>s.rows===assets));
   heading='Finance et trésorerie';next();
   ledger('I.   Résultats de la période',profit,15);
   ledger('II.   Achats et dépenses engagés',costs,15);
