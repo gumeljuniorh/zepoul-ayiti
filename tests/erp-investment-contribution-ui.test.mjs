@@ -18,8 +18,8 @@ test('investor registration leads directly to subscription, receipt and personal
   if(opts.method!=='POST')return Response.json(d);
   const p=JSON.parse(opts.body);writes.push(p);assert.equal(p.revision,d.revision++);assert.equal(p.testOnly,true);assert.equal(new Headers(opts.headers).get('x-erp-write'),'1');
   if(p.action==='register'){d.investors.push({id:'p1',name:p.name,email:p.email,status:'active'});d.events.push({id:p.id,person:'p1'});}
-  else if(p.action==='subscribe'){assert.equal(p.person,'p1');assert.equal(p.cycle,c.id);c.members.push({id:'p1',pledged:p.amount,received:0,percent:20});d.docs.push(doc('INV'));}
-  else if(p.action==='receive'){assert.equal(p.person,'p1');assert.equal(p.cycle,c.id);c.members[0].received=p.amount;d.docs.push(doc('RAP'),doc('FIP'));}
+  else if(p.action==='subscribe'){assert.ok(['p1','own'].includes(p.person));assert.equal(p.cycle,c.id);c.members.push({id:p.person,pledged:p.amount,received:0,percent:20});if(p.person!=='own')d.docs.push(doc('INV'));}
+  else if(p.action==='receive'){assert.ok(['p1','own'].includes(p.person));assert.equal(p.cycle,c.id);c.members.find(m=>m.id===p.person).received+=p.amount;if(p.person!=='own')d.docs.push(doc('RAP'),doc('FIP'));}
   else assert.fail(p.action);
   return Response.json({success:true,id:p.id});
  };
@@ -37,5 +37,12 @@ test('investor registration leads directly to subscription, receipt and personal
   assert.equal(writes[2].amount,2000000);assert.ok(root.querySelector('[data-investor-documents] a[href*="RAP-test"]'));
   assert.ok(root.querySelector('[data-investor-documents] a[href*="INV-test"]'));
   assert.match(root.textContent,/Apport intégralement reçu/);
+  button('Cycles et apports').click();
+  button('Ajouter un apport ZEPOUL AYITI').click();assert.equal(root.querySelector('[name=person]').value,'own');
+  field('amount','50000');submit();await wait(()=>root.querySelector('[name=proof]'));
+  assert.equal(root.querySelector('[name=person]').value,'own');field('amount','50000');field('proof','OWN-TEST-1');submit();
+  await wait(()=>root.textContent.includes('Apport ZEPOUL AYITI intégralement mobilisé'));
+  assert.equal(writes[3].person,'own');assert.equal(writes[4].person,'own');assert.equal(writes[4].amount,5000000);
+  assert.equal(d.docs.length,3);assert.equal(button('Ajouter un apport ZEPOUL AYITI'),undefined);
  }finally{Object.assign(globalThis,old);dom.window.close();}
 });
