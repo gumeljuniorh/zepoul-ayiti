@@ -90,7 +90,11 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
     d=await read();
     if(action==='cycle'){cycleId=v.id;op='subscribe'}
     if(action==='register'){personId=d.events.find(x=>x.id===v.id)?.person;op='profile'}
+    if(action==='subscribe'){personId=params.person;page='cycle';op='receive';notice='Souscription enregistrée. Enregistrez maintenant le montant effectivement reçu et son justificatif.'}
+    if(action==='receive'){personId=params.person;if(personId!=='own'){page='register';op='profile'}else{page='cycle';op='cycle'}notice='Apport enregistré. Les participations sont actualisées.'}
+    if(v.pending)notice+=' PDF en attente : utilisez « Préparer les PDF en attente » dans le dossier.';
     if(page==='docs')op='docs';
+    else if(page==='register'&&['signed','validate','sent','generate'].includes(action))op='profile';
    }
    draw();
   }catch(e){message.textContent=e.message;message.scrollIntoView({block:'nearest'})}
@@ -110,8 +114,38 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
   if(i&&page==='register')controls.append(choice('Dossier',d.investors.map(x=>[x.id,x.name]),i.id,v=>{personId=v;op='profile';draw()}));
   if(can&&groups[page])controls.append(choice('Opération',groups[page].map(k=>[k,operations[k]]),op,v=>{op=v;draw()}));
   if(c&&['cycle','assign'].includes(page))container.append(el('p',c.name+' · '+status[c.status]+' · '+c.now+' · Trésorerie libre du cycle '+money(c.free)+' · '+(c.reconciled===d.count&&c.riskDay===c.now&&!c.stale?'Rapprochement documenté':'Rapprochement requis avant distribution')));
+  // Keep the existing accounting and signature controls; expose the ordinary workflow directly.
+  const jump=(target,operation,cycle,person)=>{page=target;op=operation;if(cycle)cycleId=cycle;if(person)personId=person;draw();container.scrollIntoView({block:'start'})};
+  if(can&&page==='register'){
+   const quick=el('div');quick.className='za-grid';
+   quick.append(btn('Nouvel investisseur',()=>jump('register','register')));
+   if(i&&i.status==='active'){
+    const funding=d.cycles.filter(x=>x.status==='funding'&&x.now<=x.deadline);
+    if(funding.length){
+     const selected=funding.find(x=>x.id===cycleId)||funding[0],member=selected.members.find(m=>m.id===i.id);
+     quick.append(choice('Cycle pour cet investisseur',funding.map(x=>[x.id,x.name]),selected.id,v=>{cycleId=v;draw()}));
+     if(!member)quick.append(btn('Enregistrer une souscription',()=>jump('cycle','subscribe',selected.id,i.id)));
+     else if(member.received<member.pledged)quick.append(btn('Enregistrer un apport reçu',()=>jump('cycle','receive',selected.id,i.id)));
+     else quick.append(el('p','Apport intégralement reçu pour ce cycle.'));
+    }else quick.append(el('p','Aucun cycle ouvert au financement. Créez un cycle avant d’enregistrer un apport.'),btn('Nouveau cycle',()=>jump('cycle','cycle')));
+   }
+   if(i)quick.append(btn('Documents de l’investisseur',()=>container.querySelector('[data-investor-documents]')?.scrollIntoView({block:'start'})));
+   container.append(quick);
+  }
+  if(can&&page==='cycle'){
+   const quick=el('div');quick.className='za-grid';
+   quick.append(btn('Nouveau cycle',()=>jump('cycle','cycle')));
+   if(c?.status==='funding'&&c.now<=c.deadline){
+    if(d.investors.some(x=>x.status==='active'&&!c.members.some(m=>m.id===x.id))||!c.members.some(m=>m.id==='own'))quick.append(btn('Nouvelle souscription',()=>jump('cycle','subscribe',c.id)));
+    if(c.members.some(m=>m.received<m.pledged))quick.append(btn('Enregistrer un apport reçu',()=>jump('cycle','receive',c.id)));
+   }
+   quick.append(btn('Investisseurs et documents',()=>jump('register','profile')));
+   container.append(quick);
+  }
   const independent=['register','profile','cycle','simulate','plan','reverse','signed','validate'].includes(op);
-  if(can&&operations[op]&&(independent||c)&&(op!=='reverse'||c)){
+  const eligible=op==='subscribe'?c?.status==='funding'&&c.now<=c.deadline&&(!c.members.some(m=>m.id==='own')||d.investors.some(x=>x.status==='active'&&!c.members.some(m=>m.id===x.id))):op==='receive'?c?.status==='funding'&&c.now<=c.deadline&&c.members.some(m=>m.received<m.pledged):op==='profile'?!!i:true;
+  if(can&&!eligible)container.append(el('p',op==='profile'?'Créez d’abord un dossier investisseur.':'Aucun participant admissible pour cette opération dans le cycle sélectionné.'));
+  if(can&&eligible&&operations[op]&&(independent||c)&&(op!=='reverse'||c)){
    const form=el('form');form.className='za-grid';container.append(form);
    const parsers={},preset=independent?{}:{cycle:c.id};
    function field(k,label,type='text',value='',required=true){
@@ -160,7 +194,7 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
     if(v){field('hens','Nouvel effectif','int',c.hens);proof()}
    }
    if(['subscribe','receive','pay'].includes(op)){
-    const opts=op==='subscribe'?[['own',name('own')],...list(d.investors.filter(x=>x.status==='active'))]:c.members.filter(x=>op!=='pay'||x.id!=='own').map(x=>[x.id,name(x.id)]);
+    const opts=op==='subscribe'?[['own',name('own')],...list(d.investors.filter(x=>x.status==='active'))].filter(([id])=>!c.members.some(m=>m.id===id)):c.members.filter(x=>op==='receive'?x.received<x.pledged:op!=='pay'||x.id!=='own').map(x=>[x.id,name(x.id)]);
     field('person','Participant',opts,personId);
     if(op!=='pay')amount();
     if(op==='subscribe'){
@@ -237,7 +271,11 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
    rows.push(['Total','',...Array.from({length:7},(_,k)=>rows.reduce((n,r)=>n+r[k+2],0))]);
    table(container,'Dossier individuel',['Cycle','Part','Souscrit','Investi','Remboursé','Exposé','Bénéfices reçus','Pertes','Réinvestissement souscrit'],rows.map(r=>[...r.slice(0,2),...r.slice(2).map(money)]));
    table(container,'Mouvements',['Date','Cycle','Opération','Montant','Justificatif'],d.events.filter(e=>e.person===i.id&&e.amount).map(e=>[e.day,d.cycles.find(x=>x.id===e.cycle)?.name,operations[e.action]+(d.voided.includes(e.id)?' · contrepassé':''),money(e.amount),e.proof]));
-   documents(container,d,d.docs.filter(x=>x.investor===i.id));
+   const docSection=el('section');docSection.setAttribute('data-investor-documents','');docSection.append(el('h3','Documents et rappels de '+i.name));
+   const personalDocs=d.docs.filter(x=>x.investor===i.id);
+   if(can&&personalDocs.some(x=>!x.digest))docSection.append(btn(operations.generate,()=>act('generate',{})));
+   documents(docSection,d,personalDocs,can?act:null);
+   container.append(docSection);
   }
   if(page==='plan'){
    table(container,'Patrimoine · soldes du grand livre',['Poste','Valeur'],patrimoine(d));
