@@ -136,6 +136,10 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
    const quick=el('div');quick.className='za-grid';
    quick.append(btn('Nouveau cycle',()=>jump('cycle','cycle')));
    if(c?.status==='funding'&&c.now<=c.deadline){
+    const own=c.members.find(m=>m.id==='own');
+    if(!own)quick.append(btn('Ajouter un apport ZEPOUL AYITI',()=>jump('cycle','subscribe',c.id,'own')));
+    else if(own.received<own.pledged)quick.append(btn('Ajouter un apport ZEPOUL AYITI',()=>jump('cycle','receive',c.id,'own')));
+    else quick.append(el('p','Apport ZEPOUL AYITI intégralement mobilisé : '+money(own.received)));
     if(d.investors.some(x=>x.status==='active'&&!c.members.some(m=>m.id===x.id))||!c.members.some(m=>m.id==='own'))quick.append(btn('Nouvelle souscription',()=>jump('cycle','subscribe',c.id)));
     if(c.members.some(m=>m.received<m.pledged))quick.append(btn('Enregistrer un apport reçu',()=>jump('cycle','receive',c.id)));
    }
@@ -198,10 +202,11 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
     field('person','Participant',opts,personId);
     if(op!=='pay')amount();
     if(op==='subscribe'){
-     note('Étape 1 sur 2 : montant souscrit. La convention est générée, puis vous indiquez le montant effectivement reçu.');
+     if(personId==='own')note('ZEPOUL AYITI : fonds propres affectés au cycle. Aucun apport externe ni dette envers la société.');
+     else note('Étape 1 sur 2 : montant souscrit. La convention est générée, puis vous indiquez le montant effectivement reçu.');
      field('previous','Origine des fonds',[['','Nouvel apport'],...list(d.cycles.filter(v=>v.status==='closed'))],'',false);
      check('voluntary','Réinvestissement volontaire après règlement du cycle précédent',false);field('basis','Décision de réinvestissement le cas échéant','text','',false);
-    }else{if(op==='receive')note('Étape 2 : montant effectivement reçu. Le reçu et la fiche de participation sont générés automatiquement.');proof()}
+    }else{if(op==='receive')note(personId==='own'?'Montant de fonds propres effectivement mobilisé. La disponibilité en banque est contrôlée, sans nouvel encaissement.':'Étape 2 : montant effectivement reçu. Le reçu et la fiche de participation sont générés automatiquement.');proof()}
     if(op==='pay'){amount('principal','Capital remboursé',0);amount('profit','Bénéfice versé',0);check('paid','Je confirme le versement bancaire de test effectué.')}
    }
    if(op==='activate')check('policy','Je valide en test la base de réserve sur résultat positif, ses utilisations et sa libération au terme.');
