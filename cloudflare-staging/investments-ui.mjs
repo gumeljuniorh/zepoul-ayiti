@@ -66,8 +66,8 @@ const fields={hens:'Nombre de poules',henPrice:'Prix par poule',lay:'Ponte (%)',
 function scenarios(parent,arr){
  table(parent,'Prévisions sur 18 mois · aucun rendement garanti',['Scénario','Œufs par jour','Œufs par mois','Caisses vendues par mois','Ventes par mois','Charges par mois','Charges du cycle, achat inclus','Résultat','Seuil en caisses par mois','Capital nécessaire','Rentabilité'],arr.map(x=>[x.scenario,x.eggs,x.monthlyEggs,x.sold,money(x.monthlyRevenue),money(x.monthlyCost),money(x.cost),money(x.result),x.breakEven,x.roi===null?'Non disponible':x.roi+' %']));
 }
-export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,select}={}){
- let d=await read(),page=tab==='sell'?'assign':tab,op=tab,cycleId,personId,doc,inputs={},projection,notice='',busy=false,retry;
+export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,select,cycleId:requested}={}){
+ let d=await read(),page=tab==='sell'?'assign':tab,op=tab,cycleId=requested,personId,doc,inputs={},projection,notice='',busy=false,retry;
  const can=d.director&&typeof getWriteHeaders==='function',name=id=>id==='own'?'ZEPOUL AYITI':d.investors.find(x=>x.id===id)?.name;
  const container=el('section');container.className='za-invest';root.replaceChildren(container);
  const message=el('p');message.setAttribute('role','status');
