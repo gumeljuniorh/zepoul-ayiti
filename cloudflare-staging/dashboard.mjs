@@ -101,7 +101,7 @@ export async function dashboardSupplement(data,{canReadProduction=false,modules,
  return {daily,depot,procurement};
 }
 
-export async function renderDashboard(container,endpoint='/api/admin/dashboard',{select,modules,canReadProduction=false,permissions=new Set()}={}){
+export async function renderDashboard(container,endpoint='/api/admin/dashboard',{select,modules,direction=false,canReadProduction=false,permissions=new Set()}={}){
  const origin=container.ownerDocument.defaultView.location.origin;const url=new URL(endpoint,origin);if(url.origin!==origin)throw Error('invalid origin');
  const heading=el('h2','Tableau de bord'),form=el('form'),from=el('input'),to=el('input'),group=el('select'),submit=el('button','Actualiser'),status=el('p','Chargement…'),content=el('section');
  from.type=to.type='date';from.required=to.required=true;const now=new Date();to.value=isoDate(now);from.value=to.value.slice(0,7)+'-01';
@@ -298,7 +298,7 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    extra.append(details('Évolution de l’activité',table([['period','Période'],['revenue_centimes','CA'],['accounted_expense_centimes','Dépenses'],['recorded_result_centimes','Résultat'],['eggs','Œufs'],['laying_rate','Taux de ponte']],data.trends)));
    const csv=el('a','Exporter les séries CSV');const download=new URL(report);download.searchParams.set('format','csv');csv.href=download.pathname+download.search;content.append(csv);
    const {attachReport}=await import('./statements.mjs');
-   if(!signal.aborted){attachReport(content,'dashboard',()=>directionModel(data,permissions.has('investments.read')));for(const d of content.querySelectorAll('details')){const title=d.querySelector('summary')?.textContent;if(detailStates.has(title))d.open=detailStates.get(title);}}
+   if(!signal.aborted){attachReport(content,'dashboard',()=>directionModel(data,permissions.has('investments.read'),direction));for(const d of content.querySelectorAll('details')){const title=d.querySelector('summary')?.textContent;if(detailStates.has(title))d.open=detailStates.get(title);}}
   }catch{if(!signal.aborted)status.textContent=lastSuccess?'Actualisation impossible · dernières données affichées à '+clock.format(lastSuccess)+' (Haïti).':'Données indisponibles, période invalide ou accès non autorisé.';}finally{if(!signal.aborted)submit.disabled=false;}
  }
  form.addEventListener('submit',e=>{e.preventDefault();load();});
@@ -366,7 +366,7 @@ export function dashboardModel(data){
  return {title:'Rapport de direction',period:periodName(from,to),sections};
 }
 
-export async function directionModel(data,investments=false){
+export async function directionModel(data,investments=false,direction=false){
  const {from,to}=data.period;
  const get=async url=>{try{const r=await fetch(url,{credentials:'same-origin',cache:'no-store'});if(r.ok){const v=await r.json();if(v.success&&v.from===from&&v.to===to)return v}}catch{}return null};
  const url='/api/admin/finance?'+new URLSearchParams({section:'workspace',from,to});
@@ -424,6 +424,10 @@ export async function directionModel(data,investments=false){
  if(investments){
   try{const {directionTables}=await import('./investments-ui.mjs');for(const [title,rows] of await directionTables())table(title,rows)}
   catch{table('Patrimoine et participations',[['Situation actuelle','Indisponible']])}
+ }
+ if(direction){
+  try{const {directionReport}=await import('./direction-control.mjs');for(const [title,rows] of await directionReport())table(title,rows)}
+  catch{table('Contrôles de la Direction',[['État du rapprochement','Indisponible']])}
  }
  return {...model,sections,status,costNote};
 }
