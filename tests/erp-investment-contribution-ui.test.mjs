@@ -12,7 +12,7 @@ test('investor registration leads directly to subscription, receipt and personal
  dom.window.confirm=()=>true;dom.window.HTMLElement.prototype.scrollIntoView=()=>{};
  const root=document.querySelector('main'),writes=[];
  const c={id:'cycle-1',name:'Cycle 1',status:'funding',now:'2026-12-22',deadline:'2026-12-23',start:'2026-12-23',end:'2028-06-23',members:[],schedule:[],simulation:[],reviews:[],goal:10000000,raised:0};
- const d={success:true,director:true,testOnly:true,legalLocked:true,today:'2026-12-22',revision:0,cycles:[c],investors:[],events:[],docs:[],voided:[]};
+ const d={success:true,director:true,testOnly:true,legalLocked:true,today:'2026-12-22',reminders:[],revision:0,ownAvailable:5000000,bank:5000000,reserved:0,cycles:[c],investors:[],events:[],docs:[],voided:[]};
  const doc=kind=>({name:'Investisseur test',investor:'p1',email:'test@example.com',label:kind,kind,ref:kind+'-test',digest:'abc',status:'Projet'});
  globalThis.fetch=async(url,opts={})=>{
   if(opts.method!=='POST')return Response.json(d);
@@ -31,18 +31,45 @@ test('investor registration leads directly to subscription, receipt and personal
   field('name','Investisseur test');field('email','test@example.com');submit();await wait(()=>button('Ajouter un apport'));
   button('Ajouter un apport').click();assert.equal(root.querySelector('[name=person]').value,'p1');
   field('amount','20000');submit();await wait(()=>root.querySelector('[name=proof]'));
-  assert.equal(root.querySelector('[name=person]').value,'p1');field('amount','20000');field('proof','BANK-TEST-1');submit();
-  await wait(()=>root.querySelector('[data-investor-documents] a[href*="FIP-test"]'));
-  assert.deepEqual(writes.map(x=>x.action),['register','subscribe','receive']);
-  assert.equal(writes[2].amount,2000000);assert.ok(root.querySelector('[data-investor-documents] a[href*="RAP-test"]'));
+  assert.equal(root.querySelector('[name=person]').value,'p1');field('amount','12000');field('proof','BANK-TEST-1');submit();
+  await wait(()=>button('Enregistrer un apport reçu'));
+  assert.match(root.textContent,/Reste à verser · 8 000,00 HTG/);
+  assert.equal(button('Ajouter un apport'),undefined);
+  button('Enregistrer un apport reçu').click();
+  assert.equal(root.querySelector('[name=person]').value,'p1');
+  assert.equal(root.querySelector('[name=amount]').max,'8000');
+  field('amount','8000');field('proof','BANK-TEST-2');submit();
+  await wait(()=>root.textContent.includes('Apport intégralement reçu'));
+  assert.deepEqual(writes.map(x=>x.action),['register','subscribe','receive','receive']);
+  assert.equal(writes[2].amount+writes[3].amount,2000000);assert.ok(root.querySelector('[data-investor-documents] a[href*="RAP-test"]'));
   assert.ok(root.querySelector('[data-investor-documents] a[href*="INV-test"]'));
   assert.match(root.textContent,/Apport intégralement reçu/);
-  button('Cycles et apports').click();
+  button('Vue d’ensemble').click();
   button('Ajouter un apport ZEPOUL AYITI').click();assert.equal(root.querySelector('[name=person]').value,'own');
   field('amount','50000');submit();await wait(()=>root.querySelector('[name=proof]'));
   assert.equal(root.querySelector('[name=person]').value,'own');field('amount','50000');field('proof','OWN-TEST-1');submit();
   await wait(()=>root.textContent.includes('Apport ZEPOUL AYITI intégralement mobilisé'));
-  assert.equal(writes[3].person,'own');assert.equal(writes[4].person,'own');assert.equal(writes[4].amount,5000000);
-  assert.equal(d.docs.length,3);assert.equal(button('Ajouter un apport ZEPOUL AYITI'),undefined);
+  assert.equal(writes[4].person,'own');assert.equal(writes[5].person,'own');assert.equal(writes[5].amount,5000000);
+  assert.equal(d.docs.length,5);assert.ok(d.docs.every(x=>x.investor==='p1'));
+  for(const label of ['Documents et rappels','Investisseurs','Cycles et apports','Vue d’ensemble']){
+   button(label).click();assert.ok(button('Ajouter un apport ZEPOUL AYITI'));
+  }
+  button('Ajouter un apport ZEPOUL AYITI').click();
+  assert.match(root.textContent,/Capital mobilisé/);assert.equal(root.querySelector('[name=amount]'),null);
+  assert.equal(writes.length,6);
+  const second={...c,id:'cycle-2',name:'Cycle 2',members:[{id:'own',pledged:100,received:0,percent:0}]};
+  d.cycles.push(second);d.ownAvailable=0;
+  await mountInvestments(root,{getWriteHeaders:async()=>({'x-erp-write':'1'})});
+  button('Ajouter un apport ZEPOUL AYITI').click();
+  const cycleChoice=root.querySelector('select');cycleChoice.value=second.id;cycleChoice.onchange();
+  assert.equal(root.querySelector('[name=person]').value,'own');
+  assert.equal(button('Confirmer la mobilisation').disabled,true);
+  assert.match(root.textContent,/Aucun fonds propre libre/);
+  submit();assert.equal(writes.length,6);
+  d.director=false;
+  await mountInvestments(root,{tab:'register',getWriteHeaders:async()=>({'x-erp-write':'1'})});
+  assert.equal(button('Ajouter un apport ZEPOUL AYITI'),undefined);
+  assert.equal(button('Nouvel investisseur'),undefined);
+  assert.equal(root.querySelector('form'),null);
  }finally{Object.assign(globalThis,old);dom.window.close();}
 });
