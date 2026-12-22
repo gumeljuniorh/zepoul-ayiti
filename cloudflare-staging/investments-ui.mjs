@@ -119,17 +119,17 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
   if(can&&page==='register'){
    const quick=el('div');quick.className='za-grid';
    quick.append(btn('Nouvel investisseur',()=>jump('register','register')));
-   if(i&&i.status==='active'){
+   if(i&&i.status==='active'&&op!=='register'){
     const funding=d.cycles.filter(x=>x.status==='funding'&&x.now<=x.deadline);
     if(funding.length){
      const selected=funding.find(x=>x.id===cycleId)||funding[0],member=selected.members.find(m=>m.id===i.id);
      quick.append(choice('Cycle pour cet investisseur',funding.map(x=>[x.id,x.name]),selected.id,v=>{cycleId=v;draw()}));
-     if(!member)quick.append(btn('Enregistrer une souscription',()=>jump('cycle','subscribe',selected.id,i.id)));
+     if(!member)quick.append(btn('Ajouter un apport',()=>jump('cycle','subscribe',selected.id,i.id)));
      else if(member.received<member.pledged)quick.append(btn('Enregistrer un apport reçu',()=>jump('cycle','receive',selected.id,i.id)));
      else quick.append(el('p','Apport intégralement reçu pour ce cycle.'));
     }else quick.append(el('p','Aucun cycle ouvert au financement. Créez un cycle avant d’enregistrer un apport.'),btn('Nouveau cycle',()=>jump('cycle','cycle')));
    }
-   if(i)quick.append(btn('Documents de l’investisseur',()=>container.querySelector('[data-investor-documents]')?.scrollIntoView({block:'start'})));
+   if(i&&op!=='register')quick.append(btn('Documents de l’investisseur',()=>container.querySelector('[data-investor-documents]')?.scrollIntoView({block:'start'})));
    container.append(quick);
   }
   if(can&&page==='cycle'){
@@ -198,9 +198,10 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
     field('person','Participant',opts,personId);
     if(op!=='pay')amount();
     if(op==='subscribe'){
+     note('Étape 1 sur 2 : montant souscrit. La convention est générée, puis vous indiquez le montant effectivement reçu.');
      field('previous','Origine des fonds',[['','Nouvel apport'],...list(d.cycles.filter(v=>v.status==='closed'))],'',false);
      check('voluntary','Réinvestissement volontaire après règlement du cycle précédent',false);field('basis','Décision de réinvestissement le cas échéant','text','',false);
-    }else proof();
+    }else{if(op==='receive')note('Étape 2 : montant effectivement reçu. Le reçu et la fiche de participation sont générés automatiquement.');proof()}
     if(op==='pay'){amount('principal','Capital remboursé',0);amount('profit','Bénéfice versé',0);check('paid','Je confirme le versement bancaire de test effectué.')}
    }
    if(op==='activate')check('policy','Je valide en test la base de réserve sur résultat positif, ses utilisations et sa libération au terme.');
