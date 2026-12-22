@@ -997,3 +997,8 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
 .za-invest .za-scroll a{color:#184679;text-decoration:underline}
 .za-invest :focus-visible{outline:3px solid #ae8016;outline-offset:2px}
 @media(max-width:640px){.za-invest .za-tabs button{flex:1 1 43%;font-size:.9rem}.za-invest .za-grid{grid-template-columns:1fr}.za-invest .za-grid input{font-size:16px}}
+#erp .za-control{min-width:0;border-block:1px solid #d4dfda;padding:.45rem 0}
+#erp .za-control>summary{cursor:pointer;min-height:44px;align-content:center;font-weight:650;color:#244b36}
+#erp .za-control .za-scroll{max-width:100%;overscroll-behavior-inline:contain}
+#erp .za-control .za-scroll td{font-variant-numeric:tabular-nums}
+#erp .za-control .za-scroll td:last-child{text-align:right}
