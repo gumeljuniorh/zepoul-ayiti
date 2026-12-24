@@ -19,3 +19,92 @@
   body {padding-bottom:env(safe-area-inset-bottom)}
 }
 @media print {.erp-mobile:not([hidden]) {display:none}}
+
+/* Keep the operations area usable in portrait and landscape. */
+.erp-menu-shade {display:none}
+@media screen and (max-width:1100px), screen and (pointer:coarse) and (max-width:1366px) {
+  html {scroll-padding-block:90px 96px}
+  body:has(#erp>.erp-sidebar) .top {flex-wrap:wrap;gap:8px 12px}
+  .top .erp-profile {min-width:0;overflow-wrap:anywhere}
+  .top a,.top .erp-notifications {min-height:44px;align-content:center}
+  #erp>.erp-main-panel {min-width:0;max-width:100%}
+  #erp .zp-unified-content :is(form,fieldset,label), #erp .zp-unified-toolbar>* {
+    min-width:0;max-width:100%;overflow-wrap:anywhere
+  }
+  #erp .erp-main-panel :is(select,textarea,input:not([type=checkbox],[type=radio],[type=hidden],[type=range])) {
+    min-width:0;max-width:100%;min-height:46px;font-size:16px;box-sizing:border-box
+  }
+  #erp .erp-main-panel :is(button,summary),#erp>.erp-sidebar button {
+    min-height:44px;white-space:normal;overflow-wrap:anywhere
+  }
+  #erp .erp-main-panel :is(input[type=checkbox],input[type=radio]) {
+    width:21px;height:21px;flex-shrink:0;accent-color:#216b42
+  }
+  #erp .erp-main-panel .table-wrap {
+    overflow-x:auto;max-width:100%;overscroll-behavior-inline:contain;
+    background:linear-gradient(to right,white 35%,transparent) left center/32px 100% local no-repeat,
+               linear-gradient(to left,white 35%,transparent) right center/32px 100% local no-repeat,
+               linear-gradient(to right,#10352722,transparent) left center/12px 100% scroll no-repeat,
+               linear-gradient(to left,#10352722,transparent) right center/12px 100% scroll no-repeat,white
+  }
+  #erp .erp-main-panel .table-wrap :is(td,th) {padding:11px 12px;line-height:1.4}
+  #erp .erp-main-panel .table-wrap td:has(button) {min-width:8rem}
+  #erp>.erp-sidebar {overscroll-behavior:contain}
+  #erp>.erp-sidebar button svg {flex:none}
+  #erp>.erp-sidebar .erp-collapse {min-height:44px!important;min-width:44px}
+}
+@media screen and (min-width:761px) and (max-width:1100px),
+       screen and (pointer:coarse) and (min-width:1101px) and (max-width:1366px) {
+  body {--erp-rail:clamp(188px,23vw,224px)}
+  body:has(#erp.erp-sidebar-collapsed) {--erp-rail:72px}
+  body:has(#erp>.erp-sidebar) :is(.top,footer,.erp-mobile),
+  #erp:has(>.erp-sidebar) {margin-left:var(--erp-rail)}
+  #erp:not(.erp-sidebar-collapsed)>.erp-sidebar {width:var(--erp-rail);padding:12px 8px}
+  #erp:not(.erp-sidebar-collapsed)>.erp-sidebar>button:not(.erp-collapse) {
+    gap:8px;padding:10px 8px;min-height:48px;line-height:1.3
+  }
+  #erp:has(>.erp-sidebar),#erp:not(.erp-sidebar-collapsed):has(>.erp-sidebar) {padding:16px}
+  #erp .erp-brand {padding:0 0 12px}
+  #erp .erp-brand img {width:44px;height:44px}
+  body:has(#erp>.erp-sidebar) .top {padding:8px 16px}
+  #erp .zp-unified-toolbar .zp-unified-picker {flex:1 1 240px}
+  #erp .zp-unified-toolbar .zp-unified-picker select {flex:1;min-height:46px}
+}
+@media screen and (min-width:761px) and (max-width:950px) {
+  body:has(#erp>.erp-sidebar) .top .erp-site {display:none}
+  body:has(#erp>.erp-sidebar) .top a {margin-left:auto}
+  #erp .erp-main-panel .erp-kpis {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media screen and (max-width:760px) {
+  body:has(#erp>.erp-sidebar) .top {padding:6px 12px;min-height:56px}
+  body:has(#erp>.erp-sidebar) .top .erp-profile:empty {display:none}
+  body:has(#erp>.erp-sidebar) .top .erp-profile {font-size:.8rem}
+  #erp>.erp-mobile-nav {padding:5px 4px max(5px,env(safe-area-inset-bottom));gap:2px}
+  #erp>.erp-mobile-nav button {padding:5px 1px;font-size:clamp(10px,2.9vw,12px);min-height:52px;justify-content:center}
+  #erp>.erp-mobile-nav button[aria-expanded=true] {background:#285b43;border-radius:8px}
+  #erp>.erp-mobile-nav button svg {width:22px;height:22px}
+  #erp.erp-mobile-open>.erp-sidebar {width:min(330px,86vw);bottom:calc(62px + env(safe-area-inset-bottom));box-shadow:none}
+  #erp.erp-mobile-open>.erp-sidebar>button:not(.erp-collapse) {
+    font-size:.95rem;justify-content:flex-start;gap:10px;min-height:48px
+  }
+  body:has(#erp.erp-mobile-open) .erp-menu-shade {
+    display:block;position:fixed;inset:0;z-index:10;background:#09223866;border:0;width:100%;height:100%
+  }
+  body:has(#erp.erp-mobile-open) {overflow:hidden}
+  #erp .zp-unified-content form>label:not(:has(input[type=checkbox],input[type=radio])) {
+    flex-basis:100%;width:100%
+  }
+  #erp .zp-unified-content form>label :is(select,textarea,input:not([type=radio],[type=checkbox])) {width:100%}
+  #erp .zp-unified-content :is(h2,h3,h4,dd) {overflow-wrap:anywhere}
+  #erp>.erp-main-panel {padding-inline:0}
+}
+@media screen and (max-width:420px) {
+  body:has(#erp>.erp-sidebar) .top small {display:none}
+  body:has(#erp>.erp-sidebar) .top>img {width:32px;height:32px}
+  body:has(#erp>.erp-sidebar) .top h1 {font-size:.86rem}
+}
+@media screen and (max-height:520px) and (max-width:1100px) {
+  body:has(#erp>.erp-sidebar) .top {position:static}
+  #erp .erp-brand {display:none}
+  html {scroll-padding-top:12px}
+}

@@ -43,3 +43,20 @@ window.addEventListener('appinstalled', () => {
 });
 for (const event of ['online', 'offline', 'pageshow']) window.addEventListener(event, render);
 render();
+
+// Reuse the authorized menu and its existing toggle. Rotation must not reset forms.
+const shade = document.querySelector('.erp-menu-shade');
+if (shade?.addEventListener) {
+  const phone = matchMedia('(max-width:760px)');
+  function closeDrawer(restoreFocus) {
+    const toggle = document.querySelector('#erp.erp-mobile-open>.erp-mobile-nav button[aria-expanded=true]');
+    if (!toggle) return;
+    toggle.click();
+    if (restoreFocus) toggle.focus({preventScroll:true});
+  }
+  shade.addEventListener('click', () => closeDrawer(true));
+  window.addEventListener('keydown', event => {
+    if (phone.matches && event.key === 'Escape' && !event.defaultPrevented) closeDrawer(true);
+  });
+  phone.addEventListener?.('change', () => closeDrawer(false));
+}

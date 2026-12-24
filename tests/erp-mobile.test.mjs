@@ -77,5 +77,48 @@ test('mobile layout in Chromium', {skip:!process.env.ZEPOUL_CHROME}, async () =>
     await page.context().setOffline(false);
     await button.click({timeout:4000});
     assert.ok(await button.isHidden());
+    // Exercise a representative signed-in shell without using any customer data.
+    await page.evaluate(()=>{
+      const root=document.querySelector('#erp');
+      root.innerHTML=`<nav class="erp-sidebar"><button>Investissements et participations</button></nav>
+        <section class="erp-main-panel"><div class="zp-unified-toolbar">
+          <strong class="zp-unified-heading">Ventes</strong>
+          <label class="zp-unified-picker"><select><option>Commandes et encaissements</option></select></label>
+        </div><div class="zp-unified-content">
+        <form><label>Quantité<input value="42"></label></form>
+        <div class="table-wrap"><table style="min-width:1600px"><tbody><tr><td>Stock</td></tr></tbody></table></div>
+        </div></section><nav class="erp-mobile-nav">
+        <button>Accueil</button><button>Production</button><button>Stocks</button><button>Ventes</button>
+        <button aria-expanded="false">Plus</button></nav>`;
+      const more=root.querySelector('[aria-expanded]');
+      more.onclick=()=>more.setAttribute('aria-expanded',String(root.classList.toggle('erp-mobile-open')));
+    });
+    const more=page.locator('.erp-mobile-nav button:last-child');
+    const sidebar=page.locator('.erp-sidebar');
+    for(const [width,height] of [[320,640],[390,844],[740,360],[768,1024],[820,1180],[1024,768],[1180,820],[1366,1024]]){
+      await page.setViewportSize({width,height});
+      assert.equal(await more.isVisible(),width<=760);
+      assert.equal(await sidebar.isVisible(),width>760);
+      assert.ok(await page.evaluate(()=>{
+        const rect=s=>document.querySelector(s).getBoundingClientRect();
+        const table=document.querySelector('.table-wrap');
+        return document.documentElement.scrollWidth<=innerWidth && rect('input').height>=44 &&
+          rect('select').height>=44 && rect('input').right<=innerWidth &&
+          rect('.erp-sidebar').right<=rect('.erp-main-panel').left &&
+          table.scrollWidth>table.clientWidth && rect('.table-wrap').right<=innerWidth;
+      }), 'touch layout '+width);
+    }
+    await page.setViewportSize({width:390,height:844});
+    await more.click({timeout:3000});
+    assert.ok(await sidebar.isVisible());
+    await page.touchscreen.tap(379,210);
+    assert.ok(await sidebar.isHidden());
+    await more.click({timeout:3000});
+    await page.keyboard.press('Escape');
+    assert.ok(await sidebar.isHidden());
+    await more.click({timeout:3000});
+    await page.setViewportSize({width:844,height:390});
+    await page.waitForSelector('#erp:not(.erp-mobile-open)',{timeout:3000});
+    assert.equal(await page.locator('input').inputValue(),'42');
   } finally {await browser.close()}
 });
