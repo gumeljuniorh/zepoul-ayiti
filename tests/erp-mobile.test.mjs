@@ -60,7 +60,7 @@ test('mobile layout in Chromium', {skip:!process.env.ZEPOUL_CHROME}, async () =>
       ['/erp.webmanifest',['application/manifest+json',read('erp.webmanifest')]]
     ]);
     await page.route('**/*', route=>{
-      const [contentType,body]=routes.get(new URL(route.request().url).pathname)||['text/plain',''];
+      const [contentType,body]=routes.get(new URL(route.request().url()).pathname)||['text/plain',''];
       return route.fulfill({contentType,body});
     });
     await page.goto('https://erp-staging.zepoulayiti.com/erp');
