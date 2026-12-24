@@ -1,0 +1,21 @@
+.erp-mobile:not([hidden]) {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:center;
+  gap:8px; padding:8px 16px; background:#fff5d5; color:#503800;
+  font-size:.9rem;
+}
+.erp-mobile [role=status]:empty {display:none}
+.erp-mobile button {
+  border:0; border-radius:8px; background:#123d31; color:white;
+  font:inherit; font-weight:600; padding:10px 18px; min-height:44px;
+}
+@media screen and (max-width: 640px) {
+  .top {flex-wrap:wrap; padding:10px 12px; gap:8px}
+  .top .erp-site {display:none}
+  .top .erp-profile {overflow-wrap:anywhere; min-width:0}
+  .top .erp-profile:empty {display:none}
+  .top a, .top .erp-notifications {min-height:44px; line-height:44px}
+  .top small {font-size:.7rem}
+  #erp :is(input, select, textarea) {max-width:100%; font-size:16px}
+  body {padding-bottom:env(safe-area-inset-bottom)}
+}
+@media print {.erp-mobile:not([hidden]) {display:none}}
