@@ -32,6 +32,15 @@
           "value": "geolocation=(), microphone=(), camera=(), payment=()"
         }
       ]
+    },
+    {
+      "source": "/actualites/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
     }
   ],
   "rewrites": [
@@ -42,6 +51,14 @@
     {
       "source": "/verification/preview/",
       "destination": "/verification/index.html"
+    },
+    {
+      "source": "/actualites/reduction-importations-oeufs-haiti",
+      "destination": "/actualites/reduction-importations-oeufs-haiti/index.html"
+    },
+    {
+      "source": "/actualites/reduction-importations-oeufs-haiti/",
+      "destination": "/actualites/reduction-importations-oeufs-haiti/index.html"
     }
   ]
 }
