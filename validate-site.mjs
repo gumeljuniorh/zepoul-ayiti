@@ -79,7 +79,7 @@ for (const file of htmlFiles) {
     ];
     const expected = [
       ["Accueil", "/"], ["Nos produits", "/produits/"],
-      ["Notre entreprise", "/entreprise/"], ["Contact", "/contact/"],
+      ["Notre entreprise", "/entreprise/"], ["Actualités", "/actualites/"], ["Contact", "/contact/"],
       ["Demander une cotation", "/cotation/"]
     ];
     for (const [name, markup] of menus) {
