@@ -1,6 +1,6 @@
 // Read-only SEO audit: validates public HTML, shared metadata and sitemaps.
 // Run: node scripts/seo-audit.mjs
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -13,6 +13,12 @@ const pages = [
   'girard-gumel-j-henry.html', 'mentions-legales.html',
   'politique-confidentialite.html'
 ];
+// Include current and future editorial pages in the public metadata checks.
+const editorialPages = dir => readdirSync(resolve(root, dir), { withFileTypes: true }).flatMap(entry => {
+  const path = dir + '/' + entry.name;
+  return entry.isDirectory() ? editorialPages(path) : entry.isFile() && entry.name.endsWith('.html') ? [path] : [];
+});
+pages.push(...editorialPages('actualites'));
 const sitemap = read('sitemap.xml');
 const imageSitemap = read('sitemap-images.xml');
 const robots = read('robots.txt');
@@ -30,6 +36,8 @@ const canonical = html => [...html.matchAll(/<link\b[^>]*>/gi)]
 for (const file of pages) {
   const html = read(file);
   const head = html.split('</head>')[0];
+  const appIds = meta(head, 'fb:app_id', 'property');
+  if (appIds.length !== 1 || appIds[0] !== '1959871965382777') fail(file, 'missing, duplicate or invalid Meta App ID');
   const title = head.match(/<title>([\s\S]*?)<\/title>/i)?.[1]?.trim();
   if (!title) fail(file, 'missing title');
   else if (titles.has(title)) fail(file, 'duplicate title: ' + title);
