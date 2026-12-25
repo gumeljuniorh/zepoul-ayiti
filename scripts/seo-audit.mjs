@@ -1,6 +1,6 @@
 // Read-only SEO audit: validates public HTML, shared metadata and sitemaps.
 // Run: node scripts/seo-audit.mjs
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -11,9 +11,14 @@ const pages = [
   'expertise.html', 'communications.html', 'contact.html', 'cotation.html',
   'fournisseur-oeufs-haiti.html', 'social.html',
   'girard-gumel-j-henry.html', 'mentions-legales.html',
-  'politique-confidentialite.html',
-  'actualites/index.html', 'actualites/reduction-importations-oeufs-haiti/index.html'
+  'politique-confidentialite.html'
 ];
+// Include current and future editorial pages in the public metadata checks.
+const editorialPages = dir => readdirSync(resolve(root, dir), { withFileTypes: true }).flatMap(entry => {
+  const path = dir + '/' + entry.name;
+  return entry.isDirectory() ? editorialPages(path) : entry.isFile() && entry.name.endsWith('.html') ? [path] : [];
+});
+pages.push(...editorialPages('actualites'));
 const sitemap = read('sitemap.xml');
 const imageSitemap = read('sitemap-images.xml');
 const robots = read('robots.txt');
