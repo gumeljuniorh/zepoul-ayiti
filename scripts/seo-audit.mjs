@@ -11,7 +11,8 @@ const pages = [
   'expertise.html', 'communications.html', 'contact.html', 'cotation.html',
   'fournisseur-oeufs-haiti.html', 'social.html',
   'girard-gumel-j-henry.html', 'mentions-legales.html',
-  'politique-confidentialite.html'
+  'politique-confidentialite.html',
+  'actualites/index.html', 'actualites/reduction-importations-oeufs-haiti/index.html'
 ];
 const sitemap = read('sitemap.xml');
 const imageSitemap = read('sitemap-images.xml');
@@ -30,6 +31,8 @@ const canonical = html => [...html.matchAll(/<link\b[^>]*>/gi)]
 for (const file of pages) {
   const html = read(file);
   const head = html.split('</head>')[0];
+  const appIds = meta(head, 'fb:app_id', 'property');
+  if (appIds.length !== 1 || appIds[0] !== '1959871965382777') fail(file, 'missing, duplicate or invalid Meta App ID');
   const title = head.match(/<title>([\s\S]*?)<\/title>/i)?.[1]?.trim();
   if (!title) fail(file, 'missing title');
   else if (titles.has(title)) fail(file, 'duplicate title: ' + title);
