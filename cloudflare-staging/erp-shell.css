@@ -1012,7 +1012,7 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
 .za-pub .za-block{border-left:3px solid #d4e1de;padding:.25rem .7rem;margin:.8rem 0}
 .za-pub .za-block button{font-size:.83rem;margin-left:.3rem;padding:.4rem .65rem}
 .za-pub .za-block img,.za-pub img{max-width:min(100%,340px);display:block;margin:1rem 0}
-.za-pub iframe{height:75vh;border:1px solid #bacbd1;display:block;margin:auto;background:white}
+.za-pub iframe{box-sizing:content-box;height:75vh;border:1px solid #bacbd1;display:block;margin:auto;background:white}
 .za-pub .za-view{overflow:auto;max-width:100%}
 .za-pub [role=status]{color:#813314;font-weight:600}
 .za-pub .za-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.8rem;padding:1rem 0;border-top:1px solid #ccd7dd}
