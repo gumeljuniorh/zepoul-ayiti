@@ -62,7 +62,8 @@ export async function reminderCenter(parent,select){
  for(const s of d.reminders)parent.append(el('p',s));
  if(pending.length)documents(parent,d,pending);
 }
-const tabs={home:'Vue d’ensemble',simulate:'Prévisions',register:'Investisseurs',cycle:'Cycles et apports',assign:'Résultats et versements',plan:'Patrimoine',docs:'Documents et rappels'};
+const tabs={home:'Vue d’ensemble',cycle:'Investissements',assign:'Versements'};
+const section=p=>({simulate:'home',plan:'home',register:'cycle',docs:'assign'})[p]||p;
 const operations={simulate:'Comparer les scénarios',cycle:'Ouvrir un financement fictif',register:'Créer un dossier',profile:'Actualiser le dossier',subscribe:'Souscrire ou réinvestir',receive:'Valider un apport reçu',activate:'Verrouiller et activer',amend:'Modifier le financement',cancel:'Annuler le financement',assign:'Affecter une écriture',link:'Rattacher un lot ou une production',risk:'Rapprocher les comptes',review:'Arrêter le trimestre',pay:'Enregistrer un versement effectué',reserve:'Utiliser la réserve',sell:'Vendre le cheptel',release:'Liquider la réserve',close:'Clôturer',clock:'Avancer la date de test',reverse:'Régulariser',plan:'Planifier la récupération',recover:'Constater une récupération',signed:'Importer le PDF signé',validate:'Contrôler le PDF signé',sent:'Confirmer l’envoi',generate:'Préparer les PDF en attente'};
 const groups={cycle:['cycle','subscribe','receive','activate','amend','cancel','clock'],assign:['assign','link','risk','review','pay','reserve','sell','release','close','reverse','clock'],register:['register','profile'],plan:['plan','recover']};
 const fields={hens:'Nombre de poules',henPrice:'Prix par poule',lay:'Ponte (%)',mortality:'Mortalité (%)',sellRate:'Commercialisation (%)',price:'Prix de la caisse de 30',feedGrams:'Aliment en g par poule et par jour',feedPrice:'Prix du kg',payroll:'Salaires mensuels',medicine:'Médicaments par mois',transport:'Transport par mois',other:'Autres charges mensuelles',structure:'Charges structurelles mensuelles admissibles',buffer:'Besoin de trésorerie'};
@@ -70,7 +71,7 @@ function scenarios(parent,arr){
  table(parent,'Prévisions sur 18 mois · aucun rendement garanti',['Scénario','Œufs par jour','Œufs par mois','Caisses vendues par mois','Ventes par mois','Charges par mois','Charges du cycle, achat inclus','Résultat','Seuil en caisses par mois','Capital nécessaire','Rentabilité'],arr.map(x=>[x.scenario,x.eggs,x.monthlyEggs,x.sold,money(x.monthlyRevenue),money(x.monthlyCost),money(x.cost),money(x.result),x.breakEven,x.roi===null?'Non disponible':x.roi+' %']));
 }
 export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,select,cycleId:requested}={}){
- let direct=false,company=false,returnTo, d=await read(),page=tab==='sell'?'assign':tab,op=tab,cycleId=requested,personId,doc,inputs={},projection,notice='',busy=false,retry;
+ let reinvestFrom,direct=false,company=false,returnTo, d=await read(),page=tab==='sell'?'assign':tab,op=tab==='assign'?'summary':tab,cycleId=requested||d.cycles.find(x=>x.status==='active')?.id,creating=false,personId,doc,inputs={},projection,notice='',busy=false,retry;
  if(page==='register'&&d.investors.length)op='profile';
  const can=d.director&&typeof getWriteHeaders==='function',name=id=>id==='own'?'ZEPOUL AYITI':d.investors.find(x=>x.id===id)?.name;
  const container=el('section');container.className='za-invest';root.replaceChildren(container);
@@ -96,7 +97,11 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
      if(returnTo){personId=returnTo;direct=true;company=personId==='own';returnTo=undefined}
      else{direct=false;company=false;personId=undefined}
     }
-    if(action==='register'){personId=d.events.find(x=>x.id===v.id)?.person;op='profile'}
+    if(action==='register'){
+     personId=d.events.find(x=>x.id===v.id)?.person;op='profile';
+     if(creating&&personId){creating=false;page='cycle';direct=true;op='subscribe'}
+    }
+    if(action==='pay'){direct=false;op='summary'}
     if(action==='subscribe'){personId=params.person;page='cycle';op='receive';direct=true;company=personId==='own';notice=company?'Engagement enregistré. Confirmez le montant mobilisé et son justificatif.':'Souscription enregistrée. Enregistrez maintenant le montant effectivement reçu et son justificatif.'}
     if(action==='receive'){
      personId=params.person;direct=false;company=false;
@@ -105,6 +110,7 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
      notice='Apport enregistré. Les participations sont actualisées.';
     }
     if(v.pending)notice+=' PDF en attente : utilisez « Préparer les PDF en attente » dans le dossier.';
+    if(['signed','validate'].includes(action))page='docs';
     if(page==='docs')op='docs';
     else if(page==='register'&&['signed','validate','sent','generate'].includes(action))op='profile';
     if(['activate','cancel','close'].includes(action))op='summary';
@@ -120,7 +126,8 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
   const memberOf=(cycle,id)=>cycle?.members.find(m=>m.id===id);
   function navigate(target,operation,cycle,person,focused=false){
    if(busy)return;
-   returnTo=undefined;page=target;op=operation;direct=focused;company=focused&&person==='own';
+   if(!focused)reinvestFrom=undefined;
+   creating=operation==='inline';returnTo=undefined;page=target;op=operation;direct=focused;company=focused&&person==='own';
    if(cycle)cycleId=cycle;
    if(person)personId=person;
    if(page==='register'&&personId==='own')personId=undefined;
@@ -133,34 +140,60 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
    navigate('cycle',!m?'subscribe':m.received<m.pledged?'receive':'summary',cycle.id,person,true);
   }
   for(const [key,label] of Object.entries(tabs)){
-   if(key==='simulate'&&!can)continue;
-   const b=btn(label,()=>navigate(key,key==='register'&&d.investors.length?'profile':key==='cycle'&&d.cycles.length?'summary':key));b.setAttribute('aria-pressed',String(page===key));nav.append(b);
+   
+   const b=btn(label,()=>navigate(key,key==='home'?'home':'summary'));b.setAttribute('aria-pressed',String(section(page)===key));nav.append(b);
   }
   container.append(nav,message);message.textContent=notice;notice='';
   const controls=el('div');controls.className='za-grid';container.append(controls);
   const c=d.cycles.find(x=>x.id===cycleId)||d.cycles[0],i=d.investors.find(x=>x.id===personId)||d.investors[0];
-  if(can){
+  const fold=(label,parent=container)=>{const box=el('details');box.append(el('summary',label));parent.append(box);return box};
+  if(page==='home'){
+   const links=el('div');links.className='za-tabs';
+   if(can)links.append(btn('Prévisions',()=>navigate('simulate','simulate')));
+   links.append(btn('Patrimoine',()=>navigate('plan','plan')));
+   container.append(links);
+   if(c){
+    const stats=el('div');stats.className='za-grid';
+    for(const [label,value] of [['Capital ZEPOUL AYITI',c.raised-c.external],['Capital externe',c.external],['Résultat réalisé',c.ledgerResult],['Bénéfice distribuable',c.distributable],['Capital externe restant après pertes',c.members.reduce((v,m)=>v+(m.id==='own'||c.status==='closed'?0:m.remaining??0),0)],['Prochaine échéance',c.schedule.find(q=>!q.review)?.due||'—']]){
+     const item=el('div');item.className='za-metric';item.append(el('small',label),el('strong',typeof value==='number'?money(value):value));stats.append(item)
+    }
+    container.append(el('h3',c.name+' · '+status[c.status]),stats);
+   }
+   for(const r of d.reminders.slice(0,3))container.append(el('p',r));
+  }
+  if(can&&page==='cycle'&&op==='summary'){
    const actions=el('div');actions.className='za-tabs';
-   actions.append(btn('Ajouter un apport ZEPOUL AYITI',()=>participate('own',funding.find(x=>x.id===c?.id)||funding[0])),
-    btn('Nouvel investisseur',()=>navigate('register','register')),btn('Nouveau cycle',()=>navigate('cycle','cycle')));
+   const start=btn('Nouvel investissement',()=>navigate('cycle',funding.length?'choose':'cycle',funding.includes(c)?c.id:funding[0]?.id));
+   start.className='za-primary';actions.append(start,btn('Nouveau cycle',()=>navigate('cycle','cycle')),btn('Investisseurs',()=>navigate('register',i?'profile':'register')));
    container.insertBefore(actions,message);
   }
+  if(can&&page==='cycle'&&op==='choose'&&funding.length){
+   const options=[['own','ZEPOUL AYITI'],...d.investors.filter(v=>v.status==='active').map(v=>[v.id,v.name]),['new','Créer un investisseur…']];
+   let who='own';
+   controls.append(choice('Cycle',funding.map(x=>[x.id,x.name]),c.id,v=>{cycleId=v;draw()}),choice('Investisseur',options,who,v=>who=v),
+    btn('Continuer',()=>who==='new'?navigate('register','inline',c.id):participate(who,c)));
+   return;
+  }
+  if(creating)op='register';
   if(c&&['home','cycle','assign','plan'].includes(page)&&op!=='cycle'){
-   const choices=direct?funding:d.cycles;
+   const choices=direct&&op!=='pay'?funding:d.cycles;
    controls.append(choice('Cycle',choices.map(x=>[x.id,x.name]),c.id,v=>{
-    if(direct)participate(personId,d.cycles.find(x=>x.id===v));
-    else{cycleId=v;draw()}
+    if(direct&&op!=='pay')participate(personId,d.cycles.find(x=>x.id===v));
+    else{cycleId=v;direct=false;op='summary';draw()}
    }));
   }
-  if(i&&page==='register'){
+  if(i&&page==='register'&&!creating){
    const list=d.investors.map(x=>[x.id,x.name]);
    if(op==='register')list.unshift(['','Choisir un dossier existant']);
    controls.append(choice('Dossier',list,op==='register'?'':i.id,v=>{if(v)navigate('register','profile',null,v)}));
   }
-  if(can&&groups[page]&&!direct&&page!=='register'&&op!=='cycle'){
+  if(can&&page==='register'&&!creating&&op==='profile')controls.append(btn('Nouvel investisseur',()=>navigate('register','register')));
+  if(page==='assign'&&!c)container.append(el('p','Aucun cycle enregistré.'),btn('Documents et rappels',()=>navigate('docs','docs')));
+  if(can&&groups[page]&&(c||page==='plan')&&!direct&&page!=='register'&&op!=='cycle'){
    const options=groups[page].filter(k=>k!=='cycle').map(k=>[k,operations[k]]);
-   if(page==='cycle'||op==='summary')options.unshift(['summary','Consulter le cycle']);
-   controls.append(choice('Opération',options,op,v=>{op=v;draw()}));
+   if(page==='cycle'||page==='assign')options.unshift(['summary','Choisir une opération…']);
+   const box=fold('Opérations de gestion');box.open=op!=='summary';
+   box.append(choice('Opération',options,op,v=>{op=v;draw()}));
   }
   if(can&&page==='register'&&i&&op==='profile'){
    const quick=el('div');quick.className='za-grid';
@@ -179,18 +212,16 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
   if(can&&page==='cycle'&&!direct&&op!=='cycle'){
    const quick=el('div');quick.className='za-tabs';
    if(funding.includes(c)){
-    if(d.investors.some(x=>x.status==='active'&&!memberOf(c,x.id)))quick.append(btn('Nouvelle souscription',()=>navigate('cycle','subscribe',c.id)));
-    if(c.members.some(m=>m.received<m.pledged))quick.append(btn('Enregistrer un apport reçu',()=>navigate('cycle','receive',c.id)));
     if(!c.gap&&c.members.length&&c.members.every(m=>m.received===m.pledged))quick.append(btn('Valider le financement',()=>navigate('cycle','activate',c.id)));
    }
-   quick.append(btn('Investisseurs et documents',()=>navigate('register',i?'profile':'register')));
+
    container.append(quick);
   }
   if(page==='cycle'&&op==='cycle'&&returnTo)container.append(el('p','Aucun financement ouvert. Créez le cycle pour poursuivre avec '+name(returnTo)+'.'));
   const companyDetails=el('div');
   if(page==='cycle'&&op!=='cycle'&&c){
    container.append(el('p',c.name+' · '+status[c.status]+' · Mobilisé '+money(c.raised)+' · À financer '+money(c.gap)));
-   if(direct&&!company)container.append(btn('Retour au dossier de '+i.name,()=>navigate('register','profile',null,i.id)));
+   if(direct&&!company&&i)container.append(btn('Retour au dossier de '+i.name,()=>navigate('register','profile',null,i.id)));
    if(company||op==='summary'&&memberOf(c,'own')){
     const own=memberOf(c,'own');
     container.append(el('h3','Fonds propres de ZEPOUL AYITI'),el('p','Mobilisable en banque · '+money(d.ownAvailable)+'   |   Banque · '+money(d.bank)+'   |   Trésorerie déjà affectée · '+money(d.reserved)));
@@ -201,8 +232,8 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
      ['Bénéfices réinvestis',own.unclassified?'Ventilation à justifier':money(own.reinvestedProfit??0)],['Capital encore exposé',money(own.exposed??0)]]);
    }
   }
-  if(page==='assign'&&c)container.append(el('p',c.name+' · '+status[c.status]+' · '+c.now+' · Trésorerie libre du cycle '+money(c.free)+' · '+(c.reconciled===d.count&&c.riskDay===c.now&&!c.stale?'Rapprochement documenté':'Rapprochement requis avant distribution')));
-  if(page==='home'&&can&&!d.cycles.length)container.append(el('p','Commencez par créer un cycle ou un dossier investisseur. Les apports nécessitent un cycle ouvert au financement.'));
+  if(page==='assign'&&op!=='summary'&&c)container.append(el('p',c.name+' · '+status[c.status]+' · '+c.now+' · Trésorerie libre du cycle '+money(c.free)+' · '+(c.reconciled===d.count&&c.riskDay===c.now&&!c.stale?'Rapprochement documenté':'Rapprochement requis avant distribution')));
+  if(page==='home'&&can&&!d.cycles.length)container.append(btn('Créer le premier cycle',()=>navigate('cycle','cycle')));
   const independent=['register','profile','cycle','simulate','plan','reverse','signed','validate'].includes(op);
   const eligible=op==='subscribe'?c?.status==='funding'&&c.now<=c.deadline&&(!c.members.some(m=>m.id==='own')||d.investors.some(x=>x.status==='active'&&!c.members.some(m=>m.id===x.id))):op==='receive'?c?.status==='funding'&&c.now<=c.deadline&&c.members.some(m=>m.received<m.pledged):op==='profile'?!!i:true;
   if(can&&!eligible)container.append(el('p',op==='profile'?'Créez d’abord un dossier investisseur.':'Aucun participant admissible pour cette opération dans le cycle sélectionné.'));
@@ -246,7 +277,7 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
    }
    if(op==='cycle'){
     field('name','Nom du cycle');field('lot','Référence du lot de poules');date('start','Début des 18 mois');
-    field('rate','Réserve provisoire (%)','percent',800);field('account','Hypothèse comptable de test',[['211','Droits en dettes'],['302','Apports en fonds propres']]);
+    field('rate','Réserve provisoire (%)','percent','');field('account','Hypothèse comptable de test',[['','Choisir la qualification'],['211','Droits en dettes'],['302','Apports en fonds propres']]);
    }
    if(['cycle','amend'].includes(op)){
     const v=op==='amend'?c:null;
@@ -261,11 +292,12 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
     participant.onchange=()=>{personId=participant.value;draw()};
     const own=selected==='own',m=memberOf(c,selected);
     if(op==='subscribe'){
+     note('Date du cycle · '+c.now+' · Conditions · '+c.basis);
      amount('amount',own?'Capital engagé':'Montant souscrit').min='0.01';
      note(own?'Affectation interne, sans recette ni dette. Les fonds seront contrôlés à la mobilisation.':'La souscription produit la convention. Seul le montant encaissé et justifié entre dans la participation.');
      const prior=d.cycles.filter(v=>v.status==='closed'&&memberOf(v,selected)?.received>0);
      if(prior.length){
-      const prev=field('previous','Origine des fonds',[['','Nouvel apport'],...list(prior)],'',false);
+      const prev=field('previous','Origine des fonds',[['','Nouvel apport'],...list(prior)],reinvestFrom||'',false);
       const agree=check('voluntary','Réinvestissement volontaire après règlement du cycle précédent',false);
       const decision=field('basis','Décision de réinvestissement','text','',false);
       prev.onchange=()=>{for(const input of [agree,decision]){input.parentElement.hidden=!prev.value;input.required=!!prev.value}};
@@ -274,7 +306,7 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
     }else{
      if(op==='receive'){
       note((own?'Engagé · ':'Souscrit · ')+money(m.pledged)+(own?'   |   Mobilisé · ':'   |   Reçu · ')+money(m.received)+'   |   Solde · '+money(m.pledged-m.received));
-      const x=amount('amount',own?'Montant effectivement mobilisé':'Montant effectivement reçu');
+      const x=amount('amount',own?'Montant effectivement mobilisé':'Montant effectivement reçu',m.pledged-m.received);
       x.min='0.01';x.max=String((m.pledged-m.received)/100);
       if(own&&Number.isSafeInteger(d.ownAvailable))x.max=String(Math.min(d.ownAvailable,m.pledged-m.received)/100);
       if(own&&m.previous){
@@ -288,7 +320,7 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
     }
     if(op==='pay'){
      if(m)note('Droits restant à régler · Capital '+money(m.capitalDue)+' · Bénéfice '+money(m.profitDue)+' · Trésorerie libre du cycle '+money(c.free));
-     amount('principal','Capital remboursé',0);amount('profit','Bénéfice versé',0);check('paid','Je confirme le versement bancaire de test effectué.')}
+     amount('principal','Capital remboursé',m?.capitalDue??0);amount('profit','Bénéfice versé',m?.profitDue??0);check('paid','Je confirme le versement bancaire de test effectué.')}
    }
    if(op==='activate')check('policy','Je valide en test la base de réserve sur résultat positif, ses utilisations et sa libération au terme.');
    if(op==='clock')date('date','Prochaine date fictive',c.schedule[c.reviews.length]?.due||c.end);
@@ -321,7 +353,7 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
    if(op==='reverse')field('target','Opération à corriger',d.events.filter(x=>['pay','assign','receive'].includes(x.action)&&x.cycle===c.id&&!d.voided.includes(x.id)).map(x=>[x.id,[x.day,operations[x.action],x.proof||x.entry?.id].join(' · ')]));
    if(op==='plan'){
     field('asset','Immobilisation du registre',list(d.assets.filter(a=>a.acquisition_verified)));field('category','Catégorie',['Terrain','Construction','Bâtiment','Poulailler','Installation','Équipement','Autre immobilisation'].map(x=>[x,x]));
-    date('start','Début de récupération');field('months','Durée provisoire en mois','int',48);
+    date('start','Début de récupération');field('months','Durée approuvée en mois','int','');
    }
    if(op==='recover'){field('plan','Investissement',list(d.plans));amount();check('noOverlap','Aucune déduction en double avec les charges et amortissements.')}
    if(['signed','validate'].includes(op)){
@@ -351,18 +383,47 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
   if(companyDetails.childElementCount)container.append(companyDetails);
   if(page==='simulate'&&projection){scenarios(container,projection);container.append(btn('Reprendre ces hypothèses dans un cycle',()=>{page=op='cycle';draw()}))}
   if(page==='home'){
-   table(container,'Situation par cycle',['Cycle','État','Capital propre','Externe','À financer','Résultat affecté','Trésorerie','Prochain arrêté'],d.cycles.map(x=>[x.name,status[x.status],money(x.raised-x.external),money(x.external),money(x.gap),money(x.ledgerResult),money(x.cash),x.schedule[x.reviews.length]?.due]));
+   table(fold('Tous les cycles'),'Situation par cycle',['Cycle','État','Capital propre','Externe','À financer','Résultat affecté','Trésorerie','Prochain arrêté'],d.cycles.map(x=>[x.name,status[x.status],money(x.raised-x.external),money(x.external),money(x.gap),money(x.ledgerResult),money(x.cash),x.schedule[x.reviews.length]?.due]));
    container.append(btn('Rappels et documents à envoyer ('+d.docs.filter(x=>!x.sent).length+')',()=>{page=op='docs';draw()}));
   }
   if(c&&op!=='cycle'&&['home','cycle','assign'].includes(page)){
-   container.append(el('h3',c.name+' · '+c.start+' au '+c.end),el('p','Lot '+c.lot+' · '+c.hens+' poules · Budget '+money(c.budget)+' · Objectif '+money(c.goal)+' · Reçu '+money(c.raised)+' · Fin du financement '+c.deadline));
-   table(container,'Participations '+(c.locked?'définitives':'provisoires'),['Participant','Souscrit','Reçu','Reste à verser','Part','Gain ou perte','Capital versé en retour','Bénéfice versé','Capital autorisé restant','Bénéfice autorisé restant'],c.members.map(m=>[name(m.id),money(m.pledged),money(m.received),money(m.pledged-m.received),m.percent+' %',money(m.share),money(m.principal),money(m.profit),money(m.capitalDue),money(m.profitDue)]));
-   if(page==='cycle'&&op==='summary')scenarios(container,c.simulation);
-   table(container,'Résultats des opérations affectées',['Écritures','Récupération','Résultat ajusté','Part entreprise','Base de réserve','Taux','Constitué','Utilisations','Réserve','Potentiellement distribuable'],[[money(c.ledgerResult),money(c.recovered),money(c.result),money(c.company),money(Math.max(0,c.result)),c.rate/100+' %',money(c.constituted),money(c.used),money(c.reserve),money(c.distributable)]]);
-   table(container,'Échéancier trimestriel',['Date','Trimestre','Cumul','Pertes antérieures','Capital autorisé cumulé','État'],c.schedule.map(q=>[q.due,...[q.net,q.cumulative,q.previousLoss].map(v=>q.due<=c.now?money(v):'—'),money(q.review?.capital),q.review?'Arrêté':'À venir ou à traiter']));
+   if(page==='cycle'&&op==='summary'){
+    if(!c.members.length)container.append(el('p','Aucun investissement pour ce cycle.'));
+    for(const m of c.members){
+     const file=fold(name(m.id)+' · '+money(m.received)+' · '+m.percent+' %');
+     file.append(el('p',c.name+' · '+status[c.status]+' · '+c.basis));
+     if(can&&funding.includes(c)&&m.received<m.pledged)file.append(btn('Enregistrer le solde',()=>participate(m.id,c)));
+     if(can&&c.status==='closed')file.append(btn('Réinvestir volontairement',()=>{
+      reinvestFrom=c.id;participate(m.id,funding.find(v=>!memberOf(v,m.id)))
+     }));
+     table(file,'Historique individuel',['Date','Opération','Montant','Justificatif'],d.events.filter(e=>e.cycle===c.id&&e.person===m.id).map(e=>[e.day,operations[e.action]+(d.voided.includes(e.id)?' · contrepassé':''),money(e.amount),e.proof]));
+     documents(file,d,d.docs.filter(x=>x.cycle===c.id&&x.investor===m.id),can?act:null);
+    }
+   }
+   if(page==='assign'&&op==='summary'){
+    const rows=[];
+    if(['active','settling'].includes(c.status))for(const q of c.schedule.filter(q=>!q.review)){
+     const due=q.due<=c.now;
+     rows.push([q.due,due?(q.due<c.now?'En retard':'À traiter'):'À venir','Arrêté trimestriel',can&&due&&q===c.schedule[c.reviews.length]?btn('Préparer l’arrêté',()=>navigate('assign','review',c.id)):'—']);
+    }
+    for(const m of c.members.filter(m=>m.id!=='own'&&(m.capitalDue||m.profitDue)&&c.status!=='closed')){
+     const date=c.reviews.at(-1)?.day||c.now;
+     rows.push([date,'À régler',name(m.id)+' · '+money(m.capitalDue+m.profitDue),can?btn('Enregistrer le versement',()=>navigate('assign','pay',c.id,m.id,true)):'—']);
+    }
+    for(const e of d.events.filter(e=>e.cycle===c.id&&e.action==='pay'&&!d.voided.includes(e.id)))rows.push([e.day,'Effectué',name(e.person)+' · '+money(e.amount),e.proof]);
+    table(container,'Versements et échéances',['Date','État','Objet','Action ou pièce'],rows.sort((a,b)=>a[0].localeCompare(b[0])));
+    container.append(btn('Rapports, justificatifs et rappels',()=>navigate('docs','docs')));
+    if(can&&['settling','cancelled'].includes(c.status))container.append(btn('Clôturer le cycle',()=>navigate('assign','close',c.id)));
+   }
+   const detail=fold('Détail financier du cycle');
+   detail.append(el('h3',c.name+' · '+c.start+' au '+c.end),el('p','Lot '+c.lot+' · '+c.hens+' poules · Budget '+money(c.budget)+' · Objectif '+money(c.goal)+' · Reçu '+money(c.raised)+' · Fin du financement '+c.deadline));
+   table(detail,'Participations '+(c.locked?'définitives':'provisoires'),['Participant','Souscrit','Reçu','Reste à verser','Part','Gain ou perte','Capital versé en retour','Bénéfice versé','Capital autorisé restant','Bénéfice autorisé restant'],c.members.map(m=>[name(m.id),money(m.pledged),money(m.received),money(m.pledged-m.received),m.percent+' %',money(m.share),money(m.principal),money(m.profit),money(m.capitalDue),money(m.profitDue)]));
+   if(page==='cycle'&&op==='summary')scenarios(detail,c.simulation);
+   table(detail,'Résultats des opérations affectées',['Écritures','Récupération','Résultat ajusté','Part entreprise','Base de réserve','Taux','Constitué','Utilisations','Réserve','Potentiellement distribuable'],[[money(c.ledgerResult),money(c.recovered),money(c.result),money(c.company),money(Math.max(0,c.result)),c.rate/100+' %',money(c.constituted),money(c.used),money(c.reserve),money(c.distributable)]]);
+   table(detail,'Échéancier trimestriel',['Date','Trimestre','Cumul','Pertes antérieures','Capital autorisé cumulé','État'],c.schedule.map(q=>[q.due,...[q.net,q.cumulative,q.previousLoss].map(v=>q.due<=c.now?money(v):'—'),money(q.review?.capital),q.review?'Arrêté':'À venir ou à traiter']));
    if(page==='assign'){
-    table(container,'Écritures affectées',['Date','Source','Nature','Résultat','Trésorerie','Dettes'],c.entries.map(x=>[x.day,x.id,x.kind,money(x.net),money(x.cash),money(x.debt)]));
-    table(container,'Historique du cycle',['Date','Opération','Justification','Référence','Auteur'],d.events.filter(e=>e.cycle===c.id).map(e=>[e.day,operations[e.action],e.basis,e.proof||e.ref||e.link,e.actor]));
+    table(detail,'Écritures affectées',['Date','Source','Nature','Résultat','Trésorerie','Dettes'],c.entries.map(x=>[x.day,x.id,x.kind,money(x.net),money(x.cash),money(x.debt)]));
+    table(detail,'Historique du cycle',['Date','Opération','Justification','Référence','Auteur'],d.events.filter(e=>e.cycle===c.id).map(e=>[e.day,operations[e.action],e.basis,e.proof||e.ref||e.link,e.actor]));
    }
   }
   if(page==='register'&&i&&op!=='register'){

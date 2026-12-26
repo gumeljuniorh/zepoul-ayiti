@@ -108,3 +108,7 @@
   #erp .erp-brand {display:none}
   html {scroll-padding-top:12px}
 }
+@media screen and (max-width:1100px), screen and (pointer:coarse) and (max-width:1366px) {
+  #erp .erp-main-panel .zp-unified-toolbar .zp-unified-picker select,
+  #erp .erp-main-panel .za-invest :is(select,textarea,input:not([type=checkbox])) {min-height:46px}
+}

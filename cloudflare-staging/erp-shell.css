@@ -1002,3 +1002,19 @@ body:has(#erp>.erp-sidebar) .top>img,body:has(#erp>.erp-sidebar) .top>div{displa
 #erp .za-control .za-scroll{max-width:100%;overscroll-behavior-inline:contain}
 #erp .za-control .za-scroll td{font-variant-numeric:tabular-nums}
 #erp .za-control .za-scroll td:last-child{text-align:right}
+
+.za-invest .za-primary{background:#123d31;color:white;border-color:#123d31}
+.za-invest .za-metric{padding:1rem;background:#f3f7f6;border-left:3px solid #327061;display:grid;gap:.45rem;align-self:stretch}
+.za-invest .za-metric strong{font-size:1.1rem}
+.za-invest details{margin-block:.85rem;border-top:1px solid #d8e1e4;padding-block:.65rem}
+.za-invest summary{cursor:pointer;font-weight:600}
+.za-pub textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:5rem;color:inherit;font:inherit;line-height:1.55;border:1px solid #a4b3bf;padding:.65rem;border-radius:5px}
+.za-pub .za-block{border-left:3px solid #d4e1de;padding:.25rem .7rem;margin:.8rem 0}
+.za-pub .za-block button{font-size:.83rem;margin-left:.3rem;padding:.4rem .65rem}
+.za-pub .za-block img,.za-pub img{max-width:min(100%,340px);display:block;margin:1rem 0}
+.za-pub iframe{height:75vh;border:1px solid #bacbd1;display:block;margin:auto;background:white}
+.za-pub .za-view{overflow:auto;max-width:100%}
+.za-pub [role=status]{color:#813314;font-weight:600}
+.za-pub .za-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.8rem;padding:1rem 0;border-top:1px solid #ccd7dd}
+.za-pub .za-row strong{flex:1 1 18rem}
+.za-pub [hidden]{display:none!important}
