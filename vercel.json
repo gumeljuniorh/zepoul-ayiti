@@ -1,6 +1,15 @@
 {
   "headers": [
     {
+      "source": "/hotlink-ok/logo-mark.jpg",
+      "headers": [
+        {
+          "key": "Cross-Origin-Resource-Policy",
+          "value": "cross-origin"
+        }
+      ]
+    },
+    {
       "source": "/verification/:path*",
       "headers": [
         {
