@@ -82,11 +82,24 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
   if(question&&!window.confirm(question))return;
   busy=true;message.textContent='Validation en cours…';
   try{
-   const body={action,...params,testOnly:true,confirmed:true,revision:d.revision},key=JSON.stringify(body);
+   const body={action,...params,deferPdf:true,testOnly:true,confirmed:true,revision:d.revision},key=JSON.stringify(body);
    if(retry&&retry.key!==key)throw Error('Réponse incertaine. Actualisez le dossier avant toute autre opération.');
    retry??={key,id:crypto.randomUUID()};
    const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
-   const r=await fetch(api,{credentials:'same-origin',method:'POST',headers,body:JSON.stringify({...body,id:retry.id})}),v=await r.json();
+   let r,v;
+   try{
+    r=await fetch(api,{credentials:'same-origin',method:'POST',headers,body:JSON.stringify({...body,id:retry.id})});
+    v=await r.json();
+   }catch{
+    // A transport error can follow a committed write. Never replay the financial operation here.
+    const snapshot=await read().catch(()=>null);
+    if(!snapshot?.events.some(e=>e.id===retry.id)){
+     if(['generate','simulate'].includes(action))retry=null;
+     throw Error(action==='generate'?'Préparation des PDF interrompue. Consultez les documents en attente.':'Réponse incertaine. Actualisez le dossier avant toute autre opération.');
+    }
+    v={success:true,id:retry.id,pending:true};
+    r={ok:true};
+   }
    if(!r.ok||!v.success){if(r.status<500)retry=null;throw Error(v.message||'Accès ou validation refusé.')}
    if(action==='simulate'){projection=v.forecast;notice='Simulation sans écriture comptable.'}
    else{
@@ -109,7 +122,15 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
      else{page='cycle';op='summary'}
      notice='Apport enregistré. Les participations sont actualisées.';
     }
-    if(v.pending)notice+=' PDF en attente : utilisez « Préparer les PDF en attente » dans le dossier.';
+    if((v.pending||v.replay)&&d.docs.some(x=>x.event_id===v.id&&!x.digest)){
+     message.textContent=notice+' Préparation des PDF…';
+     try{
+      const h=new Headers(await getWriteHeaders());h.set('content-type','application/json');
+      await fetch(api,{credentials:'same-origin',method:'POST',headers:h,body:JSON.stringify({action:'generate',testOnly:true,confirmed:true,id:crypto.randomUUID(),revision:d.revision})});
+      d=await read();
+     }catch{ /* The confirmed operation stays visible even if the PDF service is unavailable. */ }
+    }
+    if(d.docs.some(x=>x.event_id===v.id&&!x.digest))notice+=' PDF en attente : utilisez « Préparer les PDF en attente » dans le dossier.';
     if(['signed','validate'].includes(action))page='docs';
     if(page==='docs')op='docs';
     else if(page==='register'&&['signed','validate','sent','generate'].includes(action))op='profile';
