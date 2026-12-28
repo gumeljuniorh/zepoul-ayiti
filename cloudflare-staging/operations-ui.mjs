@@ -184,7 +184,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      consent.hidden=!immediate.checked;
      if(!immediate.checked)digital.checked=false;
      pos.pickup=immediate.checked?(digital.checked?'digital':'paper'):null;
-     save.textContent=pos.pickup==='paper'?'Valider et imprimer au dépôt':pos.pickup?'Valider la facture numérique':'Confirmer';
+     save.textContent=pos.pickup==='paper'?'Valider le paiement · Transmettre au dépôt':pos.pickup?'Valider le paiement · Facture numérique':'Confirmer';
      save.classList.toggle('erp-primary',!!pos.pickup);
     };
     immediate.onchange=digital.onchange=sync;sync();
@@ -427,7 +427,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
       card.append(element('p','À effectuer uniquement lorsque le client est prêt à recevoir la commande. Cette action ne confirme pas la remise physique.'),release,note);
      }else card.append(element('p',row.invoice_authentication==='pending'?'Autorisation de remise requise auprès du service Ventes.':'Facture non valide : contrôle Direction requis avant remise.'));
     }else if(row.pickup_medium){
-     card.append(element('p',row.pickup_medium==='digital'?'Facture numérique acceptée. Remise à confirmer au dépôt.':'Impression demandée. Remise à confirmer au dépôt.'));
+     card.append(element('p',row.pickup_medium==='digital'?'Facture numérique acceptée. Disponible après confirmation de la remise au dépôt.':'Paiement validé. Impression automatique après confirmation de la remise au dépôt.'));
     }else if(permissions.has('handover.write')&&filters.openFolder&&getWriteHeaders){
      const go=element('button',row.next_action==='pickup'?'Préparer la remise au client':'Préparer la livraison'),panel=element('section');go.type='button';go.className='erp-primary';
      go.onclick=async()=>{go.disabled=true;try{const {mountHandover}=await import('./handover-admin.mjs');mountHandover(panel,{getWriteHeaders,order:row,onDone:()=>filters.openFolder(row.id,'Remise enregistrée')});}catch{panel.textContent='Formulaire de remise indisponible. Réessayez.';go.disabled=false}};card.append(go,panel);
