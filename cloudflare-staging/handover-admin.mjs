@@ -26,7 +26,7 @@ export function mountHandover(root,{getWriteHeaders,order,onDone,depot=false,dir
  const signed=document.createElement("input"),signedLabel=document.createElement("label");signed.type="checkbox";signed.name="signed_invoice_confirmed";signed.required=true;signedLabel.append(signed,document.createTextNode(" Je confirme la remise réelle et la signature sur la facture ou le justificatif de livraison."));form.append(signedLabel);
  const button=document.createElement("button");button.textContent="Valider la remise au client";button.type="submit";form.append(button,status);
  let pending=null;
- let selection=null,search='',offset=0,seq=0;
+ let releasing=false,selection=null,search='',offset=0,seq=0;
  const node=(t,s)=>{const n=document.createElement(t);if(s!==undefined)n.textContent=s;return n};
  const picker=node('section'),searchForm=node('form'),label=node('label','Client, numéro de facture ou commande'),query=node('input'),find=node('button','Rechercher'),results=node('div'),prev=node('button','Précédent'),next=node('button','Suivant');query.type='search';query.maxLength=128;label.append(query);find.type='submit';prev.type=next.type='button';searchForm.append(label,find);picker.append(node('h2','Commandes intégralement réglées'),searchForm,results,prev,next);
  if(order){inputs.recipient.value=order.customer_name||'';inputs.proof_ref.value=order.invoice_reference||'';}
@@ -36,7 +36,7 @@ export function mountHandover(root,{getWriteHeaders,order,onDone,depot=false,dir
  const autosave=()=>{if(cache&&!pending&&inputs.order_id.value)save().catch(cache.draftFailure);};
  form.addEventListener('input',autosave);
  const choose=row=>{selection=row;signed.checked=false;inputs.recipient.value=row.customer_name||'';inputs.proof_ref.value=row.invoice_reference||'';inputs.order_id.value=row.id;inputs.caisses.max=String(row.remaining_eggs/30);inputs.caisses.value=inputs.caisses.max;inputs.caisses.step=row.remaining_eggs%30?'any':'1';inputs.caisses.min=row.remaining_eggs%30?String(1/30):'1';status.textContent=row.display_reference+' · '+row.customer_name+' · '+commercialCaisses(row.remaining_eggs)+' à remettre';button.disabled=false;};
- async function load(n){if(pending)return;const token=++seq;selection=null;inputs.order_id.value='';inputs.caisses.value='';inputs.caisses.removeAttribute('max');button.disabled=true;prev.disabled=next.disabled=true;results.replaceChildren(node('p','Chargement…'));try{const r=await fetch('/api/admin/handover?'+new URLSearchParams({q:search,offset:String(n)}),{credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok||!d.success||!Array.isArray(d.rows))throw Error();if(token!==seq)return;offset=n;results.replaceChildren();form.hidden=depot;for(const row of d.rows){
+ async function load(n,quiet=false){if(pending||releasing)return;const token=++seq;selection=null;inputs.order_id.value='';inputs.caisses.value='';inputs.caisses.removeAttribute('max');button.disabled=true;prev.disabled=next.disabled=true;if(!quiet)results.replaceChildren(node('p','Chargement…'));try{const r=await fetch('/api/admin/handover?'+new URLSearchParams({q:search,offset:String(n)}),{credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok||!d.success||!Array.isArray(d.rows))throw Error();if(token!==seq)return;offset=n;results.replaceChildren();form.hidden=depot;for(const row of d.rows){
   if(row.validated){
    const card=node('article'),confirm=node('button','Confirmer la remise');
    const date=new Date(row.validated).toLocaleString('fr-FR',{timeZone:'America/Port-au-Prince'});
@@ -46,13 +46,13 @@ export function mountHandover(root,{getWriteHeaders,order,onDone,depot=false,dir
    const id=crypto.randomUUID(),msg=node('p');
    confirm.onclick=async()=>{
     if(confirm.disabled||!window.confirm('Confirmer la remise intégrale à '+row.customer_name+' avec sa facture '+(row.medium==='digital'?'numérique':'imprimée')+' ?'))return;
-    confirm.disabled=true;
+    confirm.disabled=true;releasing=true;++seq;
     try{
      const headers=new Headers(await getWriteHeaders());headers.set('Content-Type','application/json');
      const res=await fetch('/api/admin/handover',{method:'POST',headers,body:JSON.stringify({id,order_id:row.id,eggs:row.remaining_eggs,recipient:row.customer_name,proof_ref:row.invoice_reference,confirmed:true})});
      if(!res.ok||!(await res.json()).success)throw Error();
-     await load(n);results.prepend(node('p','Remise effectuée — Clôturée'));
-    }catch{msg.textContent='Remise non confirmée. Vérifiez le dossier avant de réessayer.';confirm.disabled=false}
+     releasing=false;await load(n);results.prepend(node('p','Remise effectuée — Clôturée'));
+    }catch{msg.textContent='Remise non confirmée. Vérifiez le dossier avant de réessayer.';confirm.disabled=false}finally{releasing=false}
    };
    card.append(confirm,msg);results.append(card);continue;
   }
@@ -75,7 +75,15 @@ export function mountHandover(root,{getWriteHeaders,order,onDone,depot=false,dir
  }
  status.textContent="Remise enregistrée : "+(result.handover.display_reference||'confirmée');cache?.clear('handover');pending=null;form.reset();if(onDone)await onDone();else if(!order)await load(offset);
  }catch{status.textContent="Remise non confirmée. Vérifiez la commande ou réessayez sans modifier les données.";}finally{button.disabled=!order&&!selection;}
- });root.replaceChildren(...(order?[form]:[picker,form]));if(depot&&!order){form.hidden=true;mountPrinter(root,getWriteHeaders,director)}
+ });root.replaceChildren(...(order?[form]:[picker,form]));if(depot&&!order){
+  form.hidden=true;mountPrinter(root,getWriteHeaders,director);
+  const refresh=async()=>{
+   if(!picker.isConnected)return;
+   if(!document.hidden&&!pending&&!selection&&!releasing&&form.hidden&&!picker.contains(document.activeElement))await load(offset,true);
+   setTimeout(refresh,12000);
+  };
+  setTimeout(refresh,12000);
+ }
  if(!cache){if(!order)load(0);return;}
  button.disabled=true;
  cache.read('handover').then(draft=>{
@@ -112,6 +120,7 @@ function mountPrinter(root,getWriteHeaders,director){
  async function send(row){
   const heartbeat=await read('depot.json');
   if(heartbeat.printer!==config.printer||Math.abs(Date.now()-heartbeat.time)>15000||!Number.isFinite(heartbeat.time))throw Error();
+  if(!active||!panel.isConnected)return;
   const data={invoice_id:row.invoice_id,revision:row.revision};
   const r=await call({...data,action:'claim',printer:config.printer}),job=r.headers.get('x-job'),sha=r.headers.get('x-sha256');
   if(!/^[a-f0-9-]{36}$/.test(job))throw Error();
