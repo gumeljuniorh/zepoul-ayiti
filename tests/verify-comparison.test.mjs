@@ -8,9 +8,11 @@ test("opening an archived PDF never asserts that a presented PDF matches; compar
  globalThis.document={getElementById:node,createElement:()=>({})};
  globalThis.window={addEventListener(){}};
  globalThis.location={hash:"",search:""};
+ let status="valid",pdfRequests=0;
  globalThis.fetch=async(url,options)=>{
   assert.equal(url,"/api/verification");const p=JSON.parse(options.body);
-  return p.kind==="pdf"?new Response(bytes):Response.json({reference:"TEST-DOC-001",type:"employment",status:"valid",issuedAt:"2026-12-09",expiresAt:"2027-01-08",sha256:checksum});
+  if(p.kind==="pdf")pdfRequests++;
+  return p.kind==="pdf"?new Response(bytes):Response.json({reference:"TEST-DOC-001",type:"quotation",status,issuedAt:"2026-12-09",expiresAt:"2027-01-08",sha256:checksum});
  };
  const {readFile}=await import("node:fs/promises");
  const source=await readFile(new URL("../verification/verify.js",import.meta.url),"utf8");
@@ -28,6 +30,18 @@ test("opening an archived PDF never asserts that a presented PDF matches; compar
  node("check").files=[new File([bytes,"modified"],"other.pdf")];
  await node("check").listeners.change();
  assert.match(node("integrity").textContent,/Les empreintes SHA-256 diffèrent/);
+ for(status of ["revoked","pending","superseded","expired"]){
+  await mod.lookup("a".repeat(64));
+  assert.equal(node("download").hidden,true);
+  assert.equal(node("open").hidden,true);
+  assert.equal(pdfRequests,1);
+ }
+ status="valid";
+ await mod.lookup("a".repeat(64));
+ globalThis.fetch=async()=>new Response(null,{status:410});
+ await node("download").listeners.click({preventDefault(){},currentTarget:node("download")});
+ assert.equal(node("download").hidden,true);
+ assert.equal(node("preview-pages").hidden,true);
  await mod.lookup("invalid");
  assert.equal(node("check").disabled,true);assert.equal(node("integrity").textContent,"");
 });

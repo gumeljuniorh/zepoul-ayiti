@@ -25,20 +25,21 @@ function releasePdf(){
 async function api(token,kind,signal){
  return fetch(staging?"/api/staging/verify-document":"/api/verification",{method:"POST",headers:{"Content-Type":"application/json",...(staging?{"x-erp-write":"1"}:{})},
   body:JSON.stringify(token==="demo"?{demo:true,kind}:{token,kind}),
-  cache:"no-store",credentials:staging?"same-origin":"omit",referrerPolicy:"no-referrer",signal});
+  cache:"no-store",credentials:staging?"same-origin":"omit",redirect:"error",referrerPolicy:"same-origin",signal});
 }
-async function loadPdf(c,n,signal){
- $("preview-status").textContent="Chargement et contrôle de l’intégrité du document…";
+async function original(c,signal){
  const r=await api(c.token,"pdf",signal);
  if(!r.ok)throw Error("pdf_unavailable");
  const bytes=await r.arrayBuffer();
  if(bytes.byteLength>1000000||new TextDecoder().decode(bytes.slice(0,5))!=="%PDF-")throw Error("invalid_pdf");
  if(hex(await crypto.subtle.digest("SHA-256",bytes))!==c.d.sha256)throw Error("integrity");
+ return bytes;
+}
+async function loadPdf(c,n,signal){
+ $("preview-status").textContent="Chargement et contrôle de l’intégrité du document…";
+ const bytes=await original(c,signal);
  if(n!==seq||c!==current||signal.aborted)return;
- pdfUrl=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));
- const name=/^[A-Z0-9-]{3,80}$/.test(c.d.reference||"")?c.d.reference:"document-original";
- $("open").href=pdfUrl;
- $("download").href=pdfUrl;$("download").download=name+".pdf";
+ $("download").disabled=false;
  $("open").hidden=false;$("download").hidden=false;
  $("preview-status").textContent="Téléchargez le PDF original enregistré et comparez-le au document qui vous a été remis. Un code valide ne garantit pas que votre document est identique.";
  $("preview-note").textContent="Chargement de l’aperçu…";
@@ -55,6 +56,7 @@ async function loadPdf(c,n,signal){
   if(n!==seq||c!==current||signal.aborted)return;
   $("preview-pages").replaceChildren(...detached.children);
   $("preview-pages").hidden=false;
+  if(!admin)$("preview-pages").scrollIntoView?.({block:"nearest"});
   $("preview-note").textContent="";
  }catch{
   if(n!==seq||c!==current||signal.aborted)return;
@@ -79,6 +81,7 @@ async function lookup(token){
   const d=await r.json();
   if(n!==seq)return;
   if(!/^[a-f0-9]{64}$/.test(d.sha256)||!Object.hasOwn(statuses,d.status)||!Object.hasOwn(documentTypes,d.type))throw Error("metadata_invalid");
+  if(typeof d.reference!=="string"||!/^[A-Z0-9][A-Z0-9-]{2,79}$/.test(d.reference))throw Error("reference");
   current={token,d,ready:false};
   $("status").textContent="Document enregistré — contrôle de l’original en cours.";
   $("metadata").replaceChildren();
@@ -86,6 +89,13 @@ async function lookup(token){
    const dt=document.createElement("dt"),dd=document.createElement("dd");dt.textContent=k;dd.textContent=v;$("metadata").append(dt,dd);
   }
   $("result").hidden=false;
+  if(d.status!=="valid"&&!(token==="demo"&&d.status==="demo")){
+   $("status").textContent=statuses[d.status];
+   $("status").dataset.state=d.status;
+   $("preview-status").textContent="Consultation et téléchargement indisponibles.";
+   if(admin){current.ready=true;adminActions();}
+   return;
+  }
   try{
    await loadPdf(current,n,signal);
    if(n!==seq||signal.aborted)return;
@@ -100,6 +110,44 @@ async function lookup(token){
   if(n===seq&&!signal.aborted)$("status").textContent="Service de vérification indisponible. Aucun original n’a pu être consulté.";
  }
 }
+// Never keep a reusable download URL on the page. Check the registry again
+// even when the verified preview is already visible.
+async function accessOriginal(event){
+ event.preventDefault();
+ const c=current,button=event.currentTarget;
+ if(!c?.ready||button.hidden||c.busy)return;
+ const open=button.id==="open";
+ const tab=open?window.open("about:blank","_blank"):null;
+ if(tab)tab.opener=null;
+ c.busy=true;
+ try{
+  const bytes=await original(c,controller.signal);
+  if(c!==current){tab?.close();return;}
+  if(pdfUrl)URL.revokeObjectURL(pdfUrl);
+  pdfUrl=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));
+  if(tab)tab.location.replace(pdfUrl);
+  else{
+   const a=document.createElement("a");
+   a.href=pdfUrl;
+   if(!open)a.download=c.d.reference+".pdf";
+   document.body.append(a);a.click();a.remove();
+  }
+ }catch{
+  tab?.close();
+  if(c===current){
+   ++seq;controller.abort();current=null;releasePdf();adminActions();
+   $("check").disabled=true;$("integrity").textContent="";
+   $("status").dataset.state="error";
+   $("status").textContent="Accès à l’original indisponible. Vérifiez à nouveau le code.";
+   $("preview-status").textContent="";
+  }
+ }finally{c.busy=false;}
+}
+for(const id of ["open","download"])$(id).addEventListener("click",accessOriginal);
+if(!admin)$("token").addEventListener("input",()=>{
+ ++seq;controller?.abort();current=null;releasePdf();
+ $("result").hidden=true;$("status").textContent="";$("check").disabled=true;
+});
 $("lookup").addEventListener("submit",e=>{e.preventDefault();lookup(readToken());});
 $("check").addEventListener("change",async()=>{
  const c=current,f=$("check").files[0],n=++comparisonSeq;
@@ -134,7 +182,10 @@ if(admin){
   finally{adminActions();}
  });
 }
-window.addEventListener("pagehide",e=>{if(!e.persisted){if(controller)controller.abort();if(pdfUrl)URL.revokeObjectURL(pdfUrl);}});
+window.addEventListener("pagehide",()=>{
+ ++seq;controller?.abort();current=null;releasePdf();$("result").hidden=true;
+});
+window.addEventListener("pageshow",e=>{if(e.persisted&&!admin&&readToken())lookup(readToken());});
 const t=location.hash.slice(1);
 if(!admin&&t){$("token").value=t;history.replaceState(null,"",location.pathname);lookup(t);}
 else if(!admin&&new URLSearchParams(location.search).get("demo")==="1")lookup("demo");
