@@ -85,7 +85,7 @@ async function lookup(token){
   current={token,d,ready:false};
   $("status").textContent="Document enregistré — contrôle de l’original en cours.";
   $("metadata").replaceChildren();
-  for(const [k,v] of [["Référence",d.reference],["Type",documentTypes[d.type]],["Date du document",d.issuedAt],["Expiration",d.expiresAt],...(d.validityMonths?[["Durée de vérification",d.validityMonths+" mois"]]:[]),["SHA-256",d.sha256]]){
+  for(const [k,v] of [...(d.pickupStatus?[["Remise physique",d.pickupStatus]]:[]),["Référence",d.reference],["Type",documentTypes[d.type]],["Date du document",d.issuedAt],["Expiration",d.expiresAt],...(d.validityMonths?[["Durée de vérification",d.validityMonths+" mois"]]:[]),["SHA-256",d.sha256]]){
    const dt=document.createElement("dt"),dd=document.createElement("dd");dt.textContent=k;dd.textContent=v;$("metadata").append(dt,dd);
   }
   $("result").hidden=false;

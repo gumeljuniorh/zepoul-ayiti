@@ -86,6 +86,7 @@ export async function renderClientVerification(root,{getWriteHeaders,token}={}){
   if(!/^[A-Z0-9-]{3,80}$/.test(data.reference||'')||!Object.hasOwn(statuses,data.status)||!pattern.test(data.sha256||''))throw Error('Document indisponible.');
   const date=value=>{const d=new Date(value);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('fr-FR',{day:'2-digit',month:'long',year:'numeric',timeZone:'UTC'}).format(d):'—'};
   for(const [k,v] of [['Référence',data.display_reference||data.reference],['Type',data.type==='quotation'?'Devis':types[data.type]||'Document'],['Date du document',date(data.issuedAt)],['Validité jusqu’au',date(data.expiresAt)]])details.append(el('dt',k),el('dd',v));
+  if(data.pickupStatus)details.append(el('dt','Remise physique'),el('dd',data.pickupStatus));
   status.textContent=statuses[data.status];
   if(data.status!=='valid')return;
   const original=async()=>{
