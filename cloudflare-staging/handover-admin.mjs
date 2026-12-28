@@ -40,18 +40,18 @@ export function mountHandover(root,{getWriteHeaders,order,onDone,depot=false,dir
   if(row.validated){
    const card=node('article'),confirm=node('button','Confirmer la remise');
    const date=new Date(row.validated).toLocaleString('fr-FR',{timeZone:'America/Port-au-Prince'});
-   card.append(node('strong',row.invoice_reference+' · '+row.customer_name),node('p','Œufs · '+commercialCaisses(row.remaining_eggs)+' · Payée — En attente de remise'),node('p',date+' · '+printLabel(row.print_state)));
+   card.append(node('strong',row.invoice_reference+' · '+row.customer_name),node('p','Œufs · '+commercialCaisses(row.remaining_eggs)+' · Payée — En attente de remise'),node('p',date+' · Facture disponible après remise confirmée'));
    confirm.type='button';confirm.disabled=!!row.same_cashier;
    if(row.same_cashier)card.append(node('p','Un autre agent doit confirmer la remise.'));
    const id=crypto.randomUUID(),msg=node('p');
    confirm.onclick=async()=>{
-    if(confirm.disabled||!window.confirm('Confirmer la remise intégrale à '+row.customer_name+' avec sa facture '+(row.medium==='digital'?'numérique':'imprimée')+' ?'))return;
+    if(confirm.disabled||!window.confirm('Confirmer que '+row.customer_name+' a reçu la totalité de la marchandise ? '+(row.medium==='digital'?'La facture numérique sera disponible après confirmation.':'La facture sera ensuite transmise à l’imprimante du dépôt.')))return;
     confirm.disabled=true;releasing=true;++seq;
     try{
      const headers=new Headers(await getWriteHeaders());headers.set('Content-Type','application/json');
      const res=await fetch('/api/admin/handover',{method:'POST',headers,body:JSON.stringify({id,order_id:row.id,eggs:row.remaining_eggs,recipient:row.customer_name,proof_ref:row.invoice_reference,confirmed:true})});
      if(!res.ok||!(await res.json()).success)throw Error();
-     releasing=false;await load(n);results.prepend(node('p','Remise effectuée — Clôturée'));
+     releasing=false;await load(n);results.prepend(node('p',row.medium==='digital'?'Remise effectuée — Facture numérique disponible.':'Remise effectuée — Facture en attente d’impression.'));
     }catch{msg.textContent='Remise non confirmée. Vérifiez le dossier avant de réessayer.';confirm.disabled=false}finally{releasing=false}
    };
    card.append(confirm,msg);results.append(card);continue;
