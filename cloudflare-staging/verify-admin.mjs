@@ -1,4 +1,4 @@
-import {openPdfPreview} from '../verification/pdf-preview.mjs';
+import {openPdfPreview,renderPdfPreview} from '../verification/pdf-preview.mjs';
 import {composeAuthenticatedPdf} from '../verification/document-compose.mjs';
 import {inspectPdfContent} from '../verification/pdf-content-bounds.mjs?v=20261209-docs6';
 const base='https://erp-staging.zepoulayiti.com/verify/#';
@@ -87,9 +87,37 @@ export async function renderClientVerification(root,{getWriteHeaders,token}={}){
   const date=value=>{const d=new Date(value);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('fr-FR',{day:'2-digit',month:'long',year:'numeric',timeZone:'UTC'}).format(d):'—'};
   for(const [k,v] of [['Référence',data.display_reference||data.reference],['Type',data.type==='quotation'?'Devis':types[data.type]||'Document'],['Date du document',date(data.issuedAt)],['Validité jusqu’au',date(data.expiresAt)]])details.append(el('dt',k),el('dd',v));
   status.textContent=statuses[data.status];
-  const preview=button('Consulter le document original');
-  preview.onclick=()=>openPdfPreview(root,async()=>{const bytes=new Uint8Array(await (await request('pdf')).arrayBuffer());if(hex(await crypto.subtle.digest('SHA-256',bytes))!==data.sha256)throw Error('Intégrité non confirmée.');return bytes},(data.display_reference||data.reference)+'.pdf',{title:'Document original'});
-  actions.append(preview,el('p','Comparez le PDF à l’original : le code seul ne suffit pas.'));
+  if(data.status!=='valid')return;
+  const original=async()=>{
+   const bytes=new Uint8Array(await (await request('pdf')).arrayBuffer());
+   if(bytes.length>1000000||new TextDecoder().decode(bytes.subarray(0,5))!=='%PDF-'||
+      hex(await crypto.subtle.digest('SHA-256',bytes))!==data.sha256)throw Error('Intégrité non confirmée.');
+   return bytes;
+  };
+  status.textContent='Contrôle du PDF original…';
+  const bytes=await original();
+  if(!root.contains(actions))return;
+  status.textContent=statuses[data.status];
+  const pages=el('div'),note=el('p'),save=button('Télécharger le document PDF'),open=button('Ouvrir le PDF original');
+  for(const control of [save,open])control.onclick=async()=>{
+   const tab=control===open?window.open('about:blank','_blank'):null;
+   if(tab)tab.opener=null;
+   try{
+    const file=await original();
+    if(!root.contains(actions)){tab?.close();return}
+    if(control===save)download(file,data.reference+'.pdf');
+    else{
+     const url=URL.createObjectURL(new Blob([file],{type:'application/pdf'}));
+     if(tab)tab.location.replace(url);else location.assign(url);
+     setTimeout(()=>URL.revokeObjectURL(url),60000);
+    }
+   }catch{tab?.close();actions.replaceChildren();status.textContent='Document indisponible.'}
+  };
+  actions.append(save,open,note,pages);
+  try{
+   await renderPdfPreview(bytes,pages);
+   for(const canvas of pages.querySelectorAll('canvas')){canvas.style.maxWidth='100%';canvas.style.height='auto'}
+  }catch{pages.replaceChildren();note.textContent='Aperçu indisponible. Ouvrez le PDF original.'}
  }catch{status.textContent='Document inconnu, non publié ou inaccessible.';details.replaceChildren();actions.replaceChildren()}
 }
 
