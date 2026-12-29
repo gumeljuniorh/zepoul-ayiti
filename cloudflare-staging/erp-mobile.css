@@ -744,3 +744,70 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  #erp .erp-main-panel .v22-compare tr>:nth-child(4){display:none}
 }
 @media screen{#erp .erp-main-panel .erp-accounting:has(.ux-ledger-links){display:flex!important;flex-direction:column;gap:10px;align-items:stretch} #erp .erp-main-panel .erp-accounting:has(.ux-ledger-links)>*{width:100%;max-width:none;margin:0;min-width:0} #erp .erp-main-panel .erp-accounting .ux-ledger-links{background:none!important;padding:0!important;border:none!important;} #erp .v22-head h2{font-size:clamp(20px,2vw,26px);margin:0;letter-spacing:-.04em}}
+
+/* ERP 2.2 — Couleurs fonctionnelles, réservées à l'écran */
+@media screen {
+ #erp {
+  --za-azure:#275bc7;--za-amber:#9d5400;--za-mint:#007566;--za-iris:#7042bc;--za-rose:#b12548;
+  --za-wash:12%;--za-edge:29%;--za-soft:6%;--za-fill:#fff;
+ }
+ html[data-za-theme=dark] #erp {
+  --za-azure:#92baff;--za-amber:#ffca60;--za-mint:#5fe1c4;--za-iris:#c7a5ff;--za-rose:#ff95ab;
+  --za-wash:16%;--za-edge:34%;--za-soft:8%;--za-fill:#101b2d;
+ }
+ #erp .erp-main-panel {--accent-za:var(--za-azure)}
+ #erp :is(.v22-kpis,.erp-kpis,.v22-capital,.ux-secondary,.v22-strip,.v22-stages)>* {--accent-za:var(--za-azure)}
+ #erp :is(.v22-kpis,.v22-stages)>:nth-child(2),#erp .v22-strip>article:nth-child(2),#erp .v22-finance>article:nth-child(3),#erp .ux-secondary>article:first-child,#erp .v22-monitor>article:last-child,#erp .v22-capital>:nth-child(2){--accent-za:var(--za-amber)}
+ #erp :is(.v22-kpis,.v22-stages,.v22-capital,.ux-secondary)>:nth-child(3),#erp .v22-strip>article:first-child,#erp .v22-finance>article:nth-child(2),#erp .erp-kpis article:has(.erp-ac-in){--accent-za:var(--za-mint)}
+ #erp :is(.v22-kpis,.v22-stages,.v22-finance,.ux-secondary)>:nth-child(4),#erp .v22-strip>article:nth-child(3){--accent-za:var(--za-iris)}
+ #erp :is(.zp-institution-metric,.zp-pilotage-metric)[data-tone=green]{--accent-za:var(--za-mint)}
+ #erp :is(.zp-institution-metric,.zp-pilotage-metric):is([data-tone=amber],[data-tone=orange]),#erp .erp-kpis article:has(.erp-ac-out){--accent-za:var(--za-amber)}
+ #erp :is(.zp-institution-metric,.zp-pilotage-metric)[data-tone=red]{--accent-za:var(--za-rose)}
+ #erp .erp-main-panel :is(.v22-kpis>article,.v22-direction .v22-strip .zp-overview-tile,.v22-stages>button,.erp-kpis>article,.v22-capital .za-metric,.zp-institution-metric,.zp-pilotage-metric) {
+  background:linear-gradient(112deg,color-mix(in srgb,var(--accent-za) var(--za-wash),var(--za-fill)),color-mix(in srgb,var(--accent-za) var(--za-soft),var(--za-fill)))!important;
+  border-color:color-mix(in srgb,var(--accent-za) var(--za-edge),var(--za-fill))!important;
+  box-shadow:inset 0 3px var(--accent-za)!important;color:var(--ink)!important;
+ }
+ #erp .erp-main-panel :is(.v22-kpis>article,.v22-direction .v22-strip .zp-overview-tile,.v22-stages>button,.erp-kpis>article,.v22-capital .za-metric,.zp-institution-metric,.zp-pilotage-metric) :is(strong,p,small,span){
+  color:var(--ink)!important;
+ }
+ #erp .erp-main-panel :is(.v22-kpis>article,.v22-direction .v22-strip .zp-overview-tile,.v22-stages>button,.erp-kpis>article,.v22-capital .za-metric,.zp-institution-metric,.zp-pilotage-metric) strong {color:var(--accent-za)!important}
+ #erp .erp-main-panel :is(.v22-kpis,.v22-stages)>*>svg {color:var(--accent-za)!important;background:color-mix(in srgb,var(--accent-za) 15%,var(--za-fill))!important}
+ #erp .erp-main-panel .erp-kpis.v22-finance>article:first-child {background:linear-gradient(115deg,#102642,#214678)!important;box-shadow:inset 0 3px #f4bf25!important}
+ #erp .erp-main-panel .erp-kpis.v22-finance>article:first-child :is(p,strong){color:#fff!important}
+ #erp .erp-main-panel .v22-stages>button:is([aria-pressed=true],:hover){background:color-mix(in srgb,var(--accent-za) 21%,var(--za-fill))!important;box-shadow:inset 0 -4px var(--accent-za),inset 0 0 0 1px var(--accent-za)!important}
+ #erp :is(.v22-feed,.v22-monitor,.v22-supply>.v22-list){--accent-za:var(--za-amber)}
+ #erp .v22-compare,#erp .v22-direction .v22-list {--accent-za:var(--za-mint)}
+ #erp .v22-grid>.v22-list:not(.v22-feed):last-child {--accent-za:var(--za-iris)}
+ #erp .erp-main-panel .v22-box:is(.v22-plot,.v22-compare,.v22-list,.v22-monitor,.v22-recent) {
+  background:linear-gradient(to bottom,color-mix(in srgb,var(--accent-za) var(--za-wash),var(--za-fill)),var(--surface) 105px)!important;
+  border-color:color-mix(in srgb,var(--accent-za) var(--za-edge),var(--za-fill))!important;
+ }
+ #erp .erp-main-panel .v22-box:is(.v22-plot,.v22-compare,.v22-list,.v22-monitor,.v22-recent) h3,#erp .erp-main-panel .v22-feed>.v22-line:nth-child(2)>strong,#erp .erp-main-panel .v22-compare tbody td:last-child{color:var(--accent-za)!important}
+ #erp .erp-main-panel .v22-direction .v22-monitor .zp-overview-tile:first-of-type{--accent-za:var(--za-azure)}
+ #erp .erp-main-panel .v22-direction .v22-monitor .zp-overview-tile strong {color:var(--accent-za)!important}
+ #erp .v22-tag[data-phase=pickup],#erp .zp-commercial-progress [data-state=done],#erp .v22-tag:is([data-phase=fulfilled],[data-phase=accepted]){--accent-za:var(--za-mint)}
+ #erp .v22-tag[data-phase=delivery]{--accent-za:var(--za-iris)}
+ #erp .v22-tag:is([data-phase=collect],[data-phase=waiting]),#erp .v22-warning,#erp .ux-alert {--accent-za:var(--za-amber)}
+ #erp .v22-tag[data-phase=cancelled],#erp [role=alert]:not(:empty){--accent-za:var(--za-rose)}
+ #erp .erp-main-panel :is(.v22-tag[data-phase],.v22-warning,.ux-alert,[role=alert]:not(:empty),.zp-commercial-progress [data-state=done]){
+  background:color-mix(in srgb,var(--accent-za) var(--za-wash),var(--za-fill))!important;color:var(--accent-za)!important;border-color:var(--accent-za)!important;
+ }
+}
+@media screen {
+ #erp .zp-pilotage-grid>.zp-pilotage-metric:nth-child(4n+2):not([data-tone]){--accent-za:var(--za-amber)}
+ #erp .zp-pilotage-grid>.zp-pilotage-metric:nth-child(4n+3):not([data-tone]){--accent-za:var(--za-iris)}
+ #erp .zp-pilotage-grid>.zp-pilotage-metric:nth-child(4n):not([data-tone]),#erp .zp-inventory-summary>.zp-pilotage-primary{--accent-za:var(--za-mint)}
+ #erp .zp-institution-metric[data-tone=violet]{--accent-za:var(--za-iris)}
+ #erp .v22-people>.zp-admin-card[data-active=on]{--accent-za:var(--za-mint)}
+ #erp .v22-people>.zp-admin-card[data-active=off]{--accent-za:var(--za-rose)}
+ #erp .erp-main-panel .v22-people>.zp-admin-card[data-active]>p:nth-child(3){
+  justify-self:start;border-radius:9px;padding:5px 9px;font-weight:600;
+  background:color-mix(in srgb,var(--accent-za) var(--za-wash),var(--za-fill))!important;color:var(--accent-za)!important;
+ }
+ #erp .erp-main-panel .v22-kpis>article:nth-child(2),#erp .erp-main-panel .v22-stages>button[value=collect]:not(:hover,[aria-pressed=true]),#erp .erp-main-panel .v22-direction .v22-strip>article:nth-child(2),#erp .erp-main-panel .erp-kpis.v22-finance>article:nth-child(3) {
+  background:linear-gradient(112deg,color-mix(in srgb,#ffbc12 21%,var(--za-fill)),color-mix(in srgb,#ffbc12 8%,var(--za-fill)))!important;
+  box-shadow:inset 0 3px #e5a116!important;
+ }
+}
+@media screen{#erp .erp-main-panel .zp-admin-list.v22-people:has(.zp-stock-form){display:block}}
