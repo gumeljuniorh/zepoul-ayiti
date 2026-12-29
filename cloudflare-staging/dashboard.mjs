@@ -366,7 +366,7 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
     }
     pulse.replaceChildren(overview,grid);
     graphs.open=false;
-    pulse.after(secondary,graphs);
+    pulse.after(graphs);
    }
    const csv=el('a','Exporter les séries CSV');const download=new URL(report);download.searchParams.set('format','csv');csv.href=download.pathname+download.search;content.append(csv);
    const {attachReport}=await import('./statements.mjs');
