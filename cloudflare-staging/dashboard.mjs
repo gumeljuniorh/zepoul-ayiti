@@ -106,7 +106,7 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
  const heading=el('h2','Tableau de bord'),form=el('form'),from=el('input'),to=el('input'),group=el('select'),submit=el('button','Actualiser'),status=el('p','Chargement…'),content=el('section');
  from.type=to.type='date';from.required=to.required=true;const now=new Date();to.value=isoDate(now);from.value=to.value.slice(0,7)+'-01';
  for(const [key,label] of [['day','Jour'],['week','Semaine (lundi)'],['month','Mois'],['quarter','Trimestre'],['year','Année']]){const option=el('option',label);option.value=key;group.append(option);}group.value='day';submit.type='submit';
- for(const [label,input] of [['Du',from],['Au',to],['Regroupement',group]]){const l=el('label',label);l.append(input);form.append(l);}const preset=el('select');for(const [v,t] of [['today','Aujourd’hui'],['7','7 derniers jours'],['30','30 derniers jours'],['month','Ce mois-ci'],['quarter','Ce trimestre'],['year','Cette année'],['custom','Période personnalisée']]){const o=el('option',t);o.value=v;preset.append(o)}preset.value='month';const pl=el('label','Période');pl.append(preset);form.prepend(pl);preset.onchange=()=>{if(preset.value==='custom')return;const end=isoDate(new Date()),dt=new Date(end+'T12:00:00Z');to.value=end;const v=preset.value;if(v==='today')from.value=end;else if(v==='7'||v==='30'){dt.setUTCDate(dt.getUTCDate()-Number(v)+1);from.value=dt.toISOString().slice(0,10)}else if(v==='month')from.value=end.slice(0,7)+'-01';else if(v==='quarter')from.value=end.slice(0,4)+'-'+String(Math.floor(dt.getUTCMonth()/3)*3+1).padStart(2,'0')+'-01';else from.value=end.slice(0,4)+'-01';group.value=v==='year'?'month':'day';load()};from.onchange=to.onchange=()=>{preset.value='custom'};form.append(submit);status.setAttribute('role','status');container.classList.add('dashboard-report','zp-dashboard-v2');const masthead=el('header');masthead.className='zp-dashboard-masthead';const intro=el('div');intro.append(heading,el('p','Bonjour, ZEPOUL AYITI · Performance globale de votre exploitation.'));masthead.append(intro,status);container.replaceChildren(masthead,form,content);content.className='zp-dashboard-overview';
+ for(const [label,input] of [['Du',from],['Au',to],['Regroupement',group]]){const l=el('label',label);l.append(input);form.append(l);}const preset=el('select');for(const [v,t] of [['today','Aujourd’hui'],['7','7 derniers jours'],['30','30 derniers jours'],['month','Ce mois-ci'],['quarter','Ce trimestre'],['year','Cette année'],['custom','Période personnalisée']]){const o=el('option',t);o.value=v;preset.append(o)}preset.value='month';const pl=el('label','Période');pl.append(preset);form.prepend(pl);preset.onchange=()=>{if(preset.value==='custom')return;const end=isoDate(new Date()),dt=new Date(end+'T12:00:00Z');to.value=end;const v=preset.value;if(v==='today')from.value=end;else if(v==='7'||v==='30'){dt.setUTCDate(dt.getUTCDate()-Number(v)+1);from.value=dt.toISOString().slice(0,10)}else if(v==='month')from.value=end.slice(0,7)+'-01';else if(v==='quarter')from.value=end.slice(0,4)+'-'+String(Math.floor(dt.getUTCMonth()/3)*3+1).padStart(2,'0')+'-01';else from.value=end.slice(0,4)+'-01';group.value=v==='year'?'month':'day';load()};from.onchange=to.onchange=()=>{preset.value='custom'};form.append(submit);status.setAttribute('role','status');container.classList.add('dashboard-report','zp-dashboard-v2');const masthead=el('header');masthead.className='zp-dashboard-masthead';const intro=el('div');intro.append(heading,status);masthead.append(intro,form);container.replaceChildren(masthead,content);content.className='zp-dashboard-overview';
  let controller,lastSuccess=null,disposed=false,lastSnapshot=null;
  const clock=new Intl.DateTimeFormat('en-US',{timeStyle:'medium',timeZone:'America/Port-au-Prince',hour12:true});
  async function load(automatic=false){if(from.value>to.value){status.textContent='La date de début doit précéder la date de fin.';return;}controller?.abort();controller=new AbortController();const signal=controller.signal;submit.disabled=true;if(!automatic||!lastSuccess)status.textContent='Chargement…';const detailStates=new Map([...content.querySelectorAll('details')].map(d=>[d.querySelector('summary')?.textContent,d.open]));
@@ -315,6 +315,30 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    extra.append(details('Contrôles comptables',list({pending_postings:'Écritures en attente',unvalued_flock_events:'Sorties de poules à valoriser',unvalued_movements:'Mouvements non valorisés',journal_difference_centimes:'Écart comptable',production_cost_review_days:'Journées de production à rapprocher'},data.controls)));
    extra.append(details('Dépenses enregistrées par catégorie',table([['classification','Classification'],['category','Catégorie'],['expense_centimes','Montant HTG']],data.expense_breakdown)));
    extra.append(details('Évolution de l’activité',table([['period','Période'],['revenue_centimes','CA'],['accounted_expense_centimes','Dépenses'],['recorded_result_centimes','Résultat'],['eggs','Œufs'],['laying_rate','Taux de ponte']],data.trends)));
+   // Group the dashboard by purpose without re-computing any ledger field.
+   const pulse=el('div');pulse.className='ux-pulse';
+   const analytic=el('div');analytic.className='ux-analytics';
+   const more=el('div');more.className='ux-secondary';
+   const side=el('section');side.className='ux-snapshot';side.append(el('h3','Exploitation · aujourd’hui'));
+   for(const card of summary.children){
+    const label=card.querySelector('p'),value=card.querySelector('strong');
+    if(label&&value){const row=el('div');row.append(el('span',label.textContent),el('strong',value.textContent));side.append(row)}
+   }
+   const recent=el('section');recent.className='ux-recent';
+   const activity=Array.isArray(data.trends)?data.trends.slice(-5).reverse():[];
+   recent.append(el('h3','Activité récente'),table([['period','Période'],['revenue_centimes','Ventes'],['accounted_expense_centimes','Charges'],['recorded_result_centimes','Résultat'],['eggs','Œufs']],activity));
+   const secondary=el('div');secondary.className='ux-secondary-totals';
+   secondary.append(more);
+   more.append(production,stock,clientFlow,afterDebt);overview.append(secondary);
+   const cashPanel=originalCharts.querySelector('.za-movements');
+   if(cashPanel)side.append(cashPanel);
+   analytic.append(graphs,side);pulse.append(overview,analytic,recent);
+   content.prepend(pulse);
+   const alert=content.querySelector('.zp-payroll-reminder');
+   if(alert){
+    const notice=el('details');notice.className='ux-alert';
+    notice.append(el('summary',alert.querySelector('h3')?.textContent||'Rappel de paie'),alert);pulse.prepend(notice);
+   }
    const csv=el('a','Exporter les séries CSV');const download=new URL(report);download.searchParams.set('format','csv');csv.href=download.pathname+download.search;content.append(csv);
    const {attachReport}=await import('./statements.mjs');
    if(!signal.aborted){attachReport(content,'dashboard',()=>directionModel(data,permissions.has('investments.read'),direction));for(const d of content.querySelectorAll('details')){const title=d.querySelector('summary')?.textContent;if(detailStates.has(title))d.open=detailStates.get(title);}}

@@ -166,7 +166,7 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
    
    const b=btn(label,()=>navigate(key,key==='home'?'home':'summary'));b.setAttribute('aria-pressed',String(section(page)===key));nav.append(b);
   }
-  container.append(nav,message);message.textContent=notice;notice='';
+  const header=el('header');header.className='ux-invest-nav';header.append(nav);container.append(header,message);message.textContent=notice;notice='';
   const controls=el('div');controls.className='za-grid';container.append(controls);
   const c=d.cycles.find(x=>x.id===cycleId)||d.cycles[0],i=d.investors.find(x=>x.id===personId)||d.investors[0];
   const fold=(label,parent=container)=>{const box=el('details');box.append(el('summary',label));parent.append(box);return box};

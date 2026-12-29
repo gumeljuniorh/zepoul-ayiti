@@ -188,6 +188,13 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  const activate=key=>{if(!visible.includes(key))return;active=key;registerTitle.textContent='Registres · '+labels[key];registerPicker.open=false;for(const [k,g] of Object.entries(groups)){g.panel.hidden=k!==key;g.button.setAttribute('aria-selected',String(k===key));}};
  for(const [key,label] of Object.entries(labels)){const button=el('button',label),panel=el('section');button.type='button';button.setAttribute('role','tab');panel.setAttribute('role','tabpanel');button.onclick=()=>activate(key);button.hidden=!visible.includes(key);tabs.append(button);workspace.append(panel);groups[key]={button,panel};}
  registerPicker.hidden=visible.length<=1;activate(active);
+ if(visible.length>1){
+  const links=el('nav');links.className='ux-links';links.setAttribute('aria-label','Vues du registre');
+  const syncView=()=>{for(const a of links.children){if(a.dataset.key===active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}};
+  for(const key of visible){const link=el('a',labels[key]);link.dataset.key=key;link.href='#'+root.dataset.view;
+   link.onclick=e=>{e.preventDefault();groups[key].button.click()};links.append(link);groups[key].button.addEventListener('click',syncView)}
+  syncView();registerPicker.before(links);
+ }
  const depot=groups.depot.panel,flock=groups.flock.panel,procurement=groups.orders.panel,history=groups.history.panel;
  const forms=el('div'),purchaseForms=el('div');forms.className=purchaseForms.className='zp-stock-actions';depot.append(el('h3','Opérations du dépôt'),forms);procurement.append(el('h3','Achats et règlements fournisseurs'),purchaseForms);if(scope==='procurement'&&procurementWrite)purchaseForms.prepend(el('p','Un seul enregistrement : les marchandises sont déjà en votre possession. Stock, comptabilité et trésorerie ou dette fournisseur sont mis à jour automatiquement.'));
  const reveal=node=>{for(let p=node;p&&p!==root;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;};

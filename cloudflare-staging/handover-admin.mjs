@@ -28,7 +28,9 @@ export function mountHandover(root,{getWriteHeaders,order,onDone,depot=false,dir
  let pending=null;
  let releasing=false,selection=null,search='',offset=0,seq=0;
  const node=(t,s)=>{const n=document.createElement(t);if(s!==undefined)n.textContent=s;return n};
- const picker=node('section'),searchForm=node('form'),label=node('label','Client, numéro de facture ou commande'),query=node('input'),find=node('button','Rechercher'),results=node('div'),prev=node('button','Précédent'),next=node('button','Suivant');query.type='search';query.maxLength=128;label.append(query);find.type='submit';prev.type=next.type='button';searchForm.append(label,find);picker.append(node('h2','Commandes intégralement réglées'),searchForm,results,prev,next);
+ const picker=node('section'),searchForm=node('form'),label=node('label','Client, numéro de facture ou commande'),query=node('input'),find=node('button','Rechercher'),results=node('div'),prev=node('button','Précédent'),next=node('button','Suivant');query.type='search';query.maxLength=128;label.append(query);find.type='submit';prev.type=next.type='button';searchForm.append(label,find);
+ const pages=node('div');pages.className='ux-pagination';pages.append(prev,next);
+ picker.className='ux-dispatch';picker.append(node('h2','Commandes intégralement réglées'),searchForm,results,pages);
  if(order){inputs.recipient.value=order.customer_name||'';inputs.proof_ref.value=order.invoice_reference||'';}
  const cache=getWriteHeaders?.recovery;
  const save=()=>cache?.write('handover',{id:inputs.order_id.value,qty:inputs.caisses.value,recipient:inputs.recipient.value,proof:inputs.proof_ref.value,

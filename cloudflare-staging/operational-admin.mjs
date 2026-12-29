@@ -55,7 +55,17 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
   const overview=node('section','');overview.className='zp-production-today';
   overview.append(node('h3','Aujourd’hui · '+dateFR(today)),stockCards([['Poules vivantes',Number.isSafeInteger(data.flock?.current?.after_count)?stockNum.format(data.flock.current.after_count):'À confirmer'],['Œufs commercialisables',Number.isSafeInteger(row?.saleable_eggs)?commercialCaisses(row.saleable_eggs):'Non saisi'],['Aliments consommés',feed===null?'Non saisi':new Intl.NumberFormat('fr-HT',{maximumFractionDigits:3}).format(feed/1000)+' kg'],['Suivi de l’élevage',recorded?'Enregistré':'À enregistrer']]));
   if(recorded&&['exception','legacy'].includes(row.feed_trace_state)){const warning=node('p',row.feed_trace_state==='exception'?'Alimentation du jour : exception à contrôler. Coût complet non confirmé.':'Alimentation du jour : historique non rapproché.');warning.className='zp-visible-warning';root.append(warning);}
-  const daily=node('section','');daily.className='zp-daily-entry zp-unified-entry';daily.append(node('h3','Opérations du jour'));root.append(daily,overview);renderFeedSummary(overview,inputs);collectionHistory(overview,data.records);
+  const daily=node('section','');daily.className='zp-daily-entry zp-unified-entry';daily.append(node('h3','Opérations du jour'));const feeding=renderFeedSummary(overview,inputs);
+  const board=node('div','');board.className='ux-board';
+  const facts=overview.querySelector('.erp-kpis');
+  const stock=feeding.querySelectorAll('strong')[2]?.textContent;
+  if(stock){const box=node('article','');box.append(node('p','Stock alimentaire'),node('strong',stock));facts.insertBefore(box,facts.lastElementChild)}
+  const houses=node('section','');houses.className='ux-houses';houses.append(node('h3','Poulaillers'));
+  if(data.flock?.houses?.length){
+   houses.append(stockTable(['Poulailler','Vivantes','Capacité'],data.flock.houses.map(h=>[h.name,h.living??'—',h.capacity??'—'])));
+  }else houses.append(node('p','Aucun poulailler à afficher dans le registre.'));
+  const stats=node('div','');stats.className='ux-stat-pair';stats.append(collectionHistory(data.records),houses);
+  board.append(overview,stats);root.append(board,daily,feeding);
   if(typeof getWriteHeaders==='function'){
    const collect=node('section','');collect.className='zp-admin-card zp-production-operation';collect.append(node('h3','Enregistrer une collecte'));daily.append(collect);
    await mountCollectionForm(collect,getWriteHeaders,reload,data.records,data.flock?.houses||[]);
@@ -66,6 +76,18 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
    mountDistributions(care,data,inputs,lots,getWriteHeaders,reload,isDirector);const sheet=node("details","");sheet.append(node("summary","Suivi quotidien et alimentation antérieure · ne pas ressaisir les distributions"));care.append(sheet);mountProductionForm(sheet,getWriteHeaders,reload,lots,data.records,inputs?.issues||[],data.flock?.current);
   }
   renderProductionHealth(daily,inputs,{getWriteHeaders,reload});
+  const tools=node('nav','');tools.className='ux-operations';tools.setAttribute('aria-label','Opérations avicoles');
+  const jump=(label,section)=>{
+   const b=node('button',label);b.type='button';b.onclick=()=>{
+    if(section.tagName==='DETAILS')section.open=true;
+    section.tabIndex=-1;section.focus({preventScroll:true});section.scrollIntoView({block:'start'});
+   };tools.append(b);
+  };
+  for(const item of daily.querySelectorAll(':scope > section')){
+   const title=item.querySelector('h3')?.textContent;
+   if(title)jump(title.startsWith('Enregistrer')?'Saisir une collecte':title.startsWith('Consommation')?'Alimentation':title.startsWith('Santé')?'Santé animale':title,item);
+  }
+  jump('Stock alimentaire',feeding);board.insertBefore(tools,stats);
   const depot=node('div','');renderDepotSummary(depot,inputs);for(const p of depot.querySelectorAll('details'))p.open=false;root.append(depot);
   if(Array.isArray(data.collections)&&data.collections.length){const section=node('details','');section.className='erp-report-detail';section.append(node('summary','Historique des collectes'));for(const c of data.collections)section.append(node('p',new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Port-au-Prince',hour12:true}).format(new Date(c.recorded_at))+' · '+commercialCaisses(c.eggs-(c.rejected||0))+' · Rejets : '+(c.rejected||0)+' · '+c.day+(c.house_name?' · '+c.house_name:'')));root.append(section);}
  }
@@ -75,7 +97,10 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
  const table=document.createElement('table'),head=document.createElement('thead'),hr=document.createElement('tr'),body=document.createElement('tbody');
  for(const [,label] of columns){const th=node('th',label);th.scope='col';hr.append(th)}if(key==='invoices'&&canReadInvoice)hr.append(node('th','PDF'));head.append(hr);
  for(const record of data.records){const tr=document.createElement('tr');for(const [field,,format] of columns){const v=record[field];tr.append(node('td',format?format(v,record):String(v??'—')))}if(key==='invoices'&&canReadInvoice){const td=node('td','');if(record.invoice_authentication==='pending')td.append(node('p','Authentification automatique en attente · actualisez la liste.'));else if(['expired','revoked','cancelled'].includes(record.invoice_authentication))td.append(node('p','Original non valide · archive Direction.'));else if(record.status==='issued'){if(record.invoice_authentication==='valid')td.append(node('p','Authentifiée automatiquement · 12 mois'));const b=node('button','Aperçu'),a=node('a','Télécharger');b.type='button';b.onclick=()=>previewInvoice(record.id,record.display_reference);a.href='/api/admin/native-document-source?kind=invoice&record='+encodeURIComponent(record.id)+'&download=1';a.download=(record.display_reference||'facture')+'.pdf';td.append(b,document.createTextNode(' '),a);if(invoiceAuthHeaders&&!record.invoice_authentication){const auth=node('button','Authentifier'),panel=node('div','');auth.type='button';auth.onclick=async()=>{auth.disabled=true;try{await renderInvoiceAuthentication(panel,{id:record.id,reference:record.display_reference,getWriteHeaders:invoiceAuthHeaders})}catch(e){panel.textContent=e.message;auth.disabled=false}};td.append(auth,panel);}}tr.append(td)}body.append(tr)}
- table.append(head,body);const wrap=document.createElement('div');wrap.className='table-wrap';wrap.style.overflowX='auto';wrap.append(table);if(key==='production'){const history=node('details','');history.className='erp-report-detail';history.append(node('summary','Historique quotidien de production'),wrap,node('p','Au maximum 100 enregistrements récents.'));root.append(history);}else{recordsRoot.append(wrap);if(!paged)recordsRoot.append(node('p','Au maximum 100 enregistrements récents.'));}
+ table.append(head,body);const wrap=document.createElement('div');wrap.className='table-wrap';wrap.style.overflowX='auto';wrap.append(table);if(key==='production'){const history=node('details','');history.className='erp-report-detail';history.append(node('summary','Historique quotidien de production'),wrap,node('p','Au maximum 100 enregistrements récents.'));root.append(history);
+  const actions=root.querySelector('.ux-operations');
+  if(actions){const b=node('button','Historique');b.type='button';b.onclick=()=>{history.open=true;history.querySelector('summary').focus();history.scrollIntoView({block:'start'})};actions.append(b)}
+ }else{recordsRoot.append(wrap);if(!paged)recordsRoot.append(node('p','Au maximum 100 enregistrements récents.'));}
 }
 
 async function renderAudit(root){
@@ -107,7 +132,13 @@ function mountOrderForm(root,getWriteHeaders,reload,priceCentimes){
  const cents=value=>{const m=/^(\d+)(?:\.(\d{1,2}))?$/.exec(value);if(!m)return NaN;const n=Number(m[1])*100+Number((m[2]||'').padEnd(2,'0'));return Number.isSafeInteger(n)?n:NaN};
  function orderAmounts(){const count=Number(fields.caisses.value),price=cents(fields.caisse_price.value),delivery=cents(fields.delivery_fee.value);if(!Number.isSafeInteger(count)||count<=0||!Number.isSafeInteger(count*30)||!Number.isSafeInteger(price)||price<=0||!Number.isSafeInteger(delivery)||delivery<0||!Number.isSafeInteger(count*price+delivery)||count*price+delivery>1e12)return null;return {eggs:count*30,unit_price_centimes:price,pricing_unit:'caisse',delivery_fee_centimes:delivery,total:count*price+delivery}}
  function refresh(){const a=orderAmounts();total.textContent=a?'Total prévu : '+money(a.total)+' · '+commercialCaisses(a.eggs):'Quantité ou prix à vérifier.'}for(const k of ['caisses','caisse_price','delivery_fee'])fields[k].addEventListener('input',refresh);refresh();
- const mode=document.createElement('select');for(const [value,label] of [['pickup','Retrait'],['delivery','Livraison']]){const o=node('option',label);o.value=value;mode.append(o)}const ml=node('label','Mode de réception');ml.append(mode);form.append(ml,submit,status);const entry=node('section','');root.append(entry,form);const inline=mountInlineCustomer(entry,{getWriteHeaders,canOpen:()=>!submit.disabled,onCreated:row=>{++customerSequence;search.value=row.name;const o=node('option',row.name+(row.contact?' · '+row.contact:''));o.value=row.id;selection.replaceChildren(o);selection.disabled=false;selection.value=row.id;feedback.textContent='Nouveau client enregistré et sélectionné : '+row.name;selection.focus();saveOrder();}});
+ const mode=document.createElement('select');for(const [value,label] of [['pickup','Retrait'],['delivery','Livraison']]){const o=node('option',label);o.value=value;mode.append(o)}const ml=node('label','Mode de réception');ml.append(mode);form.append(ml,submit,status);
+ const buyer=node('fieldset',''),items=node('fieldset',''),review=node('section','');
+ buyer.className='ux-party';items.className='ux-lines';review.className='ux-review';form.className='ux-order';
+ buyer.append(node('legend','01   Client'),searchLabel,find,selectionLabel,feedback);
+ items.append(node('legend','02   Quantité et livraison'),fields.caisses.parentElement,fields.caisse_price.parentElement,fields.delivery_fee.parentElement,ml,priceNote);
+ review.append(node('h3','Récapitulatif'),total,submit,status);form.append(buyer,items,review);
+ const entry=node('section','');root.append(entry,form);const inline=mountInlineCustomer(entry,{getWriteHeaders,canOpen:()=>!submit.disabled,onCreated:row=>{++customerSequence;search.value=row.name;const o=node('option',row.name+(row.contact?' · '+row.contact:''));o.value=row.id;selection.replaceChildren(o);selection.disabled=false;selection.value=row.id;feedback.textContent='Nouveau client enregistré et sélectionné : '+row.name;selection.focus();saveOrder();}});
  let pending=null;
  const cache=getWriteHeaders?.recovery;
  const storeOrder=()=>cache?.write('order',{query:search.value,customer:selection.value,qty:fields.caisses.value,fee:fields.delivery_fee.value,mode:mode.value,pending});
@@ -276,7 +307,8 @@ export async function renderInventoryHistory(root,{view='daily'}={}){
  for(const [label,input] of [['Du',from],['Au',to]]){const l=node('label',label);l.append(input);form.append(l)}
  if(!daily){for(const [value,label] of Object.entries({all:'Tous les mouvements',production:'Production',sale:'Retrait / livraison',loss:'Pertes',return:'Retours',adjustment:'Ajustements'})){const option=node('option',label);option.value=value;kind.append(option)}search.type='search';search.maxLength=128;for(const [label,input] of [['Type',kind],['Référence',search]]){const l=node('label',label);l.append(input);form.append(l)}}
  form.append(apply);const presets=node('div','');presets.className='daily-actions';for(const [label,days] of [['Aujourd’hui',0],['7 jours',6],['Ce mois',null]]){const b=node('button',label);b.type='button';b.onclick=()=>{to.value=dateHT();const d=new Date(to.value+'T12:00:00Z');if(days!==null)d.setUTCDate(d.getUTCDate()-days);from.value=days===null?to.value.slice(0,7)+'-01':d.toISOString().slice(0,10);load(0)};presets.append(b)}
- const title=node('h2',daily?'Inventaire général':'Historique des mouvements d’œufs'),intro=node('p',daily?'Consultez les œufs et tous les articles du dépôt au même endroit.':'Retrouvez chaque mouvement enregistré : production, remise, perte, retour ou ajustement.');root.classList.add('zp-stock-workspace');current.className='zp-stock-current';const period=node('section','');period.className='zp-stock-period';period.append(node('h3',daily?'Historique des œufs · période de consultation':'Période de consultation'),presets,form,status,content);form.classList.add('zp-stock-filters');const depot=node('section','');root.replaceChildren(title,intro,...(daily?[current,depot]:[]),period);const depotReady=daily?(async()=>{depot.append(node('p','Chargement du dépôt…'));const d=await fetch('/api/admin/farm-inputs?view=depot',{credentials:'same-origin',cache:'no-store'}).then(async r=>r.ok?r.json():null).catch(()=>null);depot.replaceChildren();renderDepotSummary(depot,d,{expanded:true});})():Promise.resolve();if(!daily){const pagination=node('div','');pagination.className='zp-stock-pagination';pagination.append(prev,next);root.append(pagination);}
+ const title=node('h2',daily?'Inventaire général':'Historique des mouvements d’œufs'),intro=node('p',daily?'Consultez les œufs et tous les articles du dépôt au même endroit.':'Retrouvez chaque mouvement enregistré : production, remise, perte, retour ou ajustement.');root.classList.add('zp-stock-workspace');current.className='zp-stock-current';const period=node('section','');period.className='zp-stock-period';period.append(node('h3',daily?'Historique des œufs · période de consultation':'Période de consultation'),presets,form,status,content);form.classList.add('zp-stock-filters');const depot=node('section','');const strip=node('header','');strip.className='ux-stock-title';strip.append(title,intro);
+ depot.className='ux-inventory-detail';root.replaceChildren(strip,...(daily?[current,depot]:[]),period);const depotReady=daily?(async()=>{depot.append(node('p','Chargement du dépôt…'));const d=await fetch('/api/admin/farm-inputs?view=depot',{credentials:'same-origin',cache:'no-store'}).then(async r=>r.ok?r.json():null).catch(()=>null);depot.replaceChildren();renderDepotSummary(depot,d,{expanded:true});})():Promise.resolve();if(!daily){const pagination=node('div','');pagination.className='zp-stock-pagination';pagination.append(prev,next);root.append(pagination);}
  let generation=0,offset=0;
  async function load(n=0){
   const run=++generation;prev.disabled=next.disabled=true;status.textContent='Chargement…';content.replaceChildren();if(daily)current.replaceChildren(node('p','Actualisation de la situation actuelle…'));
@@ -370,19 +402,35 @@ function mountDistributions(root,data,inputs,lots,headers,reload,director){
  root.append(history);
 }
 
-// Show recorded production only. Gaps are left out and never filled with zeros.
-function collectionHistory(overview,records){
- const rows=records.filter(r=>typeof r.day==='string'&&Number.isSafeInteger(r.eggs)&&r.eggs>=0)
-  .sort((a,b)=>a.day.localeCompare(b.day)).slice(-7);
- if(!rows.length)return;
- const chart=node('details','');chart.className='za-collection-history';
- chart.append(node('summary','Œufs collectés · dernières journées enregistrées'));
- const max=Math.max(1,...rows.map(r=>r.eggs));
- for(const row of rows){
-  const line=node('div',''),bar=node('meter','');
-  bar.max=max;bar.value=row.eggs;bar.setAttribute('aria-label','Œufs collectés le '+dateFR(row.day));
-  line.append(node('span',dateFR(row.day)),bar,node('strong',stockNum.format(row.eggs)));
-  chart.append(line);
+
+// Keep observations separate. Missing measurements are never interpreted as zero.
+function collectionHistory(records){
+ const chart=node('section',''),header=node('header',''),body=node('div',''),metric=node('select','');
+ chart.className='ux-farm-plot';metric.setAttribute('aria-label','Indicateur historique');
+ for(const [key,label] of [['eggs','Œufs collectés'],['saleable_eggs','Commercialisables'],['rejected','Rejets'],['active_hens','Poules actives']]){
+  const option=node('option',label);option.value=key;metric.append(option);
  }
- overview.append(chart);
+ header.append(node('h3','Évolution'),metric);chart.append(header,body);
+ const draw=()=>{
+  const key=metric.value;
+  const rows=records.filter(r=>typeof r.day==='string'&&Number.isSafeInteger(r[key])&&r[key]>=0)
+   .sort((a,b)=>a.day.localeCompare(b.day)).slice(-14);
+  body.replaceChildren();
+  if(!rows.length){
+   const empty=node('div','');empty.className='ux-empty';
+   empty.append(node('strong','Historique indisponible'),node('p','Aucune mesure enregistrée pour cet indicateur.'));body.append(empty);return;
+  }
+  const max=Math.max(1,...rows.map(r=>r[key]));
+  const plot=node('div','');plot.className='ux-bars';
+  for(const row of rows){
+   const col=node('div',''),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+   const rect=document.createElementNS(svg.namespaceURI,'rect');
+   const height=100*row[key]/max;
+   for(const [k,v] of Object.entries({width:'100%',height:height+'%',y:(100-height)+'%',rx:3}))rect.setAttribute(k,v);
+   svg.setAttribute('aria-hidden','true');svg.append(rect);
+   col.title=dateFR(row.day)+' · '+stockNum.format(row[key]);col.append(node('strong',stockNum.format(row[key])),svg,node('small',dateFR(row.day).slice(0,5)));plot.append(col);
+  }
+  body.append(plot,node('small','Dernières journées renseignées · '+dateFR(rows[0].day)+' au '+dateFR(rows.at(-1).day)));
+ };
+ metric.onchange=draw;draw();return chart;
 }

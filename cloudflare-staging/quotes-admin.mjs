@@ -95,7 +95,13 @@ export async function renderQuotes(root,{onConverted,initialReference="",initial
  const header=el('header'),heading=el('h2',quoteDraft?'Reprendre le brouillon':'Nouveau devis'),entry=el('section');
  heading.tabIndex=-1;
  header.className='zp-quote-editor-header';
- header.append(close,heading);
+ header.append(heading,close);
+ const party=el('fieldset'),lines=el('fieldset'),review=el('section');
+ party.className='ux-party';lines.className='ux-lines';review.className='ux-review';
+ party.append(el('legend','01   Client'),q.parentElement,findCustomer,customer.parentElement);
+ lines.append(el('legend','02   Quantité et tarif'),qty.parentElement,price.parentElement,rebate,optional);
+ review.append(el('h3','Récapitulatif'),total,save,convert,message,draftStatus);
+ form.append(party,lines,review);
  draftEditor.replaceChildren(header,entry,form);
  registerView.hidden=true;
  draftEditor.hidden=false;
@@ -280,7 +286,8 @@ export async function renderCashRegister(root,{getWriteHeaders,onReady,initialAc
  root.classList.add('zp-cash-workspace');summary.className='zp-cash-summary';editor.className='zp-quote-editor';history.className='zp-cash-history';filter.className='zp-stock-filters';
  const deposits=el('section');deposits.className='zp-cash-deposits';const pages=el('div');pages.className='zp-stock-pagination';pages.append(prev,next);
  filter.append(label('Du',from),label('Au',to),apply);deposits.append(el('h3',auditTransit?'Dépôts non confirmés · toutes dates':'Historique des dépôts bancaires'),filter,history,pages);filter.hidden=auditTransit;
- const actions=el('div');actions.className='zp-cash-actions';root.replaceChildren(title,status,actions,editor,summary,refresh,deposits);
+ const actions=el('div');actions.className='zp-cash-actions';const desk=el('header');desk.className='ux-cash-head';desk.append(title,refresh);
+ root.replaceChildren(desk,status,summary,actions,editor,deposits);
  if(typeof getWriteHeaders==='function')void bankRequestPanel(root,getWriteHeaders,()=>refresh.click());
  const api='/api/admin/cash-register';let generation=0,data=null,offset=0;
  const input=(name,type='text',value='')=>{const n=el('input');n.name=name;n.type=type;n.value=value;n.required=true;return n};

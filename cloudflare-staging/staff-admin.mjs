@@ -138,7 +138,14 @@ export async function mountStaff(root,{getWriteHeaders,staffId,isDirector=true}=
   }catch{personalList.replaceChildren(el('p','Permissions supplémentaires indisponibles.'))}
  }
  personal.ontoggle=()=>{if(personal.open)loadPersonal()};
- const list=el('div');list.className='zp-admin-list';section.append(list);if(!data.staff.length)list.append(el('p','Aucun utilisateur.'));
+ const list=el('div');list.className='zp-admin-list';const directory=el('header');directory.className='ux-directory';const filter=el('input');filter.type='search';filter.placeholder='Nom, courriel ou fonction';filter.setAttribute('aria-label','Filtrer les collaborateurs');
+ const count=el('output');directory.append(el('h3','Équipe'),filter,count);section.append(directory,list);
+ filter.oninput=()=>{let shown=0;for(const item of list.children){
+  if(item.tagName!=='ARTICLE')continue;
+  item.hidden=![...item.querySelectorAll(':scope>h3,:scope>p')].some(x=>x.textContent.toLowerCase().includes(filter.value.trim().toLowerCase()));
+  if(!item.hidden)shown++;
+ }count.textContent=shown+' / '+data.staff.length};
+ if(!data.staff.length)list.append(el('p','Aucun utilisateur.'));
  for(const staff of data.staff){
  const form=el('form'),label=el('p',staff.display_name+' — '+staff.email),role=el('select'),active=el('input'),status=el('p'),save=el('button','Mettre à jour les accès');
  role.setAttribute('aria-label','Fonction de '+staff.display_name);

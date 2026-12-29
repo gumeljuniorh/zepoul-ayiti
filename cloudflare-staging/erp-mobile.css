@@ -275,3 +275,199 @@
  #erp .erp-main-panel .zp-production-workspace .zp-production-today .erp-kpis article{overflow-wrap:anywhere}
  #erp .erp-main-panel .zp-production-workspace .zp-production-today .erp-kpis strong{font-size:17px}
 }
+
+/* Design System 2.1 — workspace composition */
+@media screen {
+ :root{--rail:224px;--ux-gap:16px;--ux-pad:clamp(16px,2vw,34px);--ux-blue:#2159a4;--ux-wash:#eaf2ff}
+ html[data-za-theme=dark]{--ux-blue:#a7cafa;--ux-wash:#203956}
+ html{scroll-padding-top:82px}
+ #erp:has(>.erp-sidebar){padding:20px var(--ux-pad) 70px!important}
+ #erp>.erp-session-identity{display:none}
+ #erp>.erp-sidebar{padding:14px 12px;gap:2px}
+ #erp>.erp-sidebar .erp-brand{display:grid;grid-template-columns:38px 1fr;grid-template-rows:auto auto;align-items:center;text-align:left;gap:0 10px;padding:0 0 14px 4px}
+ #erp>.erp-sidebar .erp-brand img{grid-row:1/3;width:38px;height:38px;border-radius:8px}
+ #erp>.erp-sidebar .erp-brand strong{font-size:14px;letter-spacing:.01em;align-self:end}
+ #erp>.erp-sidebar .erp-brand small{font-size:10px;color:#b3c7df;align-self:start}
+ #erp>.erp-sidebar .ux-category{font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:600;color:#9ab2cd;margin:18px 10px 6px}
+ #erp>.erp-sidebar .erp-collapse{position:absolute;top:67px;right:12px;z-index:1}
+ #erp>.erp-sidebar button[data-report]{min-height:37px;padding:8px 10px;gap:10px;line-height:1.25;font-size:13px}
+ #erp.erp-sidebar-collapsed>.erp-sidebar :is(.ux-category,.erp-brand small,.erp-brand strong){display:none}
+ #erp.erp-sidebar-collapsed>.erp-sidebar .erp-brand{display:block;padding:0 0 12px;text-align:center}
+ #erp.erp-sidebar-collapsed>.erp-sidebar .erp-collapse{position:static;align-self:center}
+ #erp.erp-sidebar-collapsed>.erp-sidebar button[data-report]{font-size:0;gap:0}
+ body:has(#erp>.erp-sidebar) .top{position:sticky;min-height:52px;padding:7px var(--ux-pad)}
+ .za-crumb{font-size:14px;font-weight:600;color:var(--ink)}
+ .top .za-tools button:first-of-type{background:var(--bg);justify-content:flex-start;min-width:clamp(150px,17vw,265px);color:var(--sub)}
+ #erp>.erp-main-panel{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--ux-gap);align-items:start;max-width:1680px;padding:0;margin:auto}
+ #erp>.erp-main-panel>*{grid-column:1/-1;min-width:0;width:100%;max-width:none;margin:0}
+ #erp>.erp-main-panel>.zp-unified-toolbar{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;background:none!important;border:0!important;border-bottom:1px solid var(--rule)!important;border-radius:0!important;padding:0 0 10px;margin:0}
+ #erp .zp-unified-toolbar .zp-unified-heading{font-size:16px;display:flex;gap:8px;align-items:center}
+ #erp .zp-unified-toolbar:has(.ux-links) .zp-unified-heading{display:none}
+ #erp .zp-unified-toolbar .zp-unified-picker{font-size:0;margin:0 0 0 auto;flex:0 1 248px;min-width:0}
+ #erp .zp-unified-toolbar .zp-unified-picker select{font-size:13px;min-height:36px;padding:7px 9px;width:100%;border:1px solid var(--rule);background:var(--surface);color:var(--ink)}
+ #erp .ux-links,#erp .ux-index,#erp .ux-operations{display:flex;gap:4px;align-items:center;min-width:0;max-width:100%;overflow:auto;scrollbar-width:thin;background:none;border:0;padding:0;flex-wrap:nowrap}
+ #erp .ux-links a,#erp .ux-index a{font-size:13px;font-weight:550;white-space:nowrap;color:var(--sub);text-decoration:none;padding:9px 11px;border-radius:5px}
+ #erp .ux-links a[aria-current],#erp .ux-links a:hover,#erp .ux-index a:hover{background:var(--surface);color:var(--ink);box-shadow:inset 0 -3px var(--gold)}
+ #erp .ux-index:empty,#erp .ux-index:has(+.zp-quote-editing){display:none}
+ #erp .ux-index a{font-size:12px;padding:4px 10px;border-left:2px solid var(--rule);border-radius:0}
+ #erp .erp-main-panel .zp-unified-content>h2,#erp .erp-main-panel .zp-dashboard-masthead h2{font-size:clamp(22px,2vw,29px);letter-spacing:-.04em;margin:0 0 10px}
+ #erp .erp-main-panel .zp-unified-content{min-width:0;max-width:100%;background:none;border:0;box-shadow:none;padding:0}
+ #erp .erp-main-panel .zp-unified-content :is(h3,h4){letter-spacing:-.02em}
+ #erp .erp-main-panel .zp-unified-content h3{font-size:16px}
+ #erp .erp-main-panel .dashboard-report.zp-dashboard-v2 .zp-dashboard-masthead{display:flex;justify-content:space-between;align-items:center;gap:10px 20px;flex-wrap:wrap;padding:0;margin:0 0 16px;background:none;border:0}
+ #erp .erp-main-panel .zp-dashboard-masthead>div{flex:1 1 230px;min-width:0}
+ #erp .erp-main-panel .zp-dashboard-masthead [role=status]{background:none;border:0;padding:0;margin:0;color:var(--sub);font-size:11px;max-width:440px}
+ #erp .erp-main-panel .zp-dashboard-masthead form{display:flex;flex:1 1 610px;align-items:end;gap:8px;flex-wrap:wrap;background:none;border:0;box-shadow:none;margin:0;padding:0}
+ #erp .erp-main-panel .zp-dashboard-masthead form label{flex:1 1 110px;min-width:0;margin:0;font-size:11px}
+ #erp .erp-main-panel .zp-dashboard-masthead form :is(input,select,button){font-size:12px;width:100%;min-height:35px;height:35px;padding:6px;border:1px solid var(--rule)}
+ #erp .erp-main-panel .zp-dashboard-masthead form button{width:auto;padding:6px 14px}
+ #erp .ux-pulse,#erp .ux-board{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--ux-gap);margin-bottom:16px}
+ #erp .ux-pulse>*,#erp .ux-board>*{grid-column:1/-1;min-width:0;margin:0}
+ #erp .erp-main-panel .ux-pulse .zp-overview-tiles,#erp .ux-board .erp-kpis{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:0!important;border:1px solid var(--rule);background:var(--surface);border-radius:10px;overflow:hidden}
+ #erp .erp-main-panel .ux-pulse .zp-overview-tile,#erp .erp-main-panel .ux-board .erp-kpis article{grid-column:auto;display:flex;flex-direction:column;align-items:flex-start;gap:10px;background:none!important;box-shadow:none!important;border:0!important;border-right:1px solid var(--rule)!important;border-radius:0!important;min-width:0;margin:0;padding:15px!important;overflow-wrap:anywhere}
+ #erp .erp-main-panel .ux-pulse .zp-overview-tile:nth-child(3),#erp .erp-main-panel .ux-board .erp-kpis article:first-child{box-shadow:inset 0 3px var(--gold)!important}
+ #erp .erp-main-panel .ux-pulse .zp-overview-icon{display:none}
+ #erp .erp-main-panel .ux-pulse .zp-overview-tile p,#erp .erp-main-panel .ux-board .erp-kpis p{color:var(--sub);font-size:12px!important;margin:0 0 6px!important;font-weight:500!important}
+ #erp .erp-main-panel .ux-pulse .zp-overview-tile strong,#erp .erp-main-panel .ux-board .erp-kpis strong{color:var(--ink);font-size:clamp(16px,1.26vw,22px)!important;letter-spacing:-.035em;font-weight:650;line-height:1.25;white-space:normal}
+ #erp .erp-main-panel .ux-pulse .zp-overview-tile small{display:block;font-size:11px!important;margin-top:6px}
+ #erp .ux-secondary-totals{grid-column:1/-1;border:0;border-top:1px solid var(--rule);margin:0;padding:0}
+ #erp .ux-secondary-totals>summary,#erp .ux-alert>summary{padding:7px 14px;font-size:12px;font-weight:550}
+ #erp .ux-secondary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+ #erp .erp-main-panel .ux-secondary .zp-overview-tile{padding:5px 14px 10px!important}
+ #erp .erp-main-panel .ux-secondary .zp-overview-tile strong{font-size:15px!important}
+ #erp .ux-secondary .zp-overview-tile small{display:none!important}
+ #erp .ux-alert{border-left:3px solid var(--gold);background:var(--surface)}
+ #erp .ux-analytics,#erp .ux-stat-pair{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:var(--ux-gap);align-items:stretch}
+ #erp .erp-main-panel :is(.ux-analytics>*,.ux-recent,.ux-farm-plot,.ux-houses,.ux-dispatch,.ux-review,.ux-party,.ux-lines){background:var(--surface)!important;border:1px solid var(--rule)!important;border-radius:10px!important;padding:18px!important;margin:0;min-width:0;box-shadow:none}
+ #erp .ux-analytics .zp-unified-charts>summary{font-size:13px!important;padding:0;margin:0}
+ #erp .ux-analytics .erp-chart-grid{display:block!important;margin:0!important}
+ #erp .erp-main-panel .ux-analytics .erp-chart-card{border:0!important;padding:0!important;margin:0;background:none!important;min-height:0}
+ #erp .ux-analytics .erp-chart-card svg{width:100%;max-height:244px}
+ #erp .ux-analytics h3,#erp .ux-recent h3,#erp .ux-houses h3,#erp .ux-farm-plot h3{margin:0 0 12px}
+ #erp .ux-snapshot>div{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--rule);font-size:13px}
+ #erp .ux-snapshot>div strong{text-align:right}
+ #erp .ux-snapshot .za-movements h3{margin:16px 0 4px!important}
+ #erp .ux-snapshot .za-movements p{font-size:12px;margin-top:5px}
+ #erp .ux-recent table :is(th,td):not(:first-child){text-align:right}
+ #erp .erp-main-panel .zp-dashboard-commitments .zp-pilotage-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr))!important}
+ #erp .erp-main-panel .zp-dashboard-commitments .zp-pilotage-metric{padding:10px!important;min-height:0}
+ #erp .erp-main-panel .zp-production-workspace{display:block}
+ #erp .erp-main-panel .zp-production-workspace>h2{display:none}
+ #erp .erp-main-panel .ux-board .zp-production-today{border:0!important;background:none!important;padding:0;margin:0}
+ #erp .erp-main-panel .ux-board .zp-production-today h3{font-size:23px;letter-spacing:-.04em;margin:0 0 14px}
+ #erp .ux-board .erp-kpis{grid-template-columns:repeat(5,minmax(0,1fr))!important;margin:0}
+ #erp .ux-operations{gap:8px}
+ #erp .erp-main-panel .ux-operations button{background:var(--surface);border-color:var(--rule);white-space:nowrap;width:auto;min-height:38px;padding:9px 14px}
+ #erp .erp-main-panel .ux-operations button:first-child{background:var(--navy);color:white}
+ #erp .ux-farm-plot header,#erp .ux-cash-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+ #erp .ux-farm-plot header h3{margin:0}
+ #erp .ux-farm-plot header select{font-size:12px;min-height:32px}
+ #erp .ux-bars{display:flex;gap:12px;overflow:auto;margin:14px 0 4px}
+ #erp .ux-bars>div{flex:1;text-align:center;min-width:40px;font-size:12px}
+ #erp .ux-bars svg{display:block;height:118px;width:70%;max-width:44px;margin:6px auto;fill:var(--series-sales);border-bottom:1px solid var(--rule)}
+ #erp .ux-bars>div:last-child svg{fill:var(--gold)}
+ #erp .ux-empty{display:grid;justify-items:center;align-content:center;text-align:center;min-height:130px;background:var(--bg);margin-top:14px;border-radius:6px;color:var(--sub);font-size:13px}
+ #erp .ux-empty p{margin:4px}
+ #erp .erp-main-panel .zp-production-workspace>.zp-daily-entry{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+ #erp .zp-production-workspace>.zp-daily-entry>h3{grid-column:1/-1;margin:8px 0 0}
+ #erp .erp-main-panel .zp-production-workspace>.zp-daily-entry>section{margin:0!important;min-width:0}
+ #erp .erp-main-panel .zp-production-workspace .zp-collection-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+ #erp .erp-main-panel .zp-production-workspace .zp-collection-form>label{min-width:0}
+ #erp .erp-main-panel .zp-production-workspace .zp-collection-form>label:first-child{grid-column:1/-1}
+}
+@media screen{
+ #erp .zp-unified-toolbar .zp-stock-nav{margin:0;padding:0;border:none}
+ #erp .erp-main-panel .zp-unified-toolbar .zp-stock-nav button{font-size:12px;min-height:34px;margin:0;padding:6px 10px}
+ #erp .erp-main-panel :is(.ux-order,form.zp-unified-commercial-form:has(.ux-party)){display:grid!important;grid-template-columns:minmax(0,2fr) minmax(255px,1fr)!important;gap:18px;align-items:start;max-width:none!important;padding:0;margin:18px 0;background:none;border:0}
+ #erp .erp-main-panel :is(.ux-party,.ux-lines){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:end;grid-column:1}
+ #erp .erp-main-panel .ux-party{grid-template-columns:minmax(0,1fr) auto}
+ #erp .erp-main-panel :is(.ux-party,.ux-lines)>:is(p,details,fieldset,div),#erp .erp-main-panel .ux-party>label:last-of-type{grid-column:1/-1}
+ #erp .erp-main-panel :is(.ux-party,.ux-lines) legend{padding:0 7px;font-weight:650;font-size:15px}
+ #erp .erp-main-panel :is(.ux-party,.ux-lines,.ux-dispatch) label{display:grid;gap:6px;min-width:0;width:100%;margin:0;font-size:13px}
+ #erp .erp-main-panel :is(.ux-party,.ux-lines,.ux-dispatch) label :is(input:not([type=checkbox]),select){width:100%;min-width:0}
+ #erp .erp-main-panel .ux-review{grid-column:2;grid-row:1/3;display:grid;gap:12px;border-top:3px solid var(--gold)!important;margin-top:10px}
+ #erp .ux-review>*{margin:0;max-width:100%;overflow-wrap:anywhere}
+ #erp .erp-main-panel .ux-review :is(.zp-unified-amount,p:first-of-type){font-size:20px;font-weight:650;background:var(--hint);color:var(--ink);padding:16px;border-radius:6px}
+ #erp .erp-main-panel .ux-review button{width:100%;min-height:42px}
+ #erp .zp-quote-editor-header{display:flex;justify-content:space-between;align-items:center}
+ #erp .erp-main-panel .ux-dispatch form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;max-width:700px;margin:20px 0;gap:10px}
+ #erp .ux-dispatch>div:not(.ux-pagination){display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));padding-block:16px;border-block:1px solid var(--rule)}
+ #erp .ux-pagination,#erp .ux-ledger-links,#erp .ux-directory{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;padding-top:10px}
+ #erp .ux-directory h3{margin-right:auto}
+ #erp .ux-ledger-links{justify-content:flex-start;padding:0}
+ #erp .erp-main-panel .ux-ledger-links button{width:auto;margin:0;font-size:12px}
+ #erp .erp-main-panel .zp-admin-list:has(.zp-stock-form){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,325px),1fr));gap:12px;align-items:start}
+ #erp .erp-main-panel .zp-admin-list .zp-admin-card{overflow-wrap:anywhere}
+ #erp .ux-invest-nav>.za-tabs,#erp .erp-main-panel .erp-accounting-tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--rule);padding-block:10px}
+ #erp .erp-main-panel .ux-invest-nav>.za-tabs button{flex:none;font-size:12px;width:auto}
+ #erp .erp-main-panel .ux-stock-title{display:flex;align-items:baseline;gap:6px 20px;flex-wrap:wrap}
+ #erp .ux-stock-title>*{margin:0}
+ #erp .ux-stock-title p{font-size:13px;color:var(--sub)}
+ #erp .erp-main-panel .zp-stock-workspace .zp-stock-current{border-radius:8px;padding:16px;margin-block:16px;background:var(--surface);color:var(--ink);border:1px solid var(--rule)}
+ #erp .erp-main-panel :is(.zp-stock-tabs-content,.ux-inventory-detail,.zp-cash-workspace) .zp-institution-metrics{display:grid;gap:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+ #erp .erp-main-panel :is(.zp-stock-tabs-content,.ux-inventory-detail,.zp-cash-workspace) .zp-institution-metric{box-shadow:none;background:var(--surface);color:var(--ink);border:1px solid var(--rule);border-radius:0;padding:14px}
+ #erp .erp-main-panel .zp-cash-workspace{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;align-items:start}
+ #erp .erp-main-panel .zp-cash-workspace>*{grid-column:1/-1;min-width:0;margin:0}
+ #erp .erp-main-panel .zp-cash-workspace>.zp-cash-summary{grid-column:span 8}
+ #erp .erp-main-panel .zp-cash-workspace>.zp-cash-actions{grid-column:span 4;display:flex;flex-wrap:wrap;gap:8px}
+ #erp .erp-main-panel .zp-cash-workspace>.zp-cash-deposits{padding:18px;background:var(--surface);border:1px solid var(--rule);border-radius:8px}
+ #erp .erp-main-panel .ux-secondary .zp-overview-tile:nth-child(3){box-shadow:none!important}
+ #erp .erp-main-panel .ux-secondary .zp-overview-tile small{display:block!important;font-size:10px!important}
+ #erp .erp-main-panel .ux-snapshot>div{color:var(--ink)}
+ #erp .erp-main-panel .ux-snapshot>div:first-of-type{padding-top:0}
+ #erp .erp-main-panel .ux-snapshot h3{font-size:15px}
+ #erp .erp-main-panel .ux-analytics .erp-chart-card h3{font-size:14px;margin:10px 0}
+ #erp .erp-main-panel .ux-analytics .erp-chart-legend{font-size:12px}
+ #erp .erp-main-panel .ux-analytics .erp-chart-card>p:only-of-type{padding:40px 14px;text-align:center;color:var(--sub);background:var(--bg)}
+ #erp .erp-main-panel .zp-dashboard-overview .zp-pilotage-grid .zp-pilotage-metric{overflow-wrap:anywhere}
+ html[data-za-theme=dark] #erp .erp-main-panel :is(.ux-analytics>*,.ux-recent,.ux-farm-plot,.ux-houses,.ux-dispatch,.ux-review,.ux-party,.ux-lines,.ux-board .erp-kpis,.ux-pulse .zp-overview-tiles){background:var(--surface)!important}
+ html[data-za-theme=dark] #erp .erp-main-panel .zp-unified-toolbar{background:transparent!important}
+}
+@media screen and (min-width:1200px){
+ #erp .erp-main-panel .zp-stock-workspace[data-view=inventory]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.8fr);align-items:start;gap:16px}
+ #erp .erp-main-panel .zp-stock-workspace[data-view=inventory]>*{grid-column:1/-1;min-width:0}
+ #erp .erp-main-panel .zp-stock-workspace[data-view=inventory]>.zp-stock-current{grid-column:1;margin:0}
+ #erp .erp-main-panel .zp-stock-workspace[data-view=inventory]>.ux-inventory-detail{grid-column:2}
+ #erp .erp-main-panel .zp-stock-workspace[data-view=inventory]>.zp-stock-current .erp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #erp .erp-main-panel .erp-accounting{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:12px;align-items:start}
+ #erp .erp-main-panel .erp-accounting>*{grid-column:1/-1;min-width:0}
+ #erp .erp-main-panel .erp-accounting .ux-ledger-links{grid-column:2;grid-row:2/5;display:grid;justify-content:stretch;padding:12px;border-radius:8px;background:var(--surface)}
+ #erp .erp-main-panel .erp-accounting:has(.ux-ledger-links)>:is(.zp-unified-register-picker,.erp-accounting-filter,[role=status]){grid-column:1}
+}
+@media screen and (max-width:1260px){
+ #erp .erp-main-panel .ux-pulse .zp-overview-tiles{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ #erp .erp-main-panel .ux-board .erp-kpis{grid-template-columns:repeat(auto-fit,minmax(min(100%,142px),1fr))!important}
+ #erp .ux-secondary{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media screen and (max-width:1050px){
+ #erp .ux-analytics,#erp .ux-stat-pair,#erp .erp-main-panel .zp-production-workspace>.zp-daily-entry{grid-template-columns:minmax(0,1fr)}
+ #erp .erp-main-panel :is(.ux-order,form.zp-unified-commercial-form:has(.ux-party)){grid-template-columns:minmax(0,1fr)!important}
+ #erp .erp-main-panel .ux-review{grid-column:1;grid-row:auto}
+ #erp .erp-main-panel .zp-cash-workspace>:is(.zp-cash-summary,.zp-cash-actions){grid-column:1/-1}
+ #erp .erp-main-panel .zp-unified-toolbar .zp-unified-picker{flex:1 1 180px!important;min-height:0}
+}
+@media screen and (max-width:760px){
+ .top .za-tools button:first-of-type{min-width:0}
+ #erp:has(>.erp-sidebar){padding:12px 12px 88px!important}
+ #erp .erp-main-panel .ux-pulse .zp-overview-tiles,#erp .erp-main-panel .ux-board .erp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #erp .erp-main-panel .ux-board .erp-kpis article:last-child{grid-column:1/-1}
+ #erp .erp-main-panel .ux-pulse .zp-overview-tile,#erp .erp-main-panel .ux-board .erp-kpis article{padding:11px!important;gap:0;border-bottom:1px solid var(--rule)!important}
+ #erp>.erp-main-panel>.zp-unified-toolbar{display:flex!important;flex-flow:row wrap!important;gap:8px;align-items:center}
+ #erp .erp-main-panel .zp-unified-toolbar .zp-unified-picker{flex:1 1 150px!important;max-width:100%}
+ #erp .ux-links{width:100%}
+ #erp .erp-main-panel :is(.ux-party,.ux-lines,.ux-dispatch form){grid-template-columns:minmax(0,1fr)}
+ #erp .erp-main-panel .zp-dashboard-masthead form label{flex:1 1 42%}
+ #erp .erp-main-panel .zp-dashboard-masthead form :is(input,select,button){min-height:44px;font-size:14px!important}
+ #erp .ux-operations{flex-wrap:wrap}
+ #erp .ux-operations button{flex:1 1 auto}
+ #erp .ux-stat-pair{gap:10px}
+ #erp .erp-main-panel .zp-production-workspace .zp-collection-form{grid-template-columns:minmax(0,1fr)}
+ #erp .ux-snapshot>div{flex-wrap:wrap}
+ #erp .ux-index{display:none}
+}
+@media screen and (max-width:760px){
+ #erp .erp-main-panel .dashboard-report.zp-dashboard-v2 .zp-dashboard-masthead form{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px}
+ #erp .erp-main-panel .dashboard-report.zp-dashboard-v2 .zp-dashboard-masthead form>*{grid-column:auto!important;width:100%!important;min-width:0}
+ #erp .erp-main-panel .dashboard-report.zp-dashboard-v2 .zp-dashboard-masthead form button{grid-column:1/-1!important}
+ #erp .ux-secondary .zp-overview-tile small{overflow-wrap:anywhere}
+}
