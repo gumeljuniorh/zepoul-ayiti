@@ -1,5 +1,6 @@
+import {v22Node,v22Chart,v22List,v22Symbol} from './erp-workspaces.mjs';
 import {mountInlineCustomer} from './commercial-admin.mjs';
-import {renderDepotSummary,renderProductionHealth,renderFeedSummary} from './farm-inputs.mjs';
+import {renderDepotSummary,renderProductionHealth,renderFeedSummary,feedQuantity} from './farm-inputs.mjs';
 import {commercialCaisses} from './handover-admin.mjs';
 import {previewInvoice} from './operations-ui.mjs';
 import {renderInvoiceAuthentication} from './verify-admin.mjs';
@@ -14,7 +15,7 @@ const specs={
 };
 export const operationalKeys=Object.freeze(Object.keys(specs));
 const node=(tag,value)=>{const e=document.createElement(tag);e.textContent=value;return e};
-export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice=false,invoiceAuthHeaders,isDirector=false,filters={},offset=0,onOrderCreated,createdOrderId}={}){
+export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice=false,invoiceAuthHeaders,isDirector=false,forecast=false,filters={},offset=0,onOrderCreated,createdOrderId}={}){
  if(!Object.hasOwn(specs,key))throw Error('unknown module');
  if(key==='audit')return renderAudit(root);
  if(key==='inventory')return renderInventoryHistory(root);
@@ -49,7 +50,7 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
   const inputs=await auxiliary;
   const lots=inputs?.lots?.filter?.(x=>x.category==='feed'&&['kg','g'].includes(x.unit)&&x.available_milli>0)??[];
   if(!inputs?.success)root.append(node('p','Stock d’aliments indisponible. Aucune déduction automatique sans lot.'));
-  const reload=()=>renderOperational(root,key,{getWriteHeaders,isDirector});
+  const reload=()=>renderOperational(root,key,{getWriteHeaders,isDirector,forecast});
   root.classList.add('zp-production-workspace');
   const today=dateHT(),row=data.records.find(x=>x.day===today),recorded=row?.active_hens!=null,feed=Number.isSafeInteger(row?.feed_grams)?row.feed_grams:null;
   const overview=node('section','');overview.className='zp-production-today';
@@ -88,6 +89,7 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
    if(title)jump(title.startsWith('Enregistrer')?'Saisir une collecte':title.startsWith('Consommation')?'Alimentation':title.startsWith('Santé')?'Santé animale':title,item);
   }
   jump('Stock alimentaire',feeding);board.insertBefore(tools,stats);
+  farmOverview(board,{data,inputs,row,feed,today,overview,stats,tools,feeding,daily,root,forecast});
   const depot=node('div','');renderDepotSummary(depot,inputs);for(const p of depot.querySelectorAll('details'))p.open=false;root.append(depot);
   if(Array.isArray(data.collections)&&data.collections.length){const section=node('details','');section.className='erp-report-detail';section.append(node('summary','Historique des collectes'));for(const c of data.collections)section.append(node('p',new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Port-au-Prince',hour12:true}).format(new Date(c.recorded_at))+' · '+commercialCaisses(c.eggs-(c.rejected||0))+' · Rejets : '+(c.rejected||0)+' · '+c.day+(c.house_name?' · '+c.house_name:'')));root.append(section);}
  }
@@ -326,7 +328,9 @@ export async function renderInventoryHistory(root,{view='daily'}={}){
     }
     current.replaceChildren(node('h3','Stock d’œufs actuel — hors filtre'),summary,node('p','Stock enregistré, déduction faite des réservations actives pour le disponible.'));
     content.append(node('h3','Bilan de la période'),stockCards([['Stock initial',stockQty(first?.opening)],['Entrées de la période',stockQty(sum('entries'))],['Sorties de la période',stockQty(sum('exits'))],['Stock final',stockQty(latest?.closing)]]));
-    if(d.records.length){const graph=node('details','');graph.className='zp-stock-chart-details';graph.append(node('summary','Afficher le graphique des entrées et sorties'),inventoryChart(d.records));content.append(graph);}
+    if(d.records.length){const series=d.records.slice(0,14).reverse();
+    content.append(v22Chart('Mouvements récents',series,[{key:'entries',title:'Entrées',bar:true},{key:'exits',title:'Sorties',bar:true}],'œufs'));
+    const graph=node('details','');graph.className='zp-stock-chart-details';graph.append(node('summary','Afficher le graphique des entrées et sorties'),inventoryChart(d.records));content.append(graph);}
     content.append(node('h3','Clôture quotidienne calculée'),stockTable(['Date','Ouverture','Collectés','Rejets','Entrées','Sorties','Stock final'],d.records.map(r=>[dateFR(r.day),stockNum.format(r.opening),r.collected===null?'Non saisi':stockNum.format(r.collected),r.rejected===null?'—':stockNum.format(r.rejected),stockNum.format(r.entries),stockNum.format(r.exits),stockQty(r.closing)])),node('p','Stock calculé, non compté physiquement. Réservations historiques non reconstituées. Aujourd’hui : provisoire.'));
    }else{const labels={production:'Production',sale:'Remise client',loss:'Perte',return:'Retour au stock',adjustment:'Ajustement'};content.append(stockTable(['Date','Opération','Entrée','Sortie','Référence'],d.records.map(r=>[dateFR(r.day),r.kind==='sale'&&r.handover_mode?(r.handover_mode==='pickup'?'Retrait client':'Livraison client'):labels[r.kind]||r.kind,r.eggs_delta>0?stockQty(r.eggs_delta):'—',r.eggs_delta<0?stockQty(-r.eggs_delta):'—',r.order_reference||r.source_ref])),node('p','Heures historiques non fiables. Solde quotidien dans Inventaire.'));
     if(!d.records.length)content.append(node('p','Aucun mouvement enregistré.'));prev.disabled=n===0;next.disabled=d.nextOffset==null;}
@@ -433,4 +437,95 @@ function collectionHistory(records){
   body.append(plot,node('small','Dernières journées renseignées · '+dateFR(rows[0].day)+' au '+dateFR(rows.at(-1).day)));
  };
  metric.onchange=draw;draw();return chart;
+}
+
+// The operation editors stay mounted. Navigating the cockpit never clears a draft.
+function farmOverview(board,{data,inputs,row,feed,today,overview,stats,tools,feeding,daily,root,forecast}){
+ const el=v22Node,grid=el('div','v22-grid'),kpis=el('div','v22-kpis'),heading=el('header','v22-head');
+ const nf=n=>Number.isSafeInteger(n)?stockNum.format(n):'—';
+ const percent=r=>r&&Number.isSafeInteger(r.eggs)&&Number.isSafeInteger(r.active_hens)&&r.eggs>=0&&r.active_hens>0&&r.eggs<=r.active_hens?r.eggs*100/r.active_hens:null;
+ const pct=n=>Number.isFinite(n)?n.toLocaleString('fr-FR',{minimumFractionDigits:1,maximumFractionDigits:1})+' %':'—';
+ const alive=data.flock?.current?.after_count;
+ const houses=data.flock?.houses||[];
+ const rate=percent(row);
+ const title=el('div');title.append(el('h2','','Production avicole'),el('small','','Situation du '+dateFR(today)));heading.append(title);
+ const go=(label,target)=>{
+  const b=el('button','',label);b.type='button';b.onclick=()=>{target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'start'})};return b;
+ };
+ const quick=el('nav','v22-quick');quick.setAttribute('aria-label','Accès aux opérations');
+ for(const button of [...tools.children])quick.append(button);
+ heading.append(quick);
+ const previous=data.records.find(d=>d.day===new Date(Date.parse(today)-86400000).toISOString().slice(0,10));
+ const change=(v,p,points=false)=>{
+  if(!Number.isFinite(v)||!Number.isFinite(p)||(!p&&!points))return 'Comparaison indisponible';
+  const delta=points?v-p:100*(v-p)/p;
+  return (delta>0?'+':'')+delta.toLocaleString('fr-FR',{maximumFractionDigits:1})+(points?' pt':' %')+' depuis hier';
+ };
+ for(const [label,value,note,icon] of [
+  ['Poules actives',nf(alive),houses.length?houses.length+' poulailler'+(houses.length>1?'s':''):'Effectif du registre','bird'],
+  ['Œufs collectés',nf(row?.eggs),change(row?.eggs,previous?.eggs),'egg'],
+  ['Taux de ponte',pct(rate),change(rate,percent(previous),true),'activity'],
+  ['Commercialisables',nf(row?.saleable_eggs),change(row?.saleable_eggs,previous?.saleable_eggs),'package-check']
+ ]){
+  const tile=el('article','v22-box');tile.append(v22Symbol(icon),el('span','',label),el('strong','',value),el('small','',value==='—'?'Donnée indisponible':note));kpis.append(tile);
+ }
+ const history=data.records.filter(d=>typeof d.day==='string'&&d.day<=today).sort((a,b)=>a.day.localeCompare(b.day));
+ const area=el('div','v22-wide'),periods=el('div','v22-switch');
+ function update(days){
+  const start=new Date(Date.parse(today)-(days-1)*86400000).toISOString().slice(0,10);
+  const list=history.filter(r=>r.day>=start).map(r=>({...r,rate:percent(r)}));
+  const chart=v22Chart('Évolution de la collecte',list,[{title:'Œufs collectés',key:'eggs',bar:true,color:1},{title:'Taux de ponte',key:'rate',percent:true,color:0}],'œufs');
+  chart.firstElementChild.lastElementChild.replaceWith(periods);
+  for(const button of periods.children)button.setAttribute('aria-pressed',String(button.value===String(days)));
+  if(list.length<days)chart.append(el('small','v22-note',list.length+' jour(s) renseigné(s) sur '+days+' · Les jours absents ne sont pas comptés comme nuls.'));
+  area.replaceChildren(chart);
+ }
+ for(const n of [7,14,30]){const b=el('button','',n+' j');b.type='button';b.value=String(n);b.onclick=()=>update(n);periods.append(b)}
+ update(14);
+ const nutrition=v22List('Alimentation',[
+  ['Stock disponible',feedQuantity(inputs?.success?inputs.feedSummary:null,'available_milli')],
+  ['Consommation du jour',feedQuantity(inputs?.success?inputs.feedSummary:null,'today_milli')],
+  ['Autonomie estimée',Number.isFinite(inputs?.feedAutonomyDays)?inputs.feedAutonomyDays.toLocaleString('fr-FR')+' jours':'Non fournie']
+ ]);
+ nutrition.classList.add('v22-feed');
+ if(forecast&&!Number.isFinite(inputs?.feedAutonomyDays)){
+  const target=nutrition.lastElementChild.lastElementChild,load=el('button','','Voir sur 7 jours');
+  load.type='button';target.replaceChildren(load);
+  load.onclick=async()=>{
+   load.disabled=true;load.textContent='Chargement…';
+   try{
+    const response=await fetch('/api/admin/order-policies?summary=forecast',{credentials:'same-origin',cache:'no-store'});
+    if(!response.ok)throw Error();
+    const d=await response.json();
+    if(d.success!==true||d.asOf!==today||d.estimateOnly!==true||!Number.isSafeInteger(d.daysRecorded)||d.daysRecorded<0||d.daysRecorded>7)throw Error();
+    target.textContent=Number.isFinite(d.feedAutonomyDays)&&d.feedAutonomyDays>=0?d.feedAutonomyDays.toLocaleString('fr-FR',{maximumFractionDigits:1})+' jours':'Non disponible';
+    nutrition.append(el('small','v22-note','Consommation sur 7 jours, hors péremptions futures.'));
+   }catch{load.disabled=false;load.textContent='Indisponible · Réessayer'}
+  };
+ }
+ const feedLots=inputs?.items?.filter(x=>x.category==='feed'&&Number.isSafeInteger(x.threshold_milli)&&Number.isSafeInteger(x.on_hand_milli)&&Number.isSafeInteger(x.expired_milli)&&x.on_hand_milli-x.expired_milli<=x.threshold_milli);
+ if(feedLots?.length)nutrition.append(el('p','v22-warning',feedLots.length+' article(s) au seuil de réapprovisionnement'));
+ nutrition.append(go('Consulter les stocks',feeding));
+ const compare=el('section','v22-box v22-wide v22-compare');compare.append(el('h3','','Performance par poulailler'));
+ const records=(data.collections||[]).filter(c=>c.day===today);
+ const assigned=h=>records.filter(c=>c.house_id!=null&&h.id!=null?c.house_id===h.id:!!c.house_name&&c.house_name===h.name&&houses.filter(k=>k.name===h.name).length===1);
+ const total=(xs,key)=>xs.every(c=>Number.isSafeInteger(c[key]))?xs.reduce((v,c)=>v+c[key],0):null;
+ const complete=!!row&&records.length>0&&Number.isSafeInteger(row.eggs)&&total(records,'eggs')===row.eggs&&(!Number.isSafeInteger(row.collection_count)||row.collection_count===records.length)&&houses.reduce((n,h)=>n+assigned(h).length,0)===records.length;
+ if(houses.length){
+  const table=stockTable(['Poulailler','Effectif','Œufs','Rejets','Ponte'],houses.map(h=>{
+   const xs=assigned(h),eggs=complete&&xs.length?total(xs,'eggs'):null;
+   return [h.name,nf(h.living),nf(eggs),nf(eggs===null?null:total(xs,'rejected')),pct(percent({eggs,active_hens:h.living}))];
+  }));
+  compare.append(table);
+  if(complete)compare.append(el('small','v22-note','Ponte indicative calculée sur les effectifs vivants du registre. Les tirets signalent une donnée absente.'));
+  else compare.append(el('small','v22-note','Comparaison indisponible. Les collectes détaillées du jour ne sont pas intégralement attribuées ou rapprochées.'));
+ }else compare.append(el('p','v22-empty','Aucun poulailler enregistré. La comparaison nécessite des collectes attribuées.'));
+ const losses=v22List('Suivi du jour',[['Collectes',nf(row?.collection_count)],['Casse et rejets',nf(row?.rejected)],['Mortalité signalée',nf(row?.mortality)],['Pertes sur stock',nf(row?.stock_loss)]]);
+ if(row?.incident)losses.append(el('p','v22-warning',row.incident));
+ grid.append(area,nutrition,compare,losses);
+ const detail=el('details','erp-report-detail');detail.append(el('summary','','Détail des quantités, capacités et autres indicateurs'),overview,stats);
+ board.replaceChildren(heading,kpis,grid,tools,detail);
+ tools.classList.add('v22-history');
+ if(daily.querySelector('form'))tools.prepend(go('Accéder aux saisies',daily));
+ tools.append(go('Alimentation',feeding));
 }

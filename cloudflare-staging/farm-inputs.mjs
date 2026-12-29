@@ -616,7 +616,24 @@ export async function renderFarmInputs(root,{permissions,getWriteHeaders,tab='de
  const low=x=>x.on_hand_milli-x.expired_milli<=x.threshold_milli;
  const stats=[['Articles suivis',d.items.length],['Au seuil de réapprovisionnement',d.items.filter(low).length],['Lots expirés avec stock',(d.lots||[]).filter(x=>x.available_milli>0&&x.expiry&&x.expiry<day()).length]];
  for(const [label,value] of stats){const card=el('article');card.append(el('p',label),el('strong',String(value)));indicators.append(card);}
- overview.append(el('h3','Situation du dépôt'));renderFeedSummary(overview,d);overview.append(indicators);
+ overview.append(el('h3','Situation du dépôt'),indicators);
+ const supply=el('section');supply.className='v22-supply';
+ renderFeedSummary(supply,d);
+ const urgent=el('div');urgent.className='v22-box v22-list';urgent.append(el('h3','Seuils de réapprovisionnement'));
+ const shortages=d.items.filter(low);
+ if(!shortages.length)urgent.append(el('p','Aucun article au seuil dans les données reçues.'));
+ for(const item of shortages.slice(0,5)){
+  const row=el('div');row.className='v22-line';row.append(el('span',item.name),el('strong',qty(item.on_hand_milli-item.expired_milli)+' / '+qty(item.threshold_milli)+' '+units[item.unit]));urgent.append(row);
+ }
+ supply.append(urgent);overview.append(supply);
+ if(scope==='procurement'&&financial){
+  const recent=el('section');recent.className='v22-procurement';
+  const rows=[...(d.lots||[])].sort((a,b)=>String(b.day).localeCompare(String(a.day))).slice(0,5);
+  if(rows.length){
+   recent.append(table('Derniers lots enregistrés',['Date','Référence','Quantité','Coût HTG'],rows.map(r=>[r.day,r.reference,Number.isSafeInteger(r.quantity_milli)?qty(r.quantity_milli)+' '+(units[r.unit]||r.unit):'—',Number.isSafeInteger(r.cost_centimes)?money(r.cost_centimes):'—'])));
+   procurement.insertBefore(recent,purchaseForms);
+  }
+ }
  const filters=el('div');filters.className='zp-stock-filters';const search=el('input'),category=el('select'),alerts=el('select');
  search.type='search';search.placeholder='Nom de l’article';search.setAttribute('aria-label','Rechercher un article');
  for(const [v,t] of [['','Toutes les catégories'],...Object.entries(cats)]){const o=el('option',t);o.value=v;category.append(o);}

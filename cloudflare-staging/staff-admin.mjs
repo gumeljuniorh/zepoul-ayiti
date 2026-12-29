@@ -139,10 +139,14 @@ export async function mountStaff(root,{getWriteHeaders,staffId,isDirector=true}=
  }
  personal.ontoggle=()=>{if(personal.open)loadPersonal()};
  const list=el('div');list.className='zp-admin-list';const directory=el('header');directory.className='ux-directory';const filter=el('input');filter.type='search';filter.placeholder='Nom, courriel ou fonction';filter.setAttribute('aria-label','Filtrer les collaborateurs');
- const count=el('output');directory.append(el('h3','Équipe'),filter,count);section.append(directory,list);
+ const count=el('output'),byState=el('select');byState.setAttribute('aria-label','État du compte');
+ for(const [id,label] of [['all','Tous les comptes'],['on','Actifs'],['off','Désactivés']]){const option=el('option',label);option.value=id;byState.append(option)}
+ const tools=el('div');tools.className='v22-staff-actions';tools.append(invitation,pendingPanel);if(isDirector)tools.append(personal);
+ directory.append(el('h3','Équipe'),filter,byState,count);section.append(tools,directory,list);
+ list.classList.add('v22-people');byState.onchange=()=>filter.oninput();
  filter.oninput=()=>{let shown=0;for(const item of list.children){
   if(item.tagName!=='ARTICLE')continue;
-  item.hidden=![...item.querySelectorAll(':scope>h3,:scope>p')].some(x=>x.textContent.toLowerCase().includes(filter.value.trim().toLowerCase()));
+  item.hidden=(byState.value!=='all'&&byState.value!==item.dataset.active)||![...item.querySelectorAll(':scope>h3,:scope>p')].some(x=>x.textContent.toLowerCase().includes(filter.value.trim().toLowerCase()));
   if(!item.hidden)shown++;
  }count.textContent=shown+' / '+data.staff.length};
  if(!data.staff.length)list.append(el('p','Aucun utilisateur.'));
@@ -154,7 +158,7 @@ export async function mountStaff(root,{getWriteHeaders,staffId,isDirector=true}=
  const activeLabel=el('label','Compte actif ');activeLabel.append(active);
  status.setAttribute('role','status');save.type='submit';
  const locked=staff.id===staffId||(!isDirector&&staff.role==='director')||typeof getWriteHeaders!=='function';role.disabled=active.disabled=save.disabled=locked;
- form.append(field('Fonction',role),activeLabel,save,status);const card=el('article');card.className='zp-admin-card';const identity=el('h3',staff.display_name);const state=el('p',(roles[staff.role]||staff.role)+' · '+(staff.active===1?'Compte actif':'Compte désactivé'));card.append(identity,el('p',staff.email),state);const edit=el('details');edit.className='zp-stock-form';edit.append(el('summary',locked?'Consulter les accès':'Modifier les accès'),form);card.append(edit);list.append(card);
+ form.append(field('Fonction',role),activeLabel,save,status);const card=el('article');card.className='zp-admin-card';const identity=el('h3',staff.display_name);const state=el('p',(roles[staff.role]||staff.role)+' · '+(staff.active===1?'Compte actif':'Compte désactivé'));card.dataset.active=staff.active===1?'on':'off';card.append(identity,el('p',staff.email),state);const edit=el('details');edit.className='zp-stock-form';edit.append(el('summary',locked?'Consulter les accès':'Modifier les accès'),form);card.append(edit);list.append(card);
  form.addEventListener('submit',async event=>{
  event.preventDefault();if(locked||save.disabled)return;
  if(role.value===staff.role&&Number(active.checked)===staff.active){status.textContent='Aucune modification de la fonction ou du compte.';return;}
@@ -164,7 +168,7 @@ export async function mountStaff(root,{getWriteHeaders,staffId,isDirector=true}=
  const headers=new Headers(await getWriteHeaders());headers.set('content-type','application/json');
  const response=await fetch('/api/admin/staff',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({target_id:staff.id,role:role.value,active:active.checked?1:0})});
  if(!response.ok||(await response.json()).success!==true)throw Error('write');
- staff.role=role.value;staff.active=Number(active.checked);status.textContent='Modification enregistrée. Les accès supplémentaires doivent être revérifiés.';state.textContent=(roles[role.value]||role.value)+' · '+(active.checked?'Compte actif':'Compte désactivé');if(personal.open)await loadPersonal();
+ staff.role=role.value;staff.active=Number(active.checked);card.dataset.active=staff.active===1?'on':'off';state.textContent=(roles[staff.role]||staff.role)+' · '+(staff.active===1?'Compte actif':'Compte désactivé');status.textContent='Modification enregistrée. Les accès supplémentaires doivent être revérifiés.';state.textContent=(roles[role.value]||role.value)+' · '+(active.checked?'Compte actif':'Compte désactivé');if(personal.open)await loadPersonal();
  }catch{status.textContent='Modification non confirmée. Actualisez avant de réessayer.';}
  finally{save.disabled=role.disabled=active.disabled=false;}
  });

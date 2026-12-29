@@ -30,7 +30,7 @@ export function mountHandover(root,{getWriteHeaders,order,onDone,depot=false,dir
  const node=(t,s)=>{const n=document.createElement(t);if(s!==undefined)n.textContent=s;return n};
  const picker=node('section'),searchForm=node('form'),label=node('label','Client, numéro de facture ou commande'),query=node('input'),find=node('button','Rechercher'),results=node('div'),prev=node('button','Précédent'),next=node('button','Suivant');query.type='search';query.maxLength=128;label.append(query);find.type='submit';prev.type=next.type='button';searchForm.append(label,find);
  const pages=node('div');pages.className='ux-pagination';pages.append(prev,next);
- picker.className='ux-dispatch';picker.append(node('h2','Commandes intégralement réglées'),searchForm,results,pages);
+ results.className='v22-dispatch';picker.className='ux-dispatch';picker.append(node('h2','Commandes intégralement réglées'),searchForm,results,pages);
  if(order){inputs.recipient.value=order.customer_name||'';inputs.proof_ref.value=order.invoice_reference||'';}
  const cache=getWriteHeaders?.recovery;
  const save=()=>cache?.write('handover',{id:inputs.order_id.value,qty:inputs.caisses.value,recipient:inputs.recipient.value,proof:inputs.proof_ref.value,
@@ -58,7 +58,9 @@ export function mountHandover(root,{getWriteHeaders,order,onDone,depot=false,dir
    };
    card.append(confirm,msg);results.append(card);continue;
   }
-  const b=node('button',(row.invoice_reference||row.display_reference)+' · '+row.customer_name+' · '+commercialCaisses(row.remaining_eggs)+' · '+(row.handover_mode==='delivery'?'Livraison':'Retrait'));b.type='button';b.onclick=()=>{if(!pending){form.hidden=false;choose(row);autosave();}};results.append(b)}if(!d.rows.length)results.append(node('p','Aucune commande éligible à la remise.'));prev.disabled=n===0;next.disabled=d.nextOffset!==n+50;}catch{if(token===seq)results.replaceChildren(node('p','Liste indisponible. Réessayez.'));}}
+  const b=node('button',(row.invoice_reference||row.display_reference)+' · '+row.customer_name+' · '+commercialCaisses(row.remaining_eggs)+' · '+(row.handover_mode==='delivery'?'Livraison':'Retrait'));b.type='button';
+  b.replaceChildren(node('strong',row.invoice_reference||row.display_reference),node('span',row.customer_name),node('strong',commercialCaisses(row.remaining_eggs)),node('span',row.handover_mode==='delivery'?'Livraison':'Retrait'));
+  b.onclick=()=>{if(!pending){form.hidden=false;choose(row);autosave();}};results.append(b)}if(!d.rows.length)results.append(node('p','Aucune commande éligible à la remise.'));prev.disabled=n===0;next.disabled=d.nextOffset!==n+50;}catch{if(token===seq)results.replaceChildren(node('p','Liste indisponible. Réessayez.'));}}
  searchForm.onsubmit=e=>{e.preventDefault();search=query.value.trim();load(0)};prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);
  form.addEventListener("submit",async e=>{
  e.preventDefault();if(button.disabled)return;

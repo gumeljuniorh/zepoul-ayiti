@@ -180,7 +180,11 @@ export async function mountInvestments(root,{getWriteHeaders,tab='home',modules,
     for(const [label,value] of [['Capital ZEPOUL AYITI',c.raised-c.external],['Capital externe',c.external],['Résultat réalisé',c.ledgerResult],['Bénéfice distribuable',c.distributable],['Capital externe restant après pertes',c.members.reduce((v,m)=>v+(m.id==='own'||c.status==='closed'?0:m.remaining??0),0)],['Prochaine échéance',upcoming(c)]]){
      const item=el('div');item.className='za-metric';item.append(el('small',label),el('strong',typeof value==='number'?money(value):value));stats.append(item)
     }
+    stats.classList.add('v22-capital');
     container.append(el('h3',c.name+' · '+status[c.status]),stats);
+    const register=el('section');register.className='v22-box';
+    table(register,'Situation des cycles',['Cycle','État','Capital propre','Externe','Résultat réalisé','Échéance'],d.cycles.map(x=>[btn(x.name,()=>navigate('cycle','summary',x.id)),status[x.status],money(x.raised-x.external),money(x.external),money(x.ledgerResult),upcoming(x)]));
+    container.append(register);
    }
    for(const r of d.reminders.slice(0,3))container.append(el('p',r));
   }

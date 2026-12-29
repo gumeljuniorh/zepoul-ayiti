@@ -101,12 +101,12 @@ export async function dashboardSupplement(data,{canReadProduction=false,modules,
  return {daily,depot,procurement};
 }
 
-export async function renderDashboard(container,endpoint='/api/admin/dashboard',{select,modules,direction=false,canReadProduction=false,permissions=new Set()}={}){
+export async function renderDashboard(container,endpoint='/api/admin/dashboard',{select,modules,direction=false,canReadProduction=false,charts,permissions=new Set()}={}){
  const origin=container.ownerDocument.defaultView.location.origin;const url=new URL(endpoint,origin);if(url.origin!==origin)throw Error('invalid origin');
  const heading=el('h2','Tableau de bord'),form=el('form'),from=el('input'),to=el('input'),group=el('select'),submit=el('button','Actualiser'),status=el('p','Chargement…'),content=el('section');
  from.type=to.type='date';from.required=to.required=true;const now=new Date();to.value=isoDate(now);from.value=to.value.slice(0,7)+'-01';
  for(const [key,label] of [['day','Jour'],['week','Semaine (lundi)'],['month','Mois'],['quarter','Trimestre'],['year','Année']]){const option=el('option',label);option.value=key;group.append(option);}group.value='day';submit.type='submit';
- for(const [label,input] of [['Du',from],['Au',to],['Regroupement',group]]){const l=el('label',label);l.append(input);form.append(l);}const preset=el('select');for(const [v,t] of [['today','Aujourd’hui'],['7','7 derniers jours'],['30','30 derniers jours'],['month','Ce mois-ci'],['quarter','Ce trimestre'],['year','Cette année'],['custom','Période personnalisée']]){const o=el('option',t);o.value=v;preset.append(o)}preset.value='month';const pl=el('label','Période');pl.append(preset);form.prepend(pl);preset.onchange=()=>{if(preset.value==='custom')return;const end=isoDate(new Date()),dt=new Date(end+'T12:00:00Z');to.value=end;const v=preset.value;if(v==='today')from.value=end;else if(v==='7'||v==='30'){dt.setUTCDate(dt.getUTCDate()-Number(v)+1);from.value=dt.toISOString().slice(0,10)}else if(v==='month')from.value=end.slice(0,7)+'-01';else if(v==='quarter')from.value=end.slice(0,4)+'-'+String(Math.floor(dt.getUTCMonth()/3)*3+1).padStart(2,'0')+'-01';else from.value=end.slice(0,4)+'-01';group.value=v==='year'?'month':'day';load()};from.onchange=to.onchange=()=>{preset.value='custom'};form.append(submit);status.setAttribute('role','status');container.classList.add('dashboard-report','zp-dashboard-v2');const masthead=el('header');masthead.className='zp-dashboard-masthead';const intro=el('div');intro.append(heading,status);masthead.append(intro,form);container.replaceChildren(masthead,content);content.className='zp-dashboard-overview';
+ for(const [label,input] of [['Du',from],['Au',to],['Regroupement',group]]){const l=el('label',label);l.append(input);form.append(l);}const preset=el('select');for(const [v,t] of [['today','Aujourd’hui'],['7','7 derniers jours'],['14','14 derniers jours'],['30','30 derniers jours'],['month','Ce mois-ci'],['quarter','Ce trimestre'],['year','Cette année'],['custom','Période personnalisée']]){const o=el('option',t);o.value=v;preset.append(o)}preset.value='month';const pl=el('label','Période');pl.append(preset);form.prepend(pl);preset.onchange=()=>{if(preset.value==='custom')return;const end=isoDate(new Date()),dt=new Date(end+'T12:00:00Z');to.value=end;const v=preset.value;if(v==='today')from.value=end;else if(v==='7'||v==='14'||v==='30'){dt.setUTCDate(dt.getUTCDate()-Number(v)+1);from.value=dt.toISOString().slice(0,10)}else if(v==='month')from.value=end.slice(0,7)+'-01';else if(v==='quarter')from.value=end.slice(0,4)+'-'+String(Math.floor(dt.getUTCMonth()/3)*3+1).padStart(2,'0')+'-01';else from.value=end.slice(0,4)+'-01';group.value=v==='year'?'month':'day';load()};from.onchange=to.onchange=()=>{preset.value='custom'};form.append(submit);status.setAttribute('role','status');container.classList.add('dashboard-report','zp-dashboard-v2');const masthead=el('header');masthead.className='zp-dashboard-masthead';const intro=el('div');intro.append(heading,status);masthead.append(intro,form);container.replaceChildren(masthead,content);content.className='zp-dashboard-overview';
  let controller,lastSuccess=null,disposed=false,lastSnapshot=null;
  const clock=new Intl.DateTimeFormat('en-US',{timeStyle:'medium',timeZone:'America/Port-au-Prince',hour12:true});
  async function load(automatic=false){if(from.value>to.value){status.textContent='La date de début doit précéder la date de fin.';return;}controller?.abort();controller=new AbortController();const signal=controller.signal;submit.disabled=true;if(!automatic||!lastSuccess)status.textContent='Chargement…';const detailStates=new Map([...content.querySelectorAll('details')].map(d=>[d.querySelector('summary')?.textContent,d.open]));
@@ -336,6 +336,38 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    content.prepend(pulse);
    const alert=content.querySelector('.zp-payroll-reminder');
    if(alert){alert.classList.add('ux-alert');pulse.prepend(alert)}
+   if(charts){
+    const [,, ,debt,receivable]=overview.children;
+    const rows=(data.trends||[]).map(t=>{
+     const convert=k=>Number.isSafeInteger(t[k])?t[k]/100:null;
+     return {period:t.period,sales:convert('revenue_centimes'),costs:convert('accounted_expense_centimes'),net:convert('recorded_result_centimes')};
+    });
+    const plot=charts('Performance financière',rows,[{title:'Chiffre d’affaires',key:'sales'},{title:'Charges',key:'costs'},{title:'Résultat enregistré',key:'net'}]);
+    const shortcuts=el('div');shortcuts.className='v22-switch';
+    for(const [key,title] of [['7','7 j'],['14','14 j'],['month','Mois']]){
+     const button=el('button',title);button.type='button';button.setAttribute('aria-pressed',String(preset.value===key));button.onclick=()=>{preset.value=key;preset.onchange()};shortcuts.append(button);
+    }
+    plot.firstElementChild.append(shortcuts);
+    const alerts=el('section');alerts.className='v22-box v22-monitor';alerts.append(el('h3','À surveiller'));
+    if(alert)alerts.append(alert);
+    alerts.append(receivable,debt);
+    const grid=el('div');grid.className='v22-grid';
+    plot.classList.add('v22-wide');recent.className='v22-box v22-wide v22-recent';side.className='v22-box v22-list';
+    if(Number.isSafeInteger(daily?.eggs)&&Number.isSafeInteger(daily?.active_hens)&&daily.active_hens>0&&daily.eggs>=0&&daily.eggs<=daily.active_hens){
+     const r=el('div');r.append(el('span','Taux de ponte'),el('strong',format('laying_rate',daily.eggs*100/daily.active_hens)));side.insertBefore(r,side.children[1]);
+    }
+    if(cashPanel)originalCharts.append(cashPanel);
+    for(const line of side.querySelectorAll(':scope > div'))line.className='v22-line';
+    grid.append(plot,side,recent,alerts);
+    pulse.classList.add('v22-direction');
+    overview.classList.add('v22-strip');
+    if(select&&modules?.has('production')){
+     const view=el('button','Ouvrir Production');view.type='button';view.onclick=()=>select('production');side.append(view);
+    }
+    pulse.replaceChildren(overview,grid);
+    graphs.open=false;
+    pulse.after(secondary,graphs);
+   }
    const csv=el('a','Exporter les séries CSV');const download=new URL(report);download.searchParams.set('format','csv');csv.href=download.pathname+download.search;content.append(csv);
    const {attachReport}=await import('./statements.mjs');
    if(!signal.aborted){attachReport(content,'dashboard',()=>directionModel(data,permissions.has('investments.read'),direction));for(const d of content.querySelectorAll('details')){const title=d.querySelector('summary')?.textContent;if(detailStates.has(title))d.open=detailStates.get(title);}}

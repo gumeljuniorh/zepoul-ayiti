@@ -3,7 +3,7 @@ import {renderEncashments} from './encashments-ui.mjs';
 const supplierFields=[['legal_name','Raison sociale',160],['phone','Téléphone',40],['whatsapp','WhatsApp',40],['email','Courriel',254],['country','Pays',80],['address','Adresse',250],['nif','NIF',60],['cip','CIP',60],['category','Catégorie',100],['payment_terms','Conditions de paiement',120],['currency','Devise',3],['notes','Observations',400]];
 const capabilities={'commercial.write':'Clients, fournisseurs et commandes','finance.write':'Ventes et dépenses','payment.approve':'Validation des encaissements','payment.record':'Déclarations de caisse individuelle','stock.write':'Production et pertes','handover.write':'Remises','documents.write':'Approbation de documents'};
 const roles={sales:'Ventes',accountant:'Comptabilité',production:'Production',administrator:'Administration'};
-import {workspaces} from './erp-workspaces.mjs';
+import {workspaces,v22Symbol} from './erp-workspaces.mjs';
 export {workspaces};
 const labels={role:'Fonction',display_name:'Collaborateur',disabled:'Droits suspendus',role_disabled:'Suspensions par fonction',effective_disabled:'Suspensions effectives',reason:'Motif (obligatoire)',id:'Référence',name:'Nom',contact:'Contact',revision:'Version',archived:'Archivé',customer_id:'Client',day:'Date',status:'État',eggs:'Œufs',price:'Prix unitaire (centimes)',pricing_unit:'Base tarifaire',merchandise_centimes:'Montant marchandises',unit_price_centimes:'Prix unitaire',invoice_id:'Facture',handover_mode:'Remise',delivery_fee_centimes:'Livraison',total_centimes:'Total',approved_at:'Validation',balance:'Solde',amount_centimes:'Montant',category:'Libellé',beneficiary:'Bénéficiaire (personne ou entreprise)',source_ref:'Justificatif',account_code:'Compte',debit:'Débit',credit:'Crédit',kind:'Type',eggs_delta:'Variation',document_kind:'Type',record_id:'Source',document_sha256:'Empreinte SHA-256',cash:'Trésorerie',amount:'Montant (centimes HTG)',account:'Compte de charge',reference:'Référence unique',hash:'Document PDF'};
 const translations={confirmed:'Confirmée',fulfilled:'Livrée',draft:'Brouillon',pickup:'Retrait',delivery:'Livraison',sale:'Vente',loss:'Perte',return:'Retour',adjustment:'Correction',invoice:'Facture',payment:'Paiement',production:'Production'};
@@ -45,7 +45,8 @@ export function commercialProgress(row){
 function progressDisplay(row){
  const list=element('ol');list.className='zp-commercial-progress';list.setAttribute('aria-label','Avancement du dossier commercial');
  const states=commercialProgress(row);
- ['Commande','Paiement','Facturation','Remise'].forEach((label,i)=>{const li=element('li');li.dataset.state=states[i];if(states[i]==='current')li.setAttribute('aria-current','step');const mark=element('span',states[i]==='done'?'✓':String(i+1));mark.setAttribute('aria-hidden','true');li.append(mark,element('span',label+' · '+({done:'Terminée',current:'À traiter',pending:'En attente'})[states[i]]));list.append(li)});
+ if(states[1]==='done'&&states[3]!=='done'){states[3]='current';states[2]='pending'}
+ ['Commande','Paiement','Remise','Authentification de la facture'].forEach((label,index)=>{const i=[0,1,3,2][index];const li=element('li');li.dataset.state=states[i];if(states[i]==='current')li.setAttribute('aria-current','step');const mark=element('span',states[i]==='done'?'✓':String(index+1));mark.setAttribute('aria-hidden','true');li.append(mark,element('span',label+' · '+({done:'Terminée',current:'À traiter',pending:'En attente'})[states[i]]));list.append(li)});
  return list;
 }
 export async function renderWorkspace(root,key,permissions,getWriteHeaders,notice='',filters={q:'',state:'all',offset:0}){
@@ -330,7 +331,20 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  if(key==='orders'&&!focused&&filters.openFolder){
   const filter=element('div'),search=element('input'),state=element('select'),message=element('p');filter.className='zp-stock-filters';search.type='search';search.placeholder='Client ou référence';search.setAttribute('aria-label','Rechercher une commande');state.setAttribute('aria-label','État de la commande');
   for(const [v,t] of [['all','Toutes les commandes'],['pickup','Payées · À retirer'],['delivery','Payées · À livrer'],['collect','À encaisser']]){const o=element('option',t);o.value=v;state.append(o);}
-  const apply=()=>{let n=0;for(const {card,row} of orderCards){const match=(state.value==='all'||row.next_action===state.value)&&[row.customer_name,row.display_reference,row.quote_reference,row.invoice_reference,row.id].some(v=>String(v??'').toLowerCase().includes(search.value.trim().toLowerCase()));card.hidden=!match;if(match)n++;}message.textContent=n+' commande(s)';};search.oninput=state.onchange=apply;filter.append(search,state,message);list.before(filter);message.textContent=data.rows.length+' commande(s)';
+  const stages=element('div'),labels=element('div');
+  stages.className='v22-stages';labels.className='v22-order-row v22-order-labels';
+  for(const label of ['Référence','Client','Quantité','Montant','Statut','Dossier'])labels.append(element('span',label));
+  for(const [code,title,icon] of [['all','Commandes','shopping-cart'],['collect','À encaisser','wallet'],['pickup','Retraits','package-check'],['delivery','Livraisons','truck']]){
+   const rows=data.rows.filter(r=>code==='all'||r.next_action===code);
+   const tile=element('button');tile.type='button';tile.value=code;tile.setAttribute('aria-pressed',String(code==='all'));
+   tile.append(v22Symbol(icon),element('span',title),element('strong',rows.length));
+   tile.onclick=()=>{state.value=code;search.value='';apply()};stages.append(tile);
+  }
+  stages.setAttribute('aria-label','Commandes de la liste chargée');stages.setAttribute('role','group');
+  list.before(stages);list.classList.add('v22-orders');
+  if(data.rows.length)list.append(labels);
+  const empty=element('p','Aucun dossier ne correspond à ces critères.');empty.hidden=true;list.append(empty);
+  const apply=()=>{for(const t of stages.children)t.setAttribute('aria-pressed',String(t.value===state.value));let n=0;for(const {card,row} of orderCards){const match=(state.value==='all'||row.next_action===state.value)&&[row.customer_name,row.display_reference,row.quote_reference,row.invoice_reference,row.id].some(v=>String(v??'').toLowerCase().includes(search.value.trim().toLowerCase()));card.hidden=!match;if(match)n++;}empty.hidden=n!==0||!data.rows.length;labels.hidden=n===0;message.textContent=n+' commande(s)';};search.oninput=state.onchange=apply;filter.append(search,state,message);list.before(filter);message.textContent=data.rows.length+' commande(s)';
  }
  if(!data.rows.length)list.append(element('p','Aucun enregistrement.'));
  for(const row of data.rows){
@@ -350,7 +364,15 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
   if(key==='orders'){
    if(!focused&&filters.openFolder){
     orderCards.push({card,row});
-    const open=element('button','Ouvrir le dossier');open.className='erp-primary';open.type='button';open.onclick=()=>filters.openFolder(row.id);card.append(open);continue;
+    const open=element('button','Ouvrir le dossier');open.className='erp-primary';open.type='button';open.onclick=()=>filters.openFolder(row.id);
+    const compact=element('div');compact.className='v22-order-row';
+    const ref=element('strong',row.display_reference||row.quote_reference||row.id);
+    const badge=element('span',({collect:'À encaisser',pickup:'À remettre',delivery:'À livrer'})[row.next_action]||card.querySelector('.erp-order-state').textContent);
+    badge.className='v22-tag';badge.dataset.phase=row.next_action||row.status;
+    compact.append(ref,element('strong',row.customer_name||'Client indisponible'),element('span',commercialCaisses(row.eggs)),element('strong',Number.isSafeInteger(row.total_centimes)?money.format(row.total_centimes/100):'—'),badge,open);
+    const breakdown=element('details');breakdown.className='v22-breakdown';
+    breakdown.append(element('summary','Détail des montants'),...card.childNodes);
+    card.replaceChildren(compact,breakdown);continue;
    }
    lifecycle(card,row,data,filters,getWriteHeaders);
    const timeline=focused?element('details'):null;if(timeline){timeline.className='erp-report-detail';timeline.append(element('summary','Historique des paiements et remises'));}
