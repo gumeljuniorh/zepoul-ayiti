@@ -65,7 +65,7 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
    houses.append(stockTable(['Poulailler','Vivantes','Capacité'],data.flock.houses.map(h=>[h.name,h.living??'—',h.capacity??'—'])));
   }else houses.append(node('p','Aucun poulailler à afficher dans le registre.'));
   const stats=node('div','');stats.className='ux-stat-pair';stats.append(collectionHistory(data.records),houses);
-  board.append(overview,stats);root.append(board,daily,feeding);
+  board.append(overview,stats);root.append(daily,board,feeding);
   if(typeof getWriteHeaders==='function'){
    const collect=node('section','');collect.className='zp-admin-card zp-production-operation';collect.append(node('h3','Enregistrer une collecte'));daily.append(collect);
    await mountCollectionForm(collect,getWriteHeaders,reload,data.records,data.flock?.houses||[]);

@@ -287,7 +287,7 @@ export async function renderCashRegister(root,{getWriteHeaders,onReady,initialAc
  const deposits=el('section');deposits.className='zp-cash-deposits';const pages=el('div');pages.className='zp-stock-pagination';pages.append(prev,next);
  filter.append(label('Du',from),label('Au',to),apply);deposits.append(el('h3',auditTransit?'Dépôts non confirmés · toutes dates':'Historique des dépôts bancaires'),filter,history,pages);filter.hidden=auditTransit;
  const actions=el('div');actions.className='zp-cash-actions';const desk=el('header');desk.className='ux-cash-head';desk.append(title,refresh);
- root.replaceChildren(desk,status,summary,actions,editor,deposits);
+ root.replaceChildren(desk,status,editor,summary,actions,deposits);
  if(typeof getWriteHeaders==='function')void bankRequestPanel(root,getWriteHeaders,()=>refresh.click());
  const api='/api/admin/cash-register';let generation=0,data=null,offset=0;
  const input=(name,type='text',value='')=>{const n=el('input');n.name=name;n.type=type;n.value=value;n.required=true;return n};

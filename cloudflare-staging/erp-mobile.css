@@ -471,3 +471,12 @@
  #erp .erp-main-panel .dashboard-report.zp-dashboard-v2 .zp-dashboard-masthead form button{grid-column:1/-1!important}
  #erp .ux-secondary .zp-overview-tile small{overflow-wrap:anywhere}
 }
+@media screen{
+ #erp .erp-main-panel .zp-production-workspace{display:flex;flex-direction:column;gap:10px;align-items:stretch}
+ #erp .erp-main-panel .zp-production-workspace>*{min-width:0;width:100%;max-width:100%}
+ #erp .erp-main-panel .zp-production-workspace>.ux-board{order:-1;margin:0}
+ #erp .erp-main-panel .zp-production-workspace>.zp-daily-entry{margin:0}
+ #erp .erp-main-panel .ux-pulse .ux-alert{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin:0;padding:7px 12px;border-left:3px solid var(--gold)!important}
+ #erp .erp-main-panel .ux-pulse .ux-alert>*{margin:0;font-size:12px}
+ #erp .erp-main-panel .ux-pulse .ux-alert button{margin-left:auto;min-height:32px;padding:5px 10px}
+}

@@ -335,10 +335,7 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    analytic.append(graphs,side);pulse.append(overview,analytic,recent);
    content.prepend(pulse);
    const alert=content.querySelector('.zp-payroll-reminder');
-   if(alert){
-    const notice=el('details');notice.className='ux-alert';
-    notice.append(el('summary',alert.querySelector('h3')?.textContent||'Rappel de paie'),alert);pulse.prepend(notice);
-   }
+   if(alert){alert.classList.add('ux-alert');pulse.prepend(alert)}
    const csv=el('a','Exporter les séries CSV');const download=new URL(report);download.searchParams.set('format','csv');csv.href=download.pathname+download.search;content.append(csv);
    const {attachReport}=await import('./statements.mjs');
    if(!signal.aborted){attachReport(content,'dashboard',()=>directionModel(data,permissions.has('investments.read'),direction));for(const d of content.querySelectorAll('details')){const title=d.querySelector('summary')?.textContent;if(detailStates.has(title))d.open=detailStates.get(title);}}
