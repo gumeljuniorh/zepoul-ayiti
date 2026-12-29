@@ -744,7 +744,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  #erp .erp-main-panel .v22-compare tr>:nth-child(4){display:none}
 }
 @media screen{#erp .erp-main-panel .erp-accounting:has(.ux-ledger-links){display:flex!important;flex-direction:column;gap:10px;align-items:stretch} #erp .erp-main-panel .erp-accounting:has(.ux-ledger-links)>*{width:100%;max-width:none;margin:0;min-width:0} #erp .erp-main-panel .erp-accounting .ux-ledger-links{background:none!important;padding:0!important;border:none!important;} #erp .v22-head h2{font-size:clamp(20px,2vw,26px);margin:0;letter-spacing:-.04em}}
-
 /* ERP 2.2 — Couleurs fonctionnelles, réservées à l'écran */
 @media screen {
  #erp {
@@ -766,16 +765,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  #erp .erp-main-panel :is(.v22-kpis>article,.v22-direction .v22-strip .zp-overview-tile,.v22-stages>button,.erp-kpis>article,.v22-capital .za-metric,.zp-institution-metric,.zp-pilotage-metric) {
   background:linear-gradient(112deg,color-mix(in srgb,var(--accent-za) var(--za-wash),var(--za-fill)),color-mix(in srgb,var(--accent-za) var(--za-soft),var(--za-fill)))!important;
   border-color:color-mix(in srgb,var(--accent-za) var(--za-edge),var(--za-fill))!important;
-  box-shadow:inset 0 3px var(--accent-za)!important;color:var(--ink)!important;
+  color:var(--ink)!important;
  }
  #erp .erp-main-panel :is(.v22-kpis>article,.v22-direction .v22-strip .zp-overview-tile,.v22-stages>button,.erp-kpis>article,.v22-capital .za-metric,.zp-institution-metric,.zp-pilotage-metric) :is(strong,p,small,span){
   color:var(--ink)!important;
  }
  #erp .erp-main-panel :is(.v22-kpis>article,.v22-direction .v22-strip .zp-overview-tile,.v22-stages>button,.erp-kpis>article,.v22-capital .za-metric,.zp-institution-metric,.zp-pilotage-metric) strong {color:var(--accent-za)!important}
  #erp .erp-main-panel :is(.v22-kpis,.v22-stages)>*>svg {color:var(--accent-za)!important;background:color-mix(in srgb,var(--accent-za) 15%,var(--za-fill))!important}
- #erp .erp-main-panel .erp-kpis.v22-finance>article:first-child {background:linear-gradient(115deg,#102642,#214678)!important;box-shadow:inset 0 3px #f4bf25!important}
+ #erp .erp-main-panel .erp-kpis.v22-finance>article:first-child {background:linear-gradient(115deg,#102642,#214678)!important;}
  #erp .erp-main-panel .erp-kpis.v22-finance>article:first-child :is(p,strong){color:#fff!important}
- #erp .erp-main-panel .v22-stages>button:is([aria-pressed=true],:hover){background:color-mix(in srgb,var(--accent-za) 21%,var(--za-fill))!important;box-shadow:inset 0 -4px var(--accent-za),inset 0 0 0 1px var(--accent-za)!important}
+ #erp .erp-main-panel .v22-stages>button:is([aria-pressed=true],:hover){background:color-mix(in srgb,var(--accent-za) 21%,var(--za-fill))!important;}
  #erp :is(.v22-feed,.v22-monitor,.v22-supply>.v22-list){--accent-za:var(--za-amber)}
  #erp .v22-compare,#erp .v22-direction .v22-list {--accent-za:var(--za-mint)}
  #erp .v22-grid>.v22-list:not(.v22-feed):last-child {--accent-za:var(--za-iris)}
@@ -802,12 +801,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  #erp .v22-people>.zp-admin-card[data-active=on]{--accent-za:var(--za-mint)}
  #erp .v22-people>.zp-admin-card[data-active=off]{--accent-za:var(--za-rose)}
  #erp .erp-main-panel .v22-people>.zp-admin-card[data-active]>p:nth-child(3){
-  justify-self:start;border-radius:9px;padding:5px 9px;font-weight:600;
   background:color-mix(in srgb,var(--accent-za) var(--za-wash),var(--za-fill))!important;color:var(--accent-za)!important;
  }
  #erp .erp-main-panel .v22-kpis>article:nth-child(2),#erp .erp-main-panel .v22-stages>button[value=collect]:not(:hover,[aria-pressed=true]),#erp .erp-main-panel .v22-direction .v22-strip>article:nth-child(2),#erp .erp-main-panel .erp-kpis.v22-finance>article:nth-child(3) {
   background:linear-gradient(112deg,color-mix(in srgb,#ffbc12 21%,var(--za-fill)),color-mix(in srgb,#ffbc12 8%,var(--za-fill)))!important;
-  box-shadow:inset 0 3px #e5a116!important;
  }
 }
-@media screen{#erp .erp-main-panel .zp-admin-list.v22-people:has(.zp-stock-form){display:block}}
