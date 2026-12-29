@@ -112,3 +112,166 @@
   #erp .erp-main-panel .zp-unified-toolbar .zp-unified-picker select,
   #erp .erp-main-panel .za-invest :is(select,textarea,input:not([type=checkbox])) {min-height:46px}
 }
+
+/* ZEPOUL AYITI Design System 2.0 | Screen surfaces only */
+@media screen {
+ :root {
+  --navy:#10243E;--navy-dark:#10243E;--secondary:#29415E;--gold:#F4C430;
+  --bg:#F5F6F8;--surface:#FFFFFF;--ink:#111827;--muted:#64748B;--rule:#E2E8F0;
+  --green:#15803D;--orange:#D97706;--red:#DC2626;--sub:#475569;
+  --action:#10243E;--hint:#edf2f7;--rail:232px;--focus:#2169bd;
+  --series-sales:#10243e;--series-profit:#956000;--series-expense:#64748b
+ }
+ html[data-za-theme=dark] {
+  color-scheme:dark;--bg:#0b1320;--surface:#142135;--ink:#f4f7fb;--rule:#35455b;
+  --sub:#bdcbdc;--muted:#adbed4;--hint:#203249;--action:#29415e;
+  --green:#86efac;--orange:#fdba74;--red:#fda4af;--focus:#F4C430;
+  --series-sales:#9fcfff;--series-profit:#F4C430;--series-expense:#c1cee0
+ }
+ body,body :is(button,input,select,textarea){font-family:Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+ html body,html body #erp{background:var(--bg);color:var(--ink)}
+ body:has(#erp>.erp-sidebar) .top{background:var(--surface);color:var(--ink);border-bottom:1px solid var(--rule);box-shadow:none;min-height:58px;gap:14px;padding:8px 22px;flex-wrap:wrap}
+ .za-tools,body:has(#erp .za-account) .top>:is(.erp-site,a,img,div:not(.za-tools)){display:none!important}
+ body:has(#erp>.erp-sidebar) .top>.za-tools{display:flex!important;align-items:center;flex:1;gap:12px;min-width:0}
+ .za-crumb,.top .erp-profile{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;font-weight:550;color:var(--sub);min-width:0}
+ .za-crumb{margin-right:auto}
+ .top .erp-profile{max-width:22vw}
+ .za-env{color:var(--ink);font-size:12px;border:1px solid var(--rule);border-radius:4px;padding:4px 8px;white-space:nowrap}
+ .za-env:before{content:'';display:inline-block;background:var(--gold);width:7px;height:7px;border-radius:50%;margin-right:6px}
+ .top .za-tools button,.top .erp-notifications,#erp .za-search button{display:flex;align-items:center;gap:8px;padding:7px 10px;background:var(--hint);color:var(--ink);font-size:13px;min-height:36px;border:1px solid var(--rule);border-radius:6px;cursor:pointer;width:auto}
+ .top .za-tools button:hover,#erp .za-search button:hover{border-color:var(--muted)}
+ #erp .za-search{width:min(480px,92vw);max-height:75dvh;padding:16px;border:1px solid var(--rule);border-radius:10px;background:var(--surface);color:var(--ink)}
+ #erp .za-search::backdrop{background:#07182988}
+ #erp .za-search input{width:calc(100% - 90px);margin-bottom:12px}
+ #erp .za-search>button{float:right}
+ #erp .za-search div button{width:100%;display:grid;text-align:left;margin-top:4px;gap:2px}
+ #erp .za-search small{color:var(--sub)}
+ #erp>.erp-sidebar{background:#10243e;padding:16px 10px;gap:3px;scrollbar-width:thin;scrollbar-color:#546680 transparent}
+ #erp>.erp-sidebar .erp-brand{border-bottom:1px solid #ffffff26;padding:2px 6px 16px;gap:4px 10px}
+ #erp .erp-brand img{width:42px;height:42px;object-fit:contain}
+ #erp>.erp-sidebar button{border-radius:6px;color:#dbe6f4;line-height:1.35;min-height:40px;font-size:13px;flex-shrink:0;font-weight:500}
+ #erp>.erp-sidebar button svg{flex:none;width:18px;height:18px}
+ #erp>.erp-sidebar button:hover{background:#ffffff14}
+ #erp>.erp-sidebar button[aria-pressed=true],#erp>.erp-mobile-nav button:is([aria-pressed=true],[aria-expanded=true]){background:#29415E;box-shadow:inset 3px 0 var(--gold);color:white;font-weight:650}
+ #erp>.erp-sidebar button[aria-pressed=true] svg{color:var(--gold)}
+ #erp .za-account{margin-top:auto;padding-top:16px;border-top:1px solid #ffffff25}
+ #erp .za-account span{display:block;font-size:12px;color:#c6d3e3;padding:0 10px 6px;overflow-wrap:anywhere}
+ #erp>.erp-main-panel{background:transparent;color:var(--ink);box-shadow:none;border:0;min-width:0}
+ #erp .erp-main-panel :is(h2,h3,h4,legend,summary,label){color:var(--ink);letter-spacing:-.012em}
+ #erp .erp-main-panel h2{font-size:clamp(20px,1.7vw,27px);font-weight:700}
+ #erp .erp-main-panel h3{font-size:17px;font-weight:650}
+ #erp .erp-main-panel :is(.zp-unified-toolbar,.zp-admin-card,.erp-report-detail,.zp-production-today,.zp-flock-workspace,.erp-chart-card,.zp-unified-charts,.zp-cash-summary,.zp-order-amounts,.zp-pilotage-metric,.zp-overview-tile,.za-row,fieldset,dialog){
+  background:var(--surface)!important;color:var(--ink);border:1px solid var(--rule)!important;border-radius:8px!important;box-shadow:none!important;min-width:0
+ }
+ #erp .erp-main-panel .zp-unified-toolbar{padding:14px 18px;margin-bottom:18px}
+ #erp .erp-main-panel .zp-unified-heading{color:var(--ink);font-size:20px}
+ #erp .erp-main-panel :is(.zp-production-today,.zp-flock-workspace,.zp-production-operation,.zp-cash-summary,.zp-order-amounts){padding:16px;margin-block:12px}
+ #erp .erp-main-panel :is(.zp-cash-summary,.zp-order-amounts,.zp-production-today) strong{font-size:1.28rem;color:var(--ink)}
+ #erp .erp-main-panel :is(.zp-overview-tiles,.zp-pilotage-grid){gap:10px!important}
+ #erp .erp-main-panel .zp-overview-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ #erp .erp-main-panel .zp-overview-tile{padding:15px!important;display:flex;align-items:flex-start;gap:12px;overflow-wrap:anywhere}
+ #erp .erp-main-panel .zp-overview-tile>div{min-width:0}
+ #erp .erp-main-panel .zp-overview-icon{color:var(--series-sales)!important;background:var(--hint)!important;width:32px;height:32px;border-radius:7px;flex:none}
+ #erp .erp-main-panel .zp-overview-tile:nth-child(3) .zp-overview-icon{background:var(--gold)!important;color:#10243e!important}
+ #erp .erp-main-panel :is(.zp-overview-tile,.zp-pilotage-metric) :is(p,small){color:var(--sub)!important;font-size:13px;line-height:1.4}
+ #erp .erp-main-panel :is(.zp-overview-tile,.zp-pilotage-metric) strong{font-size:clamp(17px,1.38vw,24px)!important;color:var(--ink)!important;letter-spacing:-.025em;line-height:1.35}
+ #erp .erp-main-panel .zp-overview-tile:nth-child(n+7){padding:10px 14px!important;background:var(--hint)!important}
+ #erp .erp-main-panel .zp-overview-tile:nth-child(n+7) strong{font-size:16px!important}
+ #erp .zp-unified-charts .erp-chart-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))!important}
+ #erp .za-movements p{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:12px 0 0}
+ #erp .za-movements meter{width:100%;height:13px}
+ .za-movements meter::-webkit-meter-optimum-value{background:var(--series-sales)}
+ #erp .zp-dashboard-sales-chart .erp-chart-legend span:before{content:'';display:inline-block;width:12px;height:3px;border-radius:0;margin-right:5px;background:var(--series-expense)}
+ #erp .zp-dashboard-sales-chart .erp-chart-legend .erp-legend-sales:before{background:var(--series-sales)}
+ #erp .zp-dashboard-sales-chart .erp-chart-legend .erp-legend-profit:before{background:var(--series-profit)}
+ #erp .erp-main-panel :is(input:not([type=checkbox],[type=radio],[type=hidden]),select,textarea),#erp .za-search input{
+  background:var(--surface);color:var(--ink);border:1px solid var(--muted);border-radius:6px;min-height:38px;max-width:100%;padding:8px 10px;font-size:14px;box-shadow:none
+ }
+ #erp .erp-main-panel button:not(:disabled){background:var(--surface);color:var(--ink);border:1px solid var(--muted);box-shadow:none;border-radius:6px;padding:8px 12px;font-size:13px;font-weight:600}
+ #erp .erp-main-panel button:is([type=submit],.erp-primary,[aria-pressed=true],[aria-selected=true],form button:not([type])):not(:disabled){background:var(--action);color:white;border-color:var(--action)}
+ #erp .erp-main-panel button:not(:disabled):hover{box-shadow:inset 0 0 0 2px var(--gold)}
+ #erp .erp-main-panel button:disabled{cursor:not-allowed}
+ #erp .erp-main-panel .table-wrap{overflow:auto;max-width:100%;border:1px solid var(--rule);border-radius:7px;background:var(--surface)}
+ #erp .erp-main-panel table{border-collapse:separate;border-spacing:0;background:var(--surface);width:100%;font-size:13px}
+ #erp .erp-main-panel table :is(th,td){color:var(--ink);border:0;border-bottom:1px solid var(--rule);padding:10px 12px;line-height:1.4;background:var(--surface)}
+ #erp .erp-main-panel table th{color:var(--sub);background:var(--hint);font-size:12px;font-weight:650}
+ #erp .erp-main-panel .table-wrap:has(tr:nth-child(18)){max-height:68vh}
+ #erp .erp-main-panel .table-wrap thead th{position:sticky;top:0;z-index:1}
+ #erp .erp-main-panel tbody tr:hover td{background:var(--hint)}
+ #erp .erp-main-panel table .za-money{text-align:right;white-space:nowrap}
+ #erp .erp-main-panel [data-za-state]{font-weight:600;color:var(--sub)}
+ #erp .erp-main-panel [data-za-state=done]{color:var(--green)}
+ #erp .erp-main-panel [data-za-state=wait],#erp .erp-main-panel .zp-visible-warning{color:#92400e;background:#fff7e2}
+ #erp .erp-main-panel [data-za-state=error],#erp .erp-main-panel [role=alert]{color:var(--red)}
+ html[data-za-theme=dark] #erp .erp-main-panel :where(section,article,form,div,details,dl,dt,dd,p,span,strong,small,summary,label,fieldset,legend,ul,li,h2,h3,h4,output):not([data-za-state],.zp-visible-warning,.zp-overview-icon){background-color:transparent!important;background-image:none!important;color:var(--ink)!important;border-color:var(--rule)!important;box-shadow:none!important}
+ html[data-za-theme=dark] #erp .erp-main-panel :is(.zp-admin-card,.zp-production-today,.zp-flock-workspace,.zp-unified-toolbar,.erp-chart-card,.zp-overview-tile,.zp-pilotage-metric,.erp-report-detail,dialog){background:var(--surface)!important}
+ html[data-za-theme=dark] #erp :is(a,svg text){color:#a6d4ff;fill:#cad9eb}
+ html[data-za-theme=dark] #erp .erp-main-panel [role=alert]{color:var(--red)!important}
+ body :focus-visible{outline:3px solid var(--focus)!important;outline-offset:3px}
+ #erp>.erp-sidebar :focus-visible{outline-color:var(--gold)!important}
+}
+@media screen and (min-width:761px){
+ body:has(#erp.erp-sidebar-collapsed){--rail:64px}
+ body:has(#erp>.erp-sidebar) :is(.top,footer,.erp-mobile),body #erp:has(>.erp-sidebar){margin-left:var(--rail)!important}
+ body #erp>.erp-sidebar{width:var(--rail)!important}
+ #erp.erp-sidebar-collapsed .za-account span{display:none}
+ #erp.erp-sidebar-collapsed .za-account button{font-size:0;gap:0;justify-content:center}
+ #erp.erp-sidebar-collapsed .erp-brand img{width:34px;height:34px}
+}
+@media screen and (min-width:1350px){
+ #erp .erp-main-panel .zp-overview-tile:nth-child(n+7){grid-column:span 3}
+ #erp .erp-main-panel .zp-overview-tiles{grid-template-columns:repeat(12,minmax(0,1fr))!important}
+ #erp .erp-main-panel .zp-overview-tile{grid-column:span 4}
+}
+@media screen and (max-width:1100px){
+ #erp .erp-main-panel .zp-overview-tiles{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ body:has(#erp>.erp-sidebar) .top .erp-profile{display:none}
+ #erp .erp-main-panel button,.top .za-tools button{min-height:44px}
+}
+@media screen and (max-width:760px){
+ body:has(#erp>.erp-sidebar) .top{padding:6px 10px;gap:5px}
+ body:has(#erp>.erp-sidebar) .top>.za-tools{gap:6px}
+ .top .za-tools button:first-of-type{font-size:0;gap:0}
+ #erp>.erp-mobile-nav{background:#10243e;color:white}
+ #erp>.erp-mobile-nav button{color:white;background:transparent}
+ #erp>.erp-sidebar .erp-collapse{display:none}
+ #erp .erp-main-panel :is(input,textarea,select){font-size:16px!important}
+}
+@media screen and (max-width:560px){
+ #erp .erp-main-panel .zp-overview-tiles{grid-template-columns:minmax(0,1fr)!important}
+ #erp .erp-main-panel .zp-overview-tile{padding:11px!important}
+ #erp .erp-main-panel .zp-overview-tile small{font-size:12px}
+}
+@media screen{
+ #erp .za-collection-history>div{display:grid;grid-template-columns:auto minmax(50px,1fr) auto;align-items:center;gap:16px;font-size:13px}
+ #erp .za-collection-history meter{width:100%}
+ #erp .za-collection-history meter::-webkit-meter-optimum-value{background:var(--series-sales)}
+ #erp .erp-main-panel .erp-kpis>article{background:var(--hint);color:var(--ink);border:0;box-shadow:none;border-radius:6px;padding:12px}
+ #erp .erp-main-panel .erp-kpis p{color:var(--sub)}
+ .top .erp-notifications[hidden],#erp .erp-main-panel [hidden]{display:none!important}
+}
+@media screen{
+ :root{--accent:var(--navy);--erp-hover:var(--hint);--erp-focus:var(--focus)}
+ #erp .erp-main-panel :is(.zp-overview-tile,.zp-pilotage-metric,.erp-kpis>article):after{content:none!important}
+ #erp .erp-main-panel :is(h2,h3,h4,legend,.zp-unified-heading svg){color:var(--ink)!important}
+ #erp .erp-main-panel .zp-overview-tile{min-height:0!important}
+ #erp .erp-main-panel .zp-overview-tile small{font-weight:450!important}
+ #erp .erp-main-panel .zp-overview-tile p{font-weight:550!important}
+ html[data-za-theme=dark] #erp :is(input,textarea,select,option,dialog,button:disabled){color:var(--ink)!important;background:var(--surface)!important;border-color:var(--muted)!important;color-scheme:dark}
+ html[data-za-theme=dark] #erp :is(input,textarea)::placeholder{color:var(--sub)}
+ html[data-za-theme=dark] #erp .erp-main-panel button:disabled{opacity:.7}
+ html[data-za-theme=dark] #erp .erp-main-panel button:not(:disabled){color:#fff!important;background:var(--secondary)!important;border-color:#788ea9!important}
+ html[data-za-theme=dark] #erp .erp-main-panel button:is([aria-pressed=true],[aria-selected=true],.erp-primary,[type=submit]):not(:disabled){box-shadow:inset 0 -3px var(--gold)}
+ html[data-za-theme=dark] #erp .erp-main-panel table :is(td,th){background:var(--surface)!important;color:var(--ink)}
+ html[data-za-theme=dark] footer{color:var(--sub)}
+ body:has(#erp>.erp-sidebar) .top .za-tools{max-width:100%}
+}
+@media print{.za-tools,.za-search,.za-account{display:none!important}}
+@media screen{
+ #erp .erp-main-panel .zp-production-workspace .zp-daily-entry{padding:0;background:transparent;box-shadow:none;border:none}
+ #erp .erp-main-panel .zp-production-workspace .zp-production-operation{padding:16px;margin:12px 0}
+ #erp .erp-main-panel .zp-production-workspace .zp-production-today{margin-top:0}
+ #erp .erp-main-panel .zp-production-workspace .zp-production-today .erp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #erp .erp-main-panel .zp-production-workspace .zp-production-today .erp-kpis article{overflow-wrap:anywhere}
+ #erp .erp-main-panel .zp-production-workspace .zp-production-today .erp-kpis strong{font-size:17px}
+}

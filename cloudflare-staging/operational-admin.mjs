@@ -55,7 +55,7 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
   const overview=node('section','');overview.className='zp-production-today';
   overview.append(node('h3','Aujourd’hui · '+dateFR(today)),stockCards([['Poules vivantes',Number.isSafeInteger(data.flock?.current?.after_count)?stockNum.format(data.flock.current.after_count):'À confirmer'],['Œufs commercialisables',Number.isSafeInteger(row?.saleable_eggs)?commercialCaisses(row.saleable_eggs):'Non saisi'],['Aliments consommés',feed===null?'Non saisi':new Intl.NumberFormat('fr-HT',{maximumFractionDigits:3}).format(feed/1000)+' kg'],['Suivi de l’élevage',recorded?'Enregistré':'À enregistrer']]));
   if(recorded&&['exception','legacy'].includes(row.feed_trace_state)){const warning=node('p',row.feed_trace_state==='exception'?'Alimentation du jour : exception à contrôler. Coût complet non confirmé.':'Alimentation du jour : historique non rapproché.');warning.className='zp-visible-warning';root.append(warning);}
-  const daily=node('section','');daily.className='zp-daily-entry zp-unified-entry';daily.append(node('h3','Opérations du jour'));root.append(daily,overview);renderFeedSummary(overview,inputs);
+  const daily=node('section','');daily.className='zp-daily-entry zp-unified-entry';daily.append(node('h3','Opérations du jour'));root.append(daily,overview);renderFeedSummary(overview,inputs);collectionHistory(overview,data.records);
   if(typeof getWriteHeaders==='function'){
    const collect=node('section','');collect.className='zp-admin-card zp-production-operation';collect.append(node('h3','Enregistrer une collecte'));daily.append(collect);
    await mountCollectionForm(collect,getWriteHeaders,reload,data.records,data.flock?.houses||[]);
@@ -368,4 +368,21 @@ function mountDistributions(root,data,inputs,lots,headers,reload,director){
   }
  }
  root.append(history);
+}
+
+// Show recorded production only. Gaps are left out and never filled with zeros.
+function collectionHistory(overview,records){
+ const rows=records.filter(r=>typeof r.day==='string'&&Number.isSafeInteger(r.eggs)&&r.eggs>=0)
+  .sort((a,b)=>a.day.localeCompare(b.day)).slice(-7);
+ if(!rows.length)return;
+ const chart=node('details','');chart.className='za-collection-history';
+ chart.append(node('summary','Œufs collectés · dernières journées enregistrées'));
+ const max=Math.max(1,...rows.map(r=>r.eggs));
+ for(const row of rows){
+  const line=node('div',''),bar=node('meter','');
+  bar.max=max;bar.value=row.eggs;bar.setAttribute('aria-label','Œufs collectés le '+dateFR(row.day));
+  line.append(node('span',dateFR(row.day)),bar,node('strong',stockNum.format(row.eggs)));
+  chart.append(line);
+ }
+ overview.append(chart);
 }

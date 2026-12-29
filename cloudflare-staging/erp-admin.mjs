@@ -30,8 +30,34 @@ const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date());
 const money=v=>Number.isSafeInteger(v)?(v/100).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' HTG':'Indisponible';
 // Local stroke icons; no remote script or font dependency.
-const iconPaths={home:'M3 10 12 3l9 7v11h-6v-7H9v7H3z',chart:'M3 3v18h18 M7 17v-5 M12 17V7 M17 17V4',egg:'M20 14a8 8 0 0 1-16 0C4 9 8 3 12 3s8 6 8 11Z',box:'M12 3 3 8v9l9 5 9-5V8z M3 8l9 5 9-5 M12 13v9',cart:'M2 3h3l3 12h11l3-9H6 M9 20h.01 M18 20h.01',coins:'M3 6c0-4 18-4 18 0s-18 4-18 0 M3 6v6c0 4 18 4 18 0V6 M3 12v6c0 4 18 4 18 0v-6',users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M22 21v-2a4 4 0 0 0-3-4 M16 3a4 4 0 0 1 0 8',file:'M14 2H5v20h14V7z M14 2v6h5 M8 12h8 M8 16h8',settings:'M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.6 5.6l2.1 2.1 M16.3 16.3l2.1 2.1 M18.4 5.6l-2.1 2.1 M7.7 16.3l-2.1 2.1 M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',menu:'M4 6h16 M4 12h16 M4 18h16',bell:'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9 M10 21h4'};
-function glyph(name){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:'20',height:'20',fill:'none',stroke:'currentColor','stroke-width':'1.7','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,v);p.setAttribute('d',iconPaths[name]||iconPaths.menu);svg.append(p);return svg;}
+/* Lucide 0.468.0 — selected SVG primitives
+ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+*/
+const iconPaths={"home":[["rect",{"width":"7","height":"9","x":"3","y":"3","rx":"1"}],["rect",{"width":"7","height":"5","x":"14","y":"3","rx":"1"}],["rect",{"width":"7","height":"9","x":"14","y":"12","rx":"1"}],["rect",{"width":"7","height":"5","x":"3","y":"16","rx":"1"}]],"chart":[["line",{"x1":"18","x2":"18","y1":"20","y2":"10"}],["line",{"x1":"12","x2":"12","y1":"20","y2":"4"}],["line",{"x1":"6","x2":"6","y1":"20","y2":"14"}]],"egg":[["path",{"d":"M12 22c6.23-.05 7.87-5.57 7.5-10-.36-4.34-3.95-9.96-7.5-10-3.55.04-7.14 5.66-7.5 10-.37 4.43 1.27 9.95 7.5 10z"}]],"box":[["path",{"d":"M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"}],["path",{"d":"M12 22V12"}],["path",{"d":"m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"}],["path",{"d":"m7.5 4.27 9 5.15"}]],"cart":[["circle",{"cx":"8","cy":"21","r":"1"}],["circle",{"cx":"19","cy":"21","r":"1"}],["path",{"d":"M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"}]],"coins":[["circle",{"cx":"8","cy":"8","r":"6"}],["path",{"d":"M18.09 10.37A6 6 0 1 1 10.34 18"}],["path",{"d":"M7 6h1v4"}],["path",{"d":"m16.71 13.88.7.71-2.82 2.82"}]],"users":[["path",{"d":"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"}],["circle",{"cx":"9","cy":"7","r":"4"}],["path",{"d":"M22 21v-2a4 4 0 0 0-3-3.87"}],["path",{"d":"M16 3.13a4 4 0 0 1 0 7.75"}]],"file":[["path",{"d":"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"}],["path",{"d":"M14 2v4a2 2 0 0 0 2 2h4"}],["path",{"d":"M10 9H8"}],["path",{"d":"M16 13H8"}],["path",{"d":"M16 17H8"}]],"settings":[["path",{"d":"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"}],["circle",{"cx":"12","cy":"12","r":"3"}]],"menu":[["line",{"x1":"4","x2":"20","y1":"12","y2":"12"}],["line",{"x1":"4","x2":"20","y1":"6","y2":"6"}],["line",{"x1":"4","x2":"20","y1":"18","y2":"18"}]],"bell":[["path",{"d":"M10.268 21a2 2 0 0 0 3.464 0"}],["path",{"d":"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"}]],"search":[["circle",{"cx":"11","cy":"11","r":"8"}],["path",{"d":"m21 21-4.3-4.3"}]],"moon":[["path",{"d":"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"}]],"sun":[["circle",{"cx":"12","cy":"12","r":"4"}],["path",{"d":"M12 2v2"}],["path",{"d":"M12 20v2"}],["path",{"d":"m4.93 4.93 1.41 1.41"}],["path",{"d":"m17.66 17.66 1.41 1.41"}],["path",{"d":"M2 12h2"}],["path",{"d":"M20 12h2"}],["path",{"d":"m6.34 17.66-1.41 1.41"}],["path",{"d":"m19.07 4.93-1.41 1.41"}]],"exit":[["path",{"d":"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"}],["polyline",{"points":"16 17 21 12 16 7"}],["line",{"x1":"21","x2":"9","y1":"12","y2":"12"}]]};
+function glyph(name){
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+ for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:'20',height:'20',fill:'none',stroke:'currentColor','stroke-width':'1.7','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,v);
+ for(const [tag,attrs] of iconPaths[name]||iconPaths.menu){
+  const part=document.createElementNS(ns,tag);
+  for(const [key,value] of Object.entries(attrs))part.setAttribute(key,value);
+  svg.append(part);
+ }
+ return svg;
+}
 function action(title,run){
  const b=node('button',title);b.type='button';b.onclick=run;return b;
 }
@@ -218,6 +244,70 @@ function sectionTasks(root,modules,permissions,select,director,onDispose){
  return refresh();
 }
 
+// ZEPOUL AYITI Design System 2.0 — presentation preferences only.
+function preference(key,value){
+ try{
+  if(value!==undefined)localStorage.setItem('za.ui.'+key,value);
+  return localStorage.getItem('za.ui.'+key);
+ }catch{return null}
+}
+function installDisplay(root,nav,modules,select,profile,toggle,start){
+ const top=document.querySelector('.top');
+ if(!top||!profile)return;
+ top.querySelector('.za-tools')?.remove();
+ const tools=node('div'),crumb=node('span'),env=node('span');
+ tools.className='za-tools';crumb.className='za-crumb';env.className='za-env';
+ const host=document.defaultView?.location.hostname;
+ env.textContent=host==='erp-staging.zepoulayiti.com'?'Staging':host==='erp.zepoulayiti.com'?'Production':'Local';
+ const search=action('Rechercher',()=>{dialog.showModal();input.focus()});
+ search.prepend(glyph('search'));search.setAttribute('aria-label','Rechercher un module');
+ const dialog=node('dialog'),input=node('input'),results=node('div');
+ dialog.className='za-search';dialog.setAttribute('aria-label','Accès aux modules');
+ input.type='search';input.placeholder='Rechercher un module…';input.setAttribute('aria-label','Rechercher un module');
+ const normalize=v=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ function filter(){
+  results.replaceChildren();
+  for(const [,title,keys] of sections){
+   for(const key of keys){
+    const label=modules.get(key)?.textContent;
+    if(!label||!normalize(title+' '+label+' '+(key.startsWith('cash-')?'caisse':'')).includes(normalize(input.value.trim())))continue;
+    const item=action(label,()=>{dialog.close();select(key)});
+    item.prepend(node('small',title));results.append(item);
+   }
+  }
+  if(!results.childElementCount)results.append(node('p','Aucun module trouvé.'));
+ }
+ dialog.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();dialog.close()}};
+ input.oninput=filter;dialog.onclose=()=>{input.value='';filter()};
+ dialog.append(input,action('Fermer',()=>dialog.close()),results);filter();root.append(dialog);
+ const theme=action('',()=>apply(document.documentElement.dataset.zaTheme!=='dark',true));
+ function apply(dark,save){
+  document.documentElement.dataset.zaTheme=dark?'dark':'light';
+  theme.replaceChildren(glyph(dark?'sun':'moon'));
+  theme.title=dark?'Activer le mode clair':'Activer le mode sombre';
+  theme.setAttribute('aria-label',theme.title);
+  if(save)preference('theme',dark?'dark':'light');
+ }
+ apply(preference('theme')==='dark');
+ tools.append(crumb,search,env,theme);top.insertBefore(tools,top.querySelector('.erp-notifications'));
+ const account=node('div');account.className='za-account';
+ const logout=action('Déconnexion',()=>top.querySelector('a[href="/cdn-cgi/access/logout"]')?.click());
+ logout.prepend(glyph('exit'));logout.setAttribute('aria-label','Déconnexion');logout.title='Déconnexion';
+ account.append(node('span',profile.textContent),logout);nav.append(account);
+ start.title=start.textContent;start.setAttribute('aria-label',start.title);
+ const desktop=document.defaultView?.matchMedia?.('(min-width:761px)');
+ function restore(){
+  const fold=!!desktop?.matches&&preference('rail')==='closed';
+  root.classList.toggle('erp-sidebar-collapsed',fold);
+  toggle.setAttribute('aria-expanded',String(!fold));toggle.setAttribute('aria-label',fold?'Développer le menu':'Réduire le menu');
+ }
+ restore();desktop?.addEventListener?.('change',()=>{if(nav.isConnected)restore()});
+ toggle.addEventListener('click',()=>preference('rail',root.classList.contains('erp-sidebar-collapsed')?'closed':'open'));
+ return (key,parent)=>{
+  crumb.textContent=parent?[...new Set([parent[1],modules.get(key)?.textContent])].join(' / '):start.title;
+  crumb.title=crumb.textContent;
+ };
+}
 export async function mountERP(root,{getWriteHeaders}={}){
  root.textContent='Vérification de votre accès…';let session;
  try{const response=await fetch('/api/admin/me',{credentials:'same-origin',cache:'no-store'});if(!response.ok)throw Error();session=await response.json();if(getWriteHeaders?.actor&&getWriteHeaders.actor!==session.staff?.id+"|"+session.staff?.role)throw Error();if(session.success!==true||!Array.isArray(session.permissions)||!Object.hasOwn(roles,session.staff?.role))throw Error()}catch{root.textContent='Accès indisponible ou non autorisé.';return}
@@ -238,6 +328,7 @@ export async function mountERP(root,{getWriteHeaders}={}){
  if(key!=='home'&&!modules.has(key))return;
  disposeSection?.();disposeSection=null;
  const parentSection=sections.find(([, ,keys])=>keys.includes(key));
+ display?.(key,parentSection);
  const activeKey=key==='dashboard'?'home':parentSection?sectionKey(parentSection[0],parentSection[2],modules):key;
  const win=document.defaultView;
  if(key==='manage-orders'&&getWriteHeaders?.recovery)getWriteHeaders.recovery.write('folder',options.id||null).catch(getWriteHeaders.recovery.draftFailure);
@@ -303,6 +394,7 @@ export async function mountERP(root,{getWriteHeaders}={}){
   const labels={'inventory':'État des stocks','orders':'Commande directe','manage-orders':'Suivi des commandes','invoices':'Registre des factures','history':'Historique des ventes','cash-register':'Ouverture, clôture et dépôts','cash-lookup':'Encaisser une facture','manage-payments':'Créances à encaisser','manage-movements':'Mouvements et pertes d’œufs','farm-inputs':'Achats et fournisseurs','manage-suppliers':'Registre fournisseurs','manage-sales':'Ventes comptabilisées','manage-expenses':'Dépenses réglées','manage-ledger':'Journal comptable','issue-documents':'Émettre une pièce autorisée','document-approvals':'Historique des approbations','manage-documents':'Contrôles documentaires','verify':'Vérifier un original','audit':'Journal des actions','internal-controls':'Contrôles et anomalies'};const b=action(labels[key]||title,()=>select(key));b.dataset.report=key;modules.set(key,b);buttons.push(b);
  }
  root.replaceChildren(identity,nav,panel);
+ styleRegisters(panel);
  if(!buttons.length){panel.textContent='Aucun module disponible pour votre fonction.';return}
  const brand=node('div');brand.className='erp-brand';const logo=node('img');logo.src='/logo-mark.jpg';logo.alt='';logo.width=56;logo.height=56;brand.append(logo,node('strong','ZEPOUL AYITI'),node('small','GL ZEPOUL PEYI'));nav.append(brand);
  const toggle=action('Réduire le menu',()=>{const collapsed=root.classList.toggle('erp-sidebar-collapsed');toggle.setAttribute('aria-expanded',String(!collapsed));toggle.setAttribute('aria-label',collapsed?'Développer le menu':'Réduire le menu');});toggle.className='erp-collapse';toggle.replaceChildren(glyph('menu'));toggle.setAttribute('aria-label','Réduire le menu');toggle.setAttribute('aria-expanded','true');nav.append(toggle);
@@ -311,10 +403,47 @@ export async function mountERP(root,{getWriteHeaders}={}){
   if(!keys.some(k=>modules.has(k)))continue;
   const key=sectionKey(id,keys,modules),button=action(name,()=>select(key,{workspaceLanding:true}));button.title=name;button.setAttribute('aria-label',name);button.dataset.report=key;button.prepend(glyph(icon));buttons.push(button);nav.append(button);
  }
+ const display=installDisplay(root,nav,modules,select,profile,toggle,start);
  const mobile=node('nav');mobile.className='erp-mobile-nav';mobile.setAttribute('aria-label','Sections mobiles');
  for(const [id,label,icon] of [['home','Accueil','home'],['production','Production','egg'],['stocks','Stocks','box'],['sales','Ventes','cart']]){const entry=sections.find(s=>s[0]===id);if(id!=='home'&&!entry?.[2].some(k=>modules.has(k)))continue;const key=id==='home'?'home':sectionKey(id,entry[2],modules);const btn=action(label,()=>select(key,{workspaceLanding:true}));btn.dataset.mobileReport=key;btn.prepend(glyph(icon));mobile.append(btn);mobileButtons.push(btn);}
  const more=action('Plus',()=>{const open=root.classList.toggle('erp-mobile-open');more.setAttribute('aria-expanded',String(open));});more.prepend(glyph('menu'));more.setAttribute('aria-expanded','false');mobile.append(more);root.append(mobile);
  const linked=canonicalSection(document.defaultView?.location.hash.slice(1));
  const id=linked==='manage-orders'&&modules.has(linked)?await getWriteHeaders?.recovery?.read('folder').catch(getWriteHeaders.recovery.draftFailure):null;
  await select(linked==='farm-inputs'&&modules.has('farm-depot')&&!modules.has('farm-inputs')?'farm-depot':modules.has(linked)||sections.some(([id,,keys])=>linked==='section-'+id&&keys.some(k=>modules.has(k)))?linked:'home',id?{id}:{});
+}
+
+// Classify explicit status labels only. Never infer payment or handover from quantities.
+function styleRegisters(panel){
+ const states=new Map([
+  ['validé','done'],['validée','done'],['terminé','done'],['terminée','done'],['payé','done'],['payée','done'],
+  ['en attente','wait'],['en cours','wait'],['annulé','error'],['annulée','error'],['erreur','error'],['anomalie','error'],['brouillon','neutral']
+ ]);
+ const paint=table=>{
+  const heads=table.rows?.[0];if(!heads)return;
+  const columns=Array.from(heads.cells,c=>c.textContent.trim().toLowerCase());
+  for(const [index,title] of columns.entries()){
+   const amount=/\bhtg\b|^(montant|prix|solde|total|débit|crédit|coût)( |$)/.test(title);
+   if(!amount&&!/^(statut|état)( |$)/.test(title))continue;
+   for(const row of table.rows){
+    const cell=row.cells[index];if(!cell||cell.colSpan!==1)continue;
+    if(amount)cell.classList.add('za-money');
+    else if(row!==heads){
+     const state=states.get(cell.textContent.trim().toLowerCase());
+     if(state)cell.dataset.zaState=state;else delete cell.dataset.zaState;
+    }
+   }
+  }
+ };
+ const Observer=document.defaultView?.MutationObserver;if(!Observer)return;
+ new Observer(records=>{
+  const tables=new Set();
+  for(const record of records){
+   const parent=record.target.closest?.('table');if(parent)tables.add(parent);
+   for(const child of record.addedNodes){
+    if(child.tagName==='TABLE')tables.add(child);
+    child.querySelectorAll?.('table').forEach(t=>tables.add(t));
+   }
+  }
+  tables.forEach(paint);
+ }).observe(panel,{childList:true,subtree:true});
 }
