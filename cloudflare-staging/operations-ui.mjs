@@ -177,19 +177,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
     }
    }
    const save=element('button','Confirmer'),close=element('button',focused?'Retour au dossier':'Fermer');
-   if(pos&&row.single_release_invoice===1&&row.handover_mode==='pickup'&&!paymentDraft?.pending){
-    const immediate=element('input'),digital=element('input'),label=element('label','Le client confirme le retrait immédiat au dépôt'),consent=element('label','Le client accepte une facture exclusivement numérique');
-    immediate.type=digital.type='checkbox';immediate.name='immediate';digital.name='digital';
-    label.prepend(immediate);consent.prepend(digital);form.append(label,consent);
-    const sync=()=>{
-     consent.hidden=!immediate.checked;
-     if(!immediate.checked)digital.checked=false;
-     pos.pickup=immediate.checked?(digital.checked?'digital':'paper'):null;
-     save.textContent=pos.pickup==='paper'?'Valider le paiement · Transmettre au dépôt':pos.pickup?'Valider le paiement · Facture numérique':'Confirmer';
-     save.classList.toggle('erp-primary',!!pos.pickup);
-    };
-    immediate.onchange=digital.onchange=sync;sync();
-   }
+   if(pos&&row.single_release_invoice===1)save.textContent='Valider le paiement';
    close.type='button';close.onclick=()=>{
     if(state.completed){error.textContent='Opération enregistrée. Actualisez le dossier.';return;}
     if(state.busy||state.uncertain){error.textContent='Confirmation incertaine. Réessayez avec les mêmes valeurs avant de quitter.';return;}
@@ -246,10 +234,6 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      if(pos&&!recovered){
       const t=pos.parse(),cash=pos.mode.value==='cash',mobile=['moncash','natcash'].includes(pos.mode.value),electronic=!cash,balance=row.balance,change=cash?Math.max(0,t-balance):0;
       if(!['cash','bank','moncash','natcash'].includes(pos.mode.value)||!Number.isSafeInteger(t)||t<=0||t>1e12||!Number.isSafeInteger(balance)||balance<=0||electronic&&t>balance||!pos.received.checked||change>0&&!pos.returned.checked||electronic&&!pos.ref.value.trim()||mobile&&!pos.proof.value.trim()){error.textContent='Vérifiez le montant, le canal et la réception réelle des fonds.';return}
-      if(pos.pickup){
-       if(t<balance){error.textContent='Le retrait immédiat exige le paiement intégral.';return}
-       body.pickup=pos.pickup;
-      }
       Object.assign(body,{order_id:row.id,action:'receipt',payment_mode:pos.mode.value,expected_balance_centimes:balance,amount_centimes:Math.min(t,balance),cash_account:({cash:'101',bank:'102',moncash:'103',natcash:'104'})[pos.mode.value],reference:cash?'POS-CASH:'+requestId:pos.mode.value.toUpperCase()+':'+(mobile?pos.ref.value.trim().toUpperCase():pos.ref.value.trim()),...(mobile?{verification_method:'agent',proof_ref:pos.proof.value.trim()}:{}),received_confirmed:true,tendered_centimes:t,change_centimes:change,change_returned:pos.returned.checked,reason:'Encaissement confirmé',day:new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date())});
      }else if(cashOp&&!recovered){
       const amount=Math.round(body.amount*100);
@@ -396,15 +380,15 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
      else if(doc.original&&doc.document_state!=='valid'&&filters.onDocument){const a=element('a','Consulter l’archive historique · '+label);a.href=nativeUrl(doc.kind,doc.rid)+'&historical=1&reference='+encodeURIComponent(doc.original)+'&download=1';docs.append(a,element('p','Ne pas utiliser comme document authentifié valide.'));}
      else if(!doc.original&&filters.onDocument&&doc.kind!=='invoice'){nativeActions(docs,doc.kind,doc.rid,doc.display_reference,name);const b=element('button','Vérifier la pièce · '+name);b.onclick=()=>filters.onDocument({kind:doc.kind,id:doc.rid});docs.append(b);}
     }
-    if(row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')){
+    if(!(row.pickup_medium&&row.status==='confirmed')&&row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')){
      const current=(data.documents||[]).find(d=>d.kind==='invoice'&&d.rid===row.invoice_id);
      const state=row.invoice_authentication||current?.document_state;
      if(!state||state==='valid')invoiceActions(card,row.invoice_id,row.invoice_reference);
-     else card.append(element('p',state==='pending'?(row.single_release_invoice===1?'Facture provisoire : authentification au moment de l’autorisation de remise.':'Facture : authentification automatique en cours. Actualisez le dossier.'):'Facture indisponible : consultez la Direction.'));
+     else card.append(element('p',state==='pending'?(row.single_release_invoice===1?'Facture provisoire. Authentification après règlement intégral.':'Facture : authentification automatique en cours. Actualisez le dossier.'):'Facture indisponible : consultez la Direction.'));
      if(filters.invoiceAuthHeaders&&!state){const auth=element('button','Authentifier la facture'),panel=element('div');auth.type='button';auth.onclick=async()=>{auth.disabled=true;try{const {renderInvoiceAuthentication}=await import('./verify-admin.mjs');await renderInvoiceAuthentication(panel,{id:row.invoice_id,reference:row.invoice_reference,getWriteHeaders:filters.invoiceAuthHeaders})}catch(e){panel.textContent=e.message;auth.disabled=false}};docs.append(auth,panel);}
     }
     if(docs.children.length>1)card.append(docs);
-   }else if(row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')&&(!row.invoice_authentication||row.invoice_authentication==='valid'))invoiceActions(card,row.invoice_id,row.invoice_reference);
+   }else if(!(row.pickup_medium&&row.status==='confirmed')&&row.invoice_id&&row.status!=='cancelled'&&permissions.has('invoice.read')&&(!row.invoice_authentication||row.invoice_authentication==='valid'))invoiceActions(card,row.invoice_id,row.invoice_reference);
    if(row.status==='draft'&&!row.invoice_id){
     if(!row.quote_id)action(card,'Modifier','edit',['eggs','price'],row);
     action(card,'Émettre la facture','issue',[],row);
@@ -435,7 +419,8 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
  (row.single_release_invoice===1||Boolean(row.invoice_authentication))
  &&row.invoice_authentication!=='valid';
     if(releasePending){
-     if(row.invoice_authentication==='pending'&&row.invoice_id&&permissions.has('commercial.write')&&getWriteHeaders&&filters.openFolder){
+     if(row.pickup_medium)card.append(element('p','Paiement enregistré. Authentification en cours. Ne pas réencaisser.'));
+     else if(row.invoice_authentication==='pending'&&row.invoice_id&&permissions.has('commercial.write')&&getWriteHeaders&&filters.openFolder){
       const release=element('button','Autoriser la remise et authentifier la facture'),note=element('p');release.type='button';release.className='erp-primary';note.setAttribute('role','status');
       const requestId=crypto.randomUUID();
       release.onclick=async()=>{if(release.disabled)return;release.disabled=true;note.textContent='Authentification de la facture…';try{
@@ -448,8 +433,7 @@ export async function renderWorkspace(root,key,permissions,getWriteHeaders,notic
       }catch(e){note.textContent=e.message||'Autorisation non confirmée.';}finally{release.disabled=false;}};
       card.append(element('p','À effectuer uniquement lorsque le client est prêt à recevoir la commande. Cette action ne confirme pas la remise physique.'),release,note);
      }else card.append(element('p',row.invoice_authentication==='pending'?'Autorisation de remise requise auprès du service Ventes.':'Facture non valide : contrôle Direction requis avant remise.'));
-    }else if(row.pickup_medium){
-     card.append(element('p',row.pickup_medium==='digital'?'Facture numérique acceptée. Disponible après confirmation de la remise au dépôt.':'Paiement validé. Impression automatique après confirmation de la remise au dépôt.'));
+    }else if(row.pickup_medium){card.append(element('p','Paiement validé. Facture disponible au dépôt. Orientez le client vers le dépôt.'));
     }else if(permissions.has('handover.write')&&filters.openFolder&&getWriteHeaders){
      const go=element('button',row.next_action==='pickup'?'Préparer la remise au client':'Préparer la livraison'),panel=element('section');go.type='button';go.className='erp-primary';
      go.onclick=async()=>{go.disabled=true;try{const {mountHandover}=await import('./handover-admin.mjs');mountHandover(panel,{getWriteHeaders,order:row,onDone:()=>filters.openFolder(row.id,'Remise enregistrée')});}catch{panel.textContent='Formulaire de remise indisponible. Réessayez.';go.disabled=false}};card.append(go,panel);

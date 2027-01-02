@@ -4,11 +4,16 @@ import {renderDepotSummary,renderProductionHealth,renderFeedSummary,feedQuantity
 import {commercialCaisses} from './handover-admin.mjs';
 import {previewInvoice} from './operations-ui.mjs';
 import {renderInvoiceAuthentication} from './verify-admin.mjs';
+// A distribution can precede the daily flock entry. Only a recorded zero is meaningful.
+function reportedFeed(row){
+ const grams=row?.feed_grams;
+ return Number.isSafeInteger(grams)&&(grams>0||grams===0&&row.active_hens!=null)?grams:null;
+}
 const money=v=>Number.isSafeInteger(v)?new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG'}).format(v/100):'—';
 const specs={
  audit:['Journal d’audit du personnel',[['actor_id','Acteur'],['action','Action'],['target_ref','Référence'],['recorded_at','Date et heure'],['reason','Motif administratif']]],
  inventory:['Inventaire',[['eggs_on_hand','Stock physique'],['reserved_eggs','Œufs réservés'],['available_eggs','Œufs disponibles'],['available_cartons','Caisses complètes (30 œufs)'],['loose_eggs','Œufs hors caisse'],['movement_count','Mouvements enregistrés']]],
- production:['Production',[['day','Date'],['collection_count','Collectes'],['active_hens','Poules actives'],['eggs','Quantité collectée',commercialCaisses],['rejected','Rejets'],['saleable_eggs','Quantité commercialisable',commercialCaisses],['feed_grams','Aliment (kg)',(v,r)=>r.active_hens!=null&&Number.isSafeInteger(v)?new Intl.NumberFormat('fr-HT',{maximumFractionDigits:3}).format(v/1000)+' kg':'—'],['feed_trace_state','Traçabilité alimentation',v=>({lots:'Lots déduits',existing:'Rapprochée',exception:'Exception à contrôler',legacy:'Historique non rapproché',none:'Sans consommation'})[v]||'À vérifier'],['mortality','Mortalités signalées'],['stock_loss','Pertes sur stock'],['incident','Motif']]],
+ production:['Production',[['day','Date'],['collection_count','Collectes'],['active_hens','Poules actives'],['eggs','Quantité collectée',commercialCaisses],['rejected','Rejets'],['saleable_eggs','Quantité commercialisable',commercialCaisses],['feed_grams','Aliment (kg)',(v,r)=>(r.active_hens!=null||v>0)&&Number.isSafeInteger(v)?new Intl.NumberFormat('fr-HT',{maximumFractionDigits:3}).format(v/1000)+' kg':'—'],['feed_trace_state','Traçabilité alimentation',v=>({lots:'Lots déduits',existing:'Rapprochée',exception:'Exception à contrôler',legacy:'Historique non rapproché',none:'Sans consommation'})[v]||'À vérifier'],['mortality','Mortalités signalées'],['stock_loss','Pertes sur stock'],['incident','Motif']]],
  orders:['Commandes',[['display_reference','Référence',(v,r)=>v||r.id],['customer_name','Client',v=>v||'Client indisponible'],['day','Date'],['status','Statut'],['eggs','Quantité commandée',commercialCaisses],['unit_price_centimes','Prix par caisse', (v,r)=>money(r.pricing_unit==='caisse'?v:v*30)],['pricing_unit','Base tarifaire',v=>v==='caisse'?'Caisse':'Œuf (historique)'],['merchandise_centimes','Montant marchandises',money],['delivery_fee_centimes','Livraison',money]]],
  invoices:['Factures',[['display_reference','Référence',(v,r)=>v||r.id],['customer_name','Client',v=>v||'Client indisponible'],['day','Date'],['status','Statut'],['total_centimes','Total',money]]],
  'document-approvals':['Approbations documentaires',[['document_kind','Type'],['record_id','Document'],['verification_ref','Référence de vérification'],['approved_at','Approbation']]]
@@ -52,7 +57,7 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
   if(!inputs?.success)root.append(node('p','Stock d’aliments indisponible. Aucune déduction automatique sans lot.'));
   const reload=()=>renderOperational(root,key,{getWriteHeaders,isDirector,forecast});
   root.classList.add('zp-production-workspace');
-  const today=dateHT(),row=data.records.find(x=>x.day===today),recorded=row?.active_hens!=null,feed=Number.isSafeInteger(row?.feed_grams)?row.feed_grams:null;
+  const today=dateHT(),row=data.records.find(x=>x.day===today),recorded=row?.active_hens!=null,feed=reportedFeed(row);
   const overview=node('section','');overview.className='zp-production-today';
   overview.append(node('h3','Aujourd’hui · '+dateFR(today)),stockCards([['Poules vivantes',Number.isSafeInteger(data.flock?.current?.after_count)?stockNum.format(data.flock.current.after_count):'À confirmer'],['Œufs commercialisables',Number.isSafeInteger(row?.saleable_eggs)?commercialCaisses(row.saleable_eggs):'Non saisi'],['Aliments consommés',feed===null?'Non saisi':new Intl.NumberFormat('fr-HT',{maximumFractionDigits:3}).format(feed/1000)+' kg'],['Suivi de l’élevage',recorded?'Enregistré':'À enregistrer']]));
   if(recorded&&['exception','legacy'].includes(row.feed_trace_state)){const warning=node('p',row.feed_trace_state==='exception'?'Alimentation du jour : exception à contrôler. Coût complet non confirmé.':'Alimentation du jour : historique non rapproché.');warning.className='zp-visible-warning';root.append(warning);}
@@ -355,7 +360,7 @@ function mountDistributions(root,data,inputs,lots,headers,reload,director){
  add(house,'distribution_house','Poulailler');add(lot,'distribution_lot','Type d’aliment et lot');add(qty,'distribution_kg','Quantité distribuée (kg)');
  form.append(submit);root.append(form,msg);
  if(!available.length||!houses.length){submit.disabled=true;msg.textContent=!houses.length?'Aucun poulailler enregistré.':'Aucun lot utilisable disponible.'}
- const hens=data.flock?.current?.after_count,grams=data.records.find(x=>x.day===today)?.feed_grams;
+ const hens=data.flock?.current?.after_count,grams=reportedFeed(data.records.find(x=>x.day===today));
  const week=data.feedWeek,stock=inputs?.feedSummary;
  const kg=stock?.length&&stock.every(x=>['g','kg'].includes(x.unit))?stock.reduce((s,x)=>s+x.available_milli/(x.unit==='g'?1000000:1000),0):null;
  const rate=week?.days===7&&week.grams>0&&kg!=null?Math.floor(kg*7000/week.grams*10)/10:null;

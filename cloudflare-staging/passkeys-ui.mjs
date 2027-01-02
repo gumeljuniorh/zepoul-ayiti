@@ -89,4 +89,34 @@ export function securityPanel(root,state){
   panel.append(button('Consulter les clés des collaborateurs',refresh,status),listing);
  }
  root.append(panel);
+ if(state.securityMonitor===true)mountMonitoring(root);
+}
+
+function mountMonitoring(root){
+ const panel=el('details'),body=el('div'),status=el('p');
+ panel.className='erp-report-detail';
+ status.setAttribute('role','status');
+ const when=t=>t?new Date(t*1000).toLocaleString('fr-FR',{timeZone:'America/Port-au-Prince'}):'Non documenté';
+ const severity={high:'Élevée',critical:'Critique',medium:'Moyenne',low:'Faible'};
+ const labels={backup_failed:'Échec de sauvegarde',backup_stale:'Sauvegarde à vérifier',integrity_failure:'Écart comptable',auth_anomaly:'Refus répétés',traffic_throttled:'Trafic limité',service_degraded:'Erreurs serveur',mfa_denied:'Refus d’authentification',admin_activity:'Activité privilégiée',invalid_requests:'Requêtes à examiner',access_denied:'Accès refusé'};
+ async function refresh(){
+  body.replaceChildren();
+  const res=await fetch('/api/admin/security',{cache:'no-store',credentials:'same-origin',redirect:'error'});
+  if(!res.ok)throw Error();
+  const {success,rows,incidents,evidence}=await res.json();
+  if(!success||!panel.isConnected)return;
+  status.textContent='Service ERP joignable · '+incidents.length+' signalements sur les relevés disponibles';
+  body.append(el('p','Dernier audit · '+when(evidence.audit)),el('p','Sauvegarde vérifiée · '+when(evidence.backup)),el('p','Dernière restauration vérifiée · '+when(evidence.restore)));
+  const sum=k=>rows.reduce((n,r)=>n+r[k],0);
+  if(rows.length)body.append(el('p','Relevés partiels par tranches de cinq minutes, du '+when(rows.at(-1).bucket)+' au '+when(rows[0].bucket)),
+   el('p','Refus · '+sum('denied')+'   Limitations · '+sum('limited')+'   Erreurs serveur · '+sum('errors')+'   Écritures privilégiées tentées · '+sum('privileged')));
+  else body.append(el('p','Aucune mesure disponible.'));
+  const list=el('ol');
+  for(const i of incidents)list.append(el('li',when(i.at)+' · '+severity[i.severity]+' · '+labels[i.code]));
+  body.append(list);
+ }
+ const reload=button('Actualiser',refresh,status);
+ panel.append(el('summary','Sécurité et surveillance'),reload,status,body);
+ panel.ontoggle=()=>{if(panel.open)reload.click();else body.replaceChildren()};
+ root.append(panel);
 }
