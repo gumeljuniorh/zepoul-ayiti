@@ -42,3 +42,22 @@ Les vingt points de validation commerciale complètent le Master initial, ses vi
 4. Étendre ces principes à la saisie avicole par lot, achats et fournisseurs, stocks, dépenses, comptabilité complète, coûts et prévisions, personnel, administration et documents. Distinguer estimations, données absentes et valeurs comptabilisées. Préserver partie double, périodes, contrepassations, intégrité SHA-256, QR et marques autorisées.
 5. Hors session, contrôler stocks et besoins, impayés, commandes protégées, fournisseurs, production manquante, anomalies, tâches, rapports quotidiens, hebdomadaires et mensuels, clôtures admissibles et reprise. Garantir concurrence sûre, idempotence et signalement des pannes. Aucun envoi externe non approuvé.
 6. Recette synthétique par parcours et rôle. Comparer avant et après les tâches manuelles admissibles, saisies répétées, clics, effets automatisés, modules, dossier unique, reprise, sécurité, comptabilité et documents. Objectif minimum de 80 % des tâches répétitives admissibles éliminées. Sans référence mesurée, laisser le taux indéterminé. Relier chaque exigence au code, essai, version et constat sur staging. Préparation seule de la production. Aucun coût supplémentaire.
+
+## MASTER ERP 2027 • Directive transversale de la Direction
+
+**L’ERP est-il réellement plus simple, plus automatisé, plus fiable, plus compréhensible et plus traçable qu’avant cette modification ?**
+
+Une saisie métier, un registre de référence, un responsable identifiable et des effets vérifiables. Les huit standards s’appliquent à chaque module, aux API, aux interfaces web et Android, aux rapports, aux reprises et aux futures livraisons.
+
+| Standard | Preuve exigée pour la revue GitHub |
+|---|---|
+| ZEPOUL SIMPLICITY STANDARD | Mesurer les clics, champs, validations, codes visibles et durées avant et après sur un même parcours. Justifier toute action supplémentaire. |
+| ZEPOUL AUTOMATION STANDARD | Inventorier les effets automatiques, différés et humains, la limite des reprises et les alertes persistantes. Tester interruption, double clic et concurrence. |
+| ZEPOUL ACCOUNTING STANDARD | Rapprocher les pièces, les stocks, le grand livre et les journaux équilibrés. Séparer encaissement, revenu reconnu, charges, dette, investissement et trésorerie. Utiliser les coûts historiques et protéger les dates clôturées. |
+| ZEPOUL REFERENCE STANDARD | Générer sur le serveur des références lisibles et uniques par environnement. Conserver les numéros historiques, les UUID et les clés de reprise. Tester la recherche et la conservation après annulation. |
+| ZEPOUL TRACEABILITY STANDARD | Distinguer origine, validation, paiement, remise, corrections et automatisation. Préserver le compte, le nom et la fonction constatés à l’événement. Stockage UTC et lecture en heure d’Haïti sur 24 heures. Aucun responsable reconstitué sans preuve. |
+| ZEPOUL DOCUMENT STANDARD | A4 blanc, logo original, bleu marine et or discret, tableaux sobres, montants alignés, période, référence, statut, pagination et autorisations de signature. Contrôler les familles en aperçu. Distinguer le condensat des données de celui de l’original PDF archivé. Impression manuelle. |
+| ZEPOUL SECURITY STANDARD | Vérifier Cloudflare Access, MFA, session, droits de lecture et d’écriture, séparation de fonctions, contrôles de taille et confidentialité. Aucun document confidentiel dans un registre public. |
+| ZEPOUL DATA QUALITY STANDARD | Montrer la cause des valeurs absentes et les pièces à rapprocher. Tester le zéro réel, le coût absent, les dates historiques, les unités, les devises et la cohérence des périodes. |
+
+Refuser toute complexité injustifiée. Conserver les interfaces approuvées, la disposition et les couleurs des indicateurs. Les activités ne servent ni à classer ni à noter les personnes. Consigner ce qui est préparé, codé, compilé, testé, déployé, vérifié sur Staging puis validé par la Direction. Les données de test restent isolées. Production exige une décision explicite.

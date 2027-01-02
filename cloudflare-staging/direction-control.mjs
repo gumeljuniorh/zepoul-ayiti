@@ -139,7 +139,9 @@ function ratios(d){
 }
 export async function directionReport(){
  const d=await read(),f=commitments(d,shift(d.today,30));
- return [['Production du '+iso(d.from)+' au '+iso(d.until),ratios(d)],
+ return [['Historique de production · 30 jours achevés du '+iso(d.from)+' au '+iso(d.until),ratios(d)],
+  ...((d.costBatches||[]).length?[['Lots de production et sorties à valoriser · à ce jour',d.costBatches.map(x=>[iso(x.day)+' · '+({production:'Production',sale:'Vente',loss:'Perte',return:'Retour',adjustment:'Ajustement'})[x.kind]+' · '+x.movements+' mouvement(s)',number(x.eggs)+' œufs · '+(x.locked?'Période verrouillée':x.kind==='production'?!x.has_feed?'Alimentation à justifier':!x.has_cost?'Coûts à rapprocher':'Contrôler le coût':x.matched===x.movements?'Vente rapprochée, coût en attente':'Preuve à contrôler')])]]:[]),
+  ...(d.controls.length||d.imbalances.length?[['Anomalies à examiner au '+iso(d.today),[...d.controls.map(x=>[x.label,x.status==='unknown'?'Non vérifié':x.level==='blocker'?'Bloquant':'À examiner']),...d.imbalances.map(x=>[x.label||'Écart de solde',money(x.difference)])]]]:[]),
   ['Engagements au '+iso(d.today)+' · à rapprocher',[
    ['Fournisseurs et salaires sous 30 jours ou sans date',money(f.supplier+f.payroll)],
    ['Commandes non livrées sous 30 jours, avances déduites',money(f.orders)],

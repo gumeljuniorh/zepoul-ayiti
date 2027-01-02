@@ -3,7 +3,7 @@ const metricLabels={revenue_centimes:'Chiffre d’affaires comptabilisé',receiv
 const currentLabels={physical_eggs:'Stock physique (œufs)',reserved_eggs:'Œufs réservés',available_eggs:'Œufs disponibles',available_cartons:'Caisses complètes disponibles (30 œufs)',available_loose_eggs:'Œufs disponibles hors caisse complète (équivalent théorique)',valued_stock_eggs:'Quantité valorisée',egg_case_price_centimes:'Prix de vente par caisse',egg_commercial_stock_centimes:'Valeur commerciale du stock d’œufs',recorded_stock_value_centimes:'Valeur comptabilisée des œufs',recorded_inventory_value_centimes:'Valeur comptabilisée des stocks (total)',feed_stock_centimes:'Valeur des aliments et compléments',medicine_stock_centimes:'Valeur des médicaments et vaccins',other_input_stock_centimes:'Valeur des autres intrants',outstanding_centimes:'Créances clients ouvertes',supplier_debt_centimes:'Dettes fournisseurs'};
 const legacyLabels={revenue_centimes:'Chiffre d’affaires',received_centimes:'Flux clients net (encaissements moins sorties)',customer_inflows_centimes:'Entrées de fonds clients',customer_outflows_centimes:'Sorties de fonds clients',expense_centimes:'Dépenses enregistrées',eggs_available:'Stock (œufs)',outstanding_centimes:'Créances clients',eggs:'Dernière production (œufs)',laying_rate:'Taux de ponte',feed_grams:'Aliments (kg)',profit_centimes:'Résultat net'};
 const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
-const format=(key,v)=>typeof v!=='number'||!Number.isFinite(v)?'Non disponible':key.endsWith('_centimes')?money.format(v/100):key.endsWith('_pct')||key==='laying_rate'?number.format(v)+' %':key==='feed_grams'?number.format(v/1000):number.format(v);
+const format=(key,v)=>Object.is(v,-0)?format(key,0):typeof v!=='number'||!Number.isFinite(v)?'Non disponible':key.endsWith('_centimes')?money.format(v/100):key.endsWith('_pct')||key==='laying_rate'?number.format(v)+' %':key==='feed_grams'?number.format(v/1000):number.format(v);
 function list(labels,data){const dl=el('dl');for(const [key,label] of Object.entries(labels))dl.append(el('dt',label),el('dd',format(key,data?.[key])));return dl;}
 function table(columns,rows){if(!Array.isArray(rows)||!rows.length)return el('p','Aucun enregistrement sur cette période.');const table=el('table'),head=table.createTHead().insertRow();for(const [,label] of columns){const th=el('th',label);th.scope='col';head.append(th);}const body=table.createTBody();for(const row of rows){const tr=body.insertRow();for(const [key] of columns)tr.insertCell().textContent=['period','classification','category','day','item_name'].includes(key)?String(row[key]??'—'):format(key,row[key]);}const wrap=el('div');wrap.style.overflowX='auto';wrap.append(table);return wrap;}
 function isoDate(d){return new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(d);}
@@ -106,9 +106,9 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
  const heading=el('h2','Tableau de bord'),form=el('form'),from=el('input'),to=el('input'),group=el('select'),submit=el('button','Actualiser'),status=el('p','Chargement…'),content=el('section');
  from.type=to.type='date';from.required=to.required=true;const now=new Date();to.value=isoDate(now);from.value=to.value.slice(0,7)+'-01';
  for(const [key,label] of [['day','Jour'],['week','Semaine (lundi)'],['month','Mois'],['quarter','Trimestre'],['year','Année']]){const option=el('option',label);option.value=key;group.append(option);}group.value='day';submit.type='submit';
- for(const [label,input] of [['Du',from],['Au',to],['Regroupement',group]]){const l=el('label',label);l.append(input);form.append(l);}const preset=el('select');for(const [v,t] of [['today','Aujourd’hui'],['7','7 derniers jours'],['14','14 derniers jours'],['30','30 derniers jours'],['month','Ce mois-ci'],['quarter','Ce trimestre'],['year','Cette année'],['custom','Période personnalisée']]){const o=el('option',t);o.value=v;preset.append(o)}preset.value='month';const pl=el('label','Période');pl.append(preset);form.prepend(pl);preset.onchange=()=>{if(preset.value==='custom')return;const end=isoDate(new Date()),dt=new Date(end+'T12:00:00Z');to.value=end;const v=preset.value;if(v==='today')from.value=end;else if(v==='7'||v==='14'||v==='30'){dt.setUTCDate(dt.getUTCDate()-Number(v)+1);from.value=dt.toISOString().slice(0,10)}else if(v==='month')from.value=end.slice(0,7)+'-01';else if(v==='quarter')from.value=end.slice(0,4)+'-'+String(Math.floor(dt.getUTCMonth()/3)*3+1).padStart(2,'0')+'-01';else from.value=end.slice(0,4)+'-01';group.value=v==='year'?'month':'day';load()};from.onchange=to.onchange=()=>{preset.value='custom'};form.append(submit);status.setAttribute('role','status');container.classList.add('dashboard-report','zp-dashboard-v2');const masthead=el('header');masthead.className='zp-dashboard-masthead';const intro=el('div');intro.append(heading,status);masthead.append(intro,form);container.replaceChildren(masthead,content);content.className='zp-dashboard-overview';
+ for(const [label,input] of [['Du',from],['Au',to],['Regroupement',group]]){const l=el('label',label);l.append(input);form.append(l);}const preset=el('select');for(const [v,t] of [['today','Aujourd’hui'],['monday','Cette semaine'],['7','7 derniers jours'],['14','14 derniers jours'],['30','30 derniers jours'],['month','Ce mois-ci'],['quarter','Ce trimestre'],['year','Cette année'],['custom','Période personnalisée']]){const o=el('option',t);o.value=v;preset.append(o)}preset.value='month';const pl=el('label','Période');pl.append(preset);form.prepend(pl);preset.onchange=()=>{if(preset.value==='custom')return;const end=isoDate(new Date()),dt=new Date(end+'T12:00:00Z');to.value=end;const v=preset.value;if(v==='today')from.value=end;else if(v==='monday'){dt.setUTCDate(dt.getUTCDate()-(dt.getUTCDay()+6)%7);from.value=dt.toISOString().slice(0,10)}else if(v==='7'||v==='14'||v==='30'){dt.setUTCDate(dt.getUTCDate()-Number(v)+1);from.value=dt.toISOString().slice(0,10)}else if(v==='month')from.value=end.slice(0,7)+'-01';else if(v==='quarter')from.value=end.slice(0,4)+'-'+String(Math.floor(dt.getUTCMonth()/3)*3+1).padStart(2,'0')+'-01';else from.value=end.slice(0,4)+'-01';group.value=v==='year'?'month':'day';load()};from.onchange=to.onchange=()=>{preset.value='custom'};form.append(submit);status.setAttribute('role','status');container.classList.add('dashboard-report','zp-dashboard-v2');const masthead=el('header');masthead.className='zp-dashboard-masthead';const intro=el('div');intro.append(heading,status);masthead.append(intro,form);container.replaceChildren(masthead,content);content.className='zp-dashboard-overview';
  let controller,lastSuccess=null,disposed=false,lastSnapshot=null;
- const clock=new Intl.DateTimeFormat('en-US',{timeStyle:'medium',timeZone:'America/Port-au-Prince',hour12:true});
+ const clock=new Intl.DateTimeFormat('en-US',{timeStyle:'medium',timeZone:'America/Port-au-Prince',hourCycle:'h23'});
  async function load(automatic=false){if(from.value>to.value){status.textContent='La date de début doit précéder la date de fin.';return;}controller?.abort();controller=new AbortController();const signal=controller.signal;submit.disabled=true;if(!automatic||!lastSuccess)status.textContent='Chargement…';const detailStates=new Map([...content.querySelectorAll('details')].map(d=>[d.querySelector('summary')?.textContent,d.open]));
   const report=new URL(url);report.searchParams.set('from',from.value);report.searchParams.set('to',to.value);report.searchParams.set('group',group.value);report.searchParams.delete('format');
   try{const response=await fetch(report,{credentials:'same-origin',cache:'no-store',signal});if(!response.ok)throw Error('unavailable');const data=await response.json();if(data.success!==true||data.currency!=='HTG'||!data.metrics)throw Error('invalid response');if(signal.aborted)return;
@@ -370,7 +370,7 @@ export async function renderDashboard(container,endpoint='/api/admin/dashboard',
    }
    const csv=el('a','Exporter les séries CSV');const download=new URL(report);download.searchParams.set('format','csv');csv.href=download.pathname+download.search;content.append(csv);
    const {attachReport}=await import('./statements.mjs');
-   if(!signal.aborted){attachReport(content,'dashboard',()=>directionModel(data,permissions.has('investments.read'),direction));for(const d of content.querySelectorAll('details')){const title=d.querySelector('summary')?.textContent;if(detailStates.has(title))d.open=detailStates.get(title);}}
+   if(!signal.aborted){attachReport(content,'dashboard',()=>directionModel(data,permissions.has('investments.read'),direction),{investments:permissions.has('investments.read')});for(const d of content.querySelectorAll('details')){const title=d.querySelector('summary')?.textContent;if(detailStates.has(title))d.open=detailStates.get(title);}}
   }catch{if(!signal.aborted)status.textContent=lastSuccess?'Actualisation impossible · dernières données affichées à '+clock.format(lastSuccess)+' (Haïti).':'Données indisponibles, période invalide ou accès non autorisé.';}finally{if(!signal.aborted)submit.disabled=false;}
  }
  form.addEventListener('submit',e=>{e.preventDefault();load();});
@@ -482,12 +482,16 @@ export async function directionModel(data,investments=false,direction=false){
  const codes=data.profitability?.period_issues||[];
  const costNote=projected||data.egg_cost_projection||codes.includes('missing_cost_of_sales')?eggCostNote(data):null;
  const issues=[];
+ if(Number.isSafeInteger(total?.closing)&&[total.opening,total.entries,total.exits,total.transfer_net].every(Number.isSafeInteger)&&total.closing!==total.opening+total.entries-total.exits+total.transfer_net)issues.push(['Écart de trésorerie','Comparer les soldes et les mouvements du livre de caisse.']);
  if(costNote)issues.push([projected?'Coût des ventes estimé au coût moyen pondéré':'Calcul automatique des coûts en attente',costNote]);
  for(const code of codes){
   if(costNote&&(code==='missing_cost_of_sales'||code==='missing_expenses'))continue;
   if(code==='accounting_controls'&&costNote&&k.unvalued_movements>0&&!k.pending_postings&&!k.journal_difference_centimes&&!k.production_cost_review_days&&!k.unvalued_flock_events&&!k.pending_recognition_centimes)continue;
   issues.push([profitIssueLabels[code]||'Contrôle à effectuer',code==='missing_expenses'?'Les dépenses enregistrées restent à confirmer.':'Consulter les écarts signalés dans les contrôles comptables.']);
  }
+ if(!workspace)issues.push(['Trésorerie non chargée','Vérifier les droits financiers et relancer le rapport.']);
+ if(!analysis)issues.push(['Indicateurs techniques incomplets','Vérifier la disponibilité de l’analyse de production.']);
+ if(data.commercial?.pending_release_caisses>0)issues.push(['Retraits en attente',number.format(data.commercial.pending_release_caisses)+' caisses à remettre. Vérifier la liste du dépôt.']);
  if(issues.length)sections.push({headers:['Observation','Action proposée'],widths:[256,252],right:2,rows:issues});
  const details=model.sections.filter(x=>x.headers[0]==='Classification'||x.headers[0]==='Évolution'&&x.rows.length>1);
  const commercial=find('Activité');
@@ -501,5 +505,47 @@ export async function directionModel(data,investments=false,direction=false){
   try{const {directionReport}=await import('./direction-control.mjs');for(const [title,rows] of await directionReport())table(title,rows)}
   catch{table('Contrôles de la Direction',[['État du rapprochement','Indisponible']])}
  }
- return {...model,sections,status,costNote};
+ return explainReport({...model,sections,status,costNote});
+}
+
+// Presentation only. All amounts and control counts come from the existing scoped reads.
+export function explainReport(model){
+ const get=name=>model.sections.find(s=>s.headers[0].startsWith(name))?.rows||[];
+ const lookup=(section,name)=>get(section).find(([k])=>k.startsWith(name))?.[1];
+ const checks=lookup('Contrôles à','Mouvements non valorisés'),pending=Number(String(checks).replace(/\s/g,''))>0;
+ const farm=lookup('Production et','Jours de production')==='0';
+ const physical=Number(String(lookup('Stocks actuels','Stock physique')).replace(/\s/g,''));
+ const none=physical>0&&lookup('Stocks actuels','Quantité valorisée')==='0';
+ const missing=k=>{
+  if(/Production de la période|Œufs produits|Rejets|Œufs rejetés/.test(k))return farm?'Aucun jour enregistré':'Collectes à vérifier';
+  if(/Mortalités|Poules vivantes/.test(k))return 'Effectif à vérifier';
+  if(/ponte/.test(k))return 'Ponte ou effectif manquant';
+  if(/Autonomie/.test(k))return 'Moyenne indisponible';
+  if(/Aliments consommés/.test(k))return 'Consommation non établie';
+  if(/restant à couvrir/.test(k))return lookup('Synthèse','Investissements cumulés')==='0,00'?'Sans objet':'Couverture à vérifier';
+  if(/Coût|Marge|Résultat|Dépenses comptabilisées|Seuil indicatif|Chiffre d’affaires correspondant/.test(k))return pending?'Coûts à rapprocher':'Base de calcul incomplète';
+  if(/Estimation économique/.test(k))return 'Aucune expertise jointe';
+  if(/Rentabilité/.test(k))return 'Base non déterminée';
+  return 'Source à vérifier';
+ };
+ for(const s of model.sections){
+  if(s.headers.length!==2)continue;
+  for(const row of s.rows){
+   const [k,v]=row;
+   if(/^(Non disponible|n\.d\.|Indisponible)( œufs)?$/.test(v))row[1]=missing(k);
+   if(/^-0,00( HTG)?$/.test(v))row[1]=v.slice(1);
+   if(none&&/^(Valeur comptabilisée des œufs|Stocks d’œufs)$/.test(k)&&/^0,00( HTG)?$/.test(v))row[1]='Non valorisé';
+   if(pending&&/^(Valeur comptabilisée des stocks|Valeur nette comptable|Total des actifs|Actifs comptabilisés)/.test(k))row[0]=k+' (partiel)';
+   if(k==='Coûts directs de production')row[0]='Coûts directs inscrits sur la période';
+   if(k==='Œufs disponibles hors caisse complète (équivalent théorique)')row[0]='Œufs disponibles hors caisses complètes';
+   if(k==='Valeur commerciale du stock d’œufs')row[0]='Valeur commerciale des caisses disponibles';
+  }
+ }
+ if(pending){
+  const note=checks+' mouvement(s) sans coût comptabilisé. Vérifier les consommations et les charges des premières collectes. Le prix de vente ne fixe pas le coût.';
+  if(/non calculable|indétermin|non détermin/i.test(model.status||''))model.costNote=note;
+  const obs=get('Observation');
+  if(obs.length&&obs[0][0].includes('Calcul automatique'))obs[0]=['Coût des ventes en attente',note];
+ }
+ return model;
 }

@@ -1,8 +1,8 @@
 const api='/api/admin/participations';
-const money=v=>Number.isSafeInteger(v)?(v/100).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2}).replace(/\s/g,' ')+' HTG':'Non disponible';
+const money=v=>Number.isSafeInteger(v)?((v||0)/100).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2}).replace(/\s/g,' ')+' HTG':'Non disponible';
 const financingGap=c=>c.status==='funding'?money(c.gap):'—';
 const upcoming=c=>['funding','active'].includes(c.status)?c.schedule.find(q=>!q.review)?.due||'—':'—';
-const stamp=t=>t?new Date(t.replace(' ','T')+(t.endsWith('Z')?'':'Z')).toLocaleString('en-US',{timeZone:'America/Port-au-Prince',hour12:true}):'';
+const stamp=t=>t?new Date(t.replace(' ','T')+(t.endsWith('Z')?'':'Z')).toLocaleString('fr-FR',{timeZone:'America/Port-au-Prince',hourCycle:'h23'}):'';
 const status={active:'En activité',funding:'Financement',closed:'Clôturé',settling:'Liquidation',cancelled:'Annulé'};
 const el=(tag,v)=>{const n=document.createElement(tag);if(v!==undefined)n.textContent=v;return n};
 const btn=(v,cb)=>{const b=el('button',v);b.type='button';b.onclick=cb;return b};
@@ -29,14 +29,16 @@ async function read(){
  const d=await r.json();if(!d.success||!d.testOnly||!d.legalLocked)throw Error('État du verrou non confirmé.');return d;
 }
 function patrimoine(d){
+ const negative=n=>Number.isSafeInteger(n)?money(-n):"Non disponible";
  const balance=k=>d.accounts.find(x=>x.code===k)?.balance;
- return [['Actifs comptabilisés',money(d.assetsBook)],['Trésorerie disponible dans les comptes',money(d.available)],['Trésorerie affectée aux cycles',money(d.reserved)],['Créances clients',money(balance('110'))],['Stocks d’œufs',money(balance('120'))],['Stocks alimentaires',money(balance('121'))],['Cheptel',money(balance('150'))],['Bâtiments',money(balance('151'))],['Équipements',money(balance('152'))],['Amortissements cumulés',money(-balance('159'))],['Dettes et autres passifs',money(d.liabilities)],['Dont participations classées en dettes',money(-balance('211'))],['Capitaux propres, résultat inclus',money(d.net)],['Dont apports externes classés en fonds propres',money(-balance('302'))],['Valeur nette comptable de l’entreprise',money(d.net)],['Terrains identifiés dans les immobilisations',d.plans.some(x=>x.category==='Terrain')?money(d.plans.filter(x=>x.category==='Terrain').reduce((n,p)=>n+d.assets.find(a=>a.id===p.asset).book_centimes,0)):'Non ventilé'],['Estimation économique','Non disponible']];
+ return [['Actifs comptabilisés',money(d.assetsBook)],['Trésorerie disponible dans les comptes',money(d.available)],['Trésorerie affectée aux cycles',money(d.reserved)],['Créances clients',money(balance('110'))],['Stocks d’œufs',money(balance('120'))],['Stocks alimentaires',money(balance('121'))],['Cheptel',money(balance('150'))],['Bâtiments',money(balance('151'))],['Équipements',money(balance('152'))],['Amortissements cumulés',negative(balance('159'))],['Dettes et autres passifs',money(d.liabilities)],['Dont participations classées en dettes',negative(balance('211'))],['Capitaux propres, résultat inclus',money(d.net)],['Dont apports externes classés en fonds propres',negative(balance('302'))],['Valeur nette comptable de l’entreprise',money(d.net)],['Terrains identifiés dans les immobilisations',d.plans.some(x=>x.category==='Terrain')?money(d.plans.filter(x=>x.category==='Terrain').reduce((n,p)=>n+d.assets.find(a=>a.id===p.asset).book_centimes,0)):'Non ventilé'],['Estimation économique','Non disponible']];
 }
 export async function directionTables(){
- const d=await read(),out=[['Patrimoine au '+d.today+' · test',patrimoine(d)]];
+ const d=await read(),out=[['Patrimoine au '+d.today,patrimoine(d)]];
  const sum=f=>money(d.plans.reduce((n,x)=>n+f(x),0));
  out.push(['Investissements · situation actuelle',[['Récupération financière cumulée',sum(x=>x.recovered)],['Reste à récupérer',sum(x=>x.remaining)],['Documents à transmettre',String(d.docs.filter(x=>!x.sent).length)],['Cycles enregistrés',String(d.cycles.length)]]]);
- for(const c of d.cycles)out.push([c.name+' · '+status[c.status],[['Date de test',c.now],['Capital propre affecté',money(c.raised-c.external)],['Apports externes reçus',money(c.external)],['Financement manquant',financingGap(c)],['Résultat des écritures affectées',money(c.ledgerResult)],['Résultat cumulé après récupération',money(c.result)],['Rentabilité sur apports',c.raised?(100*c.result/c.raised).toFixed(2)+' %':'Non disponible'],['Part de ZEPOUL AYITI',money(c.company)],['Versements effectués',money(c.members.reduce((n,m)=>n+m.principal+m.profit,0))],['Engagements externes résiduels',money(c.members.reduce((n,m)=>n+(m.id==='own'||!m.received||c.status==='closed'?0:m.remaining+m.entitlement),0))],['Réserve disponible',money(c.reserve)],['Échéance suivante',c.schedule[c.reviews.length]?.due||'Sans objet'],['Rapprochement',c.reconciled===d.count&&!c.stale&&c.riskDay===c.now?'Documenté':'À contrôler']]]);
+ for(const c of d.cycles)out.push([c.name+' · '+status[c.status],[['Date de situation',c.now],['Capital propre affecté',money(c.raised-c.external)],['Apports externes reçus',money(c.external)],['Financement manquant',financingGap(c)],['Résultat des écritures affectées',money(c.ledgerResult)],['Résultat cumulé après récupération',money(c.result)],['Rentabilité sur apports',c.raised?(100*c.result/c.raised).toFixed(2).replace('.',',')+' %':'Non disponible'],['Part de ZEPOUL AYITI',money(c.company)],['Versements effectués',money(c.members.reduce((n,m)=>n+m.principal+m.profit,0))],['Engagements externes résiduels',money(c.members.reduce((n,m)=>n+(m.id==='own'||!m.received||c.status==='closed'?0:m.remaining+m.entitlement),0))],['Réserve disponible',money(c.reserve)],['Échéance suivante',upcoming(c)==='—'?'Sans objet':upcoming(c)],['Rapprochement',c.reconciled===d.count&&!c.stale&&c.riskDay===c.now?'Documenté':'À contrôler']]]);
+ if(d.docs.some(x=>!x.sent))out.push(['Suivi des documents à transmettre',d.docs.filter(x=>!x.sent).map(x=>[x.label+' · '+x.ref,x.digest?x.status:'Original à générer'])]);
  return out;
 }
 function documents(parent,d,list,act){

@@ -26,14 +26,25 @@ export async function renderStatement(container,report){
  }catch{status.textContent="Rapport indisponible ou accès non autorisé.";}
 }
 
-export function attachReport(root,id,model){
+export function attachReport(root,id,model,options={}){
+ let selector;
+ if(id==='dashboard'){
+  const label=document.createElement('label');label.textContent='Type de rapport ';
+  selector=document.createElement('select');
+  for(const [key,[title]] of Object.entries(reports)){
+   if(key==='investments'&&!options.investments)continue;
+   const o=document.createElement('option');o.value=key;o.textContent=title;selector.append(o);
+  }
+  label.append(selector);root.append(label);
+ }
  const button=document.createElement('button');
- button.type='button';button.textContent='Générer le PDF';
+ button.type='button';button.textContent=selector?'Générer le rapport PDF':'Générer le PDF';
  const message=document.createElement('span');message.setAttribute('role','status');
  button.onclick=async()=>{
   button.disabled=true;message.textContent='Préparation…';
   try{
-   const [report,{openPdfPreview}]=await Promise.all([model(),import('../verification/pdf-preview.mjs')]);
+   const key=selector?.value;const [raw,{openPdfPreview}]=await Promise.all([model(),import('../verification/pdf-preview.mjs')]);
+   const report=key?selectReport(raw,key):raw;
    const bytes=await reportPdf(report);
    if(root.isConnected)await openPdfPreview(root,async()=>bytes,'Zepoul-'+id+'.pdf',{title:report.title,allowPrint:true});
    message.textContent='';
@@ -75,29 +86,29 @@ export function statementModel(id,data){
 }
 
 // All exports use the same local PDF, without serializing the ERP DOM.
-export async function reportPdf({title,period,sections,wide=false,status,costNote}){
+export async function reportPdf({title,period,sections,wide=false,status,costNote,brief=false,confidential=false}){
  const direction=title==='Rapport de direction'&&!!status;
  const [,{logoB64}]=await Promise.all([import('../verification/vendor/pdf-lib-1.17.1.min.js'),import('../verification/graham-logo.mjs')]);
  const {PDFDocument,StandardFonts,rgb}=globalThis.PDFLib;
  const pdf=await PDFDocument.create(),logo=await pdf.embedJpg(logoB64);
  const normal=await pdf.embedFont(StandardFonts.Helvetica),bold=await pdf.embedFont(StandardFonts.HelveticaBold);
  const navy=rgb(.063,.157,.286),gold=rgb(.784,.631,.184),gray=rgb(.3,.36,.44);
- const date=new Intl.DateTimeFormat('fr-FR',{dateStyle:'long',timeZone:'America/Port-au-Prince'}).format(new Date());
+ const date=localEvent(new Date().toISOString());
  const isProduction=globalThis.location?.origin==='https://erp.zepoulayiti.com';
  pdf.setTitle(title+' — État provisoire non certifié');pdf.setAuthor('GL ZEPOUL PEYI');
  const ink=rgb(.13,.15,.19),rule=rgb(.81,.84,.87);
  const missing=sections.some(s=>s.rows.some(row=>row.includes('Non disponible')));
  let page,y,heading=title,qr,reference,hash,issued;
  if(direction){
-  const now=new Date();issued=new Intl.DateTimeFormat('fr-FR',{timeZone:'America/Port-au-Prince',dateStyle:'short',timeStyle:'short',hour12:true}).format(now).replace(/\s+/g,' ');
+  const now=new Date();issued=localEvent(now.toISOString());
   reference='DIR-'+crypto.randomUUID().toUpperCase();
-  const payload=new TextEncoder().encode(JSON.stringify({reference,issued,title,period,status,costNote,sections}));
+  const payload=new TextEncoder().encode(JSON.stringify({reference,issued,title:brief?"Synthèse de direction":title,period,status,costNote,sections}));
   hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',payload)),x=>x.toString(16).padStart(2,'0')).join('');
   await pdf.attach(payload,'rapport.json',{mimeType:'application/json',description:'Données du rapport pour vérification locale'});
   const {default:make}=await import('../verification/qrcode.mjs');
   qr=make(0,'M');qr.addData(reference+' SHA256 '+hash);qr.make();
  }
- const pageWidth=direction?595.28:wide?842:612,rightEdge=pageWidth-58,contentWidth=pageWidth-116;
+ const pageWidth=wide?842:595.28,rightEdge=pageWidth-58,contentWidth=pageWidth-116;
  function text(str,x,top,size=10,font=normal,color=ink,right=false){
   page.drawText(str,{x:right?x-font.widthOfTextAtSize(str,size):x,y:top,size,font,color});
  }
@@ -116,7 +127,7 @@ export async function reportPdf({title,period,sections,wide=false,status,costNot
   const w=bold.widthOfTextAtSize(name,9),x=(pageWidth-w-normal.widthOfTextAtSize(location,9))/2;
   text(name,x,z,9,bold,gray);text(location,x+w,z,9,normal,gray);
  }
- const show=v=>!direction?(v==='Non disponible'?'n.d.':String(v).replace(/\s+/g,' ').trim()):String(v).replace(/Non disponible/g,'n.d.').replace(/(\d{4})-(\d\d)-(\d\d)/g,'$3/$2/$1').replace(/\s+/g,' ').trim();
+ const show=v=>String(v).replace(/Non disponible/g,'Source à vérifier').replace(/(\d{4})-(\d\d)-(\d\d)/g,'$3/$2/$1').replace(/\s+/g,' ').trim();
  function fit(v,x,top,w,size,font=bold,color=navy,right=false){
   const s=show(v);
   text(s,x,top,Math.min(size,w*size/Math.max(1,font.widthOfTextAtSize(s,size))),font,color,right);
@@ -137,13 +148,13 @@ export async function reportPdf({title,period,sections,wide=false,status,costNot
   text('Production et commercialisation d’œufs',120,756,8.5,normal,gray);
   ['Port-de-Paix, Nord-Ouest, Haïti','commercial@zepoulayiti.com','www.zepoulayiti.com'].forEach((s,i)=>text(s,rightEdge,787-15*i,8.7,normal,gray,true));
   line(735,58,rightEdge,navy,.7);line(735,58,111,gold,2);
-  center(heading.toLocaleUpperCase('fr'),701,first?19:16);
-  center(first?'Synthèse de direction':'Rapport de direction',683,10,normal,gray);
-  text(period,58,660,9.5,bold,ink);text('Édité le '+issued+'   |   HTG',rightEdge,660,8.7,normal,gray,true);
+  center((brief?'Synthèse de direction':heading).toLocaleUpperCase('fr'),701,first?19:16);
+  center(brief?'Situation provisoire':first?'Synthèse de direction':'Rapport de direction',683,10,normal,gray);
+  fit(period,58,660,284,9.5,bold,ink);text('Édité le '+issued+'   |   HTG',rightEdge,660,8.7,normal,gray,true);
   y=635;
   line(95);
   text((isProduction?'':'DOCUMENT DE TEST   ·   ')+'CONFIDENTIEL   ·   État provisoire non certifié',58,81,8,bold,navy);
-  text('n.d. = non disponible',rightEdge,81,8,normal,gray,true);
+  text('Heure d’Haïti',rightEdge,81,8,normal,gray,true);
   text(reference,58,67,7.5,normal,gray);
   text('SHA-256 des données jointes    '+hash,58,54,7,normal,gray);
   footer(26);
@@ -169,12 +180,19 @@ export async function reportPdf({title,period,sections,wide=false,status,costNot
     if(y-step<100){next();heading()}
     const emphasis=/^(Bénéfice|Perte|Résultat|Disponibilités|Total des achats|Valeur nette comptable|Flux clients net|Valeur comptabilisée des stocks)/.test(key);
     const size=step>=18?10:9.4,face=emphasis?bold:normal;
-    const width=Math.max(90,face.widthOfTextAtSize(show(value),size)+12);
+    const width=Math.min(236,Math.max(90,face.widthOfTextAtSize(show(value),size)+12));
     fit(key,61,y-step*.71,contentWidth-width-6,size,face,ink);
     fit(value,rightEdge-3,y-step*.71,width-9,size,face,ink,true);
     y-=step;line(y,58,rightEdge,rule,.32);
    }
    y-=step>=18?17:12;
+  }
+  if(brief){
+   for(const section of sections)ledger(section.headers[0],section.rows,16);
+   const lines=wrap(costNote||'Situation provisoire. Les stocks et les engagements actuels sont présentés à la date d’édition.',contentWidth-6,9);
+   if(y-lines.length*12<180)throw Error('Synthèse trop longue. Utilisez le rapport général.');
+   for(const s of lines){text(s,61,y,9,normal,ink);y-=12}
+   return [];
   }
   ledger('I.   Activité de la période',[summary[0],summary[1],summary[8],summary[9],[status,summary[2][1]]],19);
   const note=costNote||(alerts.length?'Des contrôles restent à effectuer avant la clôture. Voir les observations en fin de rapport.':show(summary[2][1])==='n.d.'?'Les informations disponibles ne permettent pas encore de déterminer le résultat de la période.':'Ce résultat repose sur les écritures de la période. La clôture comptable permettra de le confirmer.');
@@ -226,7 +244,7 @@ export async function reportPdf({title,period,sections,wide=false,status,costNot
  function next(){
   const first=!pdf.getPageCount();
   if(pdf.getPageCount()>=(wide?100:26))throw Error('Limite de l’aperçu');
-  page=pdf.addPage([pageWidth,direction?841.89:792]);
+  page=pdf.addPage([pageWidth,wide?792:841.89]);
   if(direction){masthead(first);return}
   if(first){
    page.drawImage(logo,{x:60,y:692,width:48,height:48});
@@ -235,14 +253,14 @@ export async function reportPdf({title,period,sections,wide=false,status,costNot
    ['Port-de-Paix, Nord-Ouest, Haïti','commercial@zepoulayiti.com','www.zepoulayiti.com'].forEach((v,i)=>text(v,rightEdge,727-i*14,8.5,normal,gray,true));
    line(681,58,rightEdge,navy,.7);line(681,58,108,gold,1.65);
    center(title.toLocaleUpperCase('fr'),651,17);
-   text(period,58,631);text('Édité le '+date,rightEdge,631,9,normal,gray,true);
+   fit(period,58,631,278,9,normal,ink);text('Édité le '+date,rightEdge,631,9,normal,gray,true);
    text('Montants en HTG',rightEdge,617,9,normal,gray,true);y=601;
   }else{
    text('GL ZEPOUL PEYI',58,731,10,bold,navy);text(title,rightEdge,731,10,bold,navy,true);
    line(721,58,rightEdge,navy);text(period,58,705,9,normal,gray);text('Montants en HTG',rightEdge,705,8.5,normal,gray,true);y=695;
   }
-  text(isProduction?'État provisoire non certifié':'État provisoire non certifié  ·  DOCUMENT DE TEST',58,71,8.5,normal,gray);
-  if(missing)text('n.d. = donnée indisponible',rightEdge,71,8.5,normal,gray,true);
+  text((confidential?'CONFIDENTIEL  ·  ':'')+(isProduction?'État provisoire non certifié':'État provisoire non certifié  ·  DOCUMENT DE TEST'),58,71,8.5,normal,gray);
+  if(missing)text('Données à vérifier',rightEdge,71,8.5,normal,gray,true);
   footer(40);
  }
  next();
@@ -322,4 +340,66 @@ export async function reportPdf({title,period,sections,wide=false,status,costNot
  }
  pdf.getPages().forEach((p,i)=>{page=p;text('Page '+(i+1)+' / '+pdf.getPageCount(),rightEdge,direction?26:40,8.5,normal,gray,true)});
  return pdf.save();
+}
+
+// Names are descriptions of facts. A recorded sale is not evidence of a handover.
+export const eventNames={
+ 'customer.updated':'Modification du client','director.step_up':'Vérification de session','staff.role_or_status':'Modification des droits','order.created':'Création de commande','order.confirmed':'Confirmation de commande','order.cancelled':'Annulation de commande',
+ 'order.receipt':'Encaissement client','order.refund':'Remboursement client','payment.received':'Paiement reçu',
+ 'handover.created':'Remise de marchandises','production.created':'Déclaration de production','production.collection':'Collecte d’œufs',
+ 'production.incident':'Incident de production','stock.adjustment':'Ajustement de stock','feed.corrected':'Correction de distribution',
+ 'input.buy':'Achat d’intrants','input.use':'Sortie d’intrants','input.pay':'Paiement fournisseur','flock.buy':'Acquisition de poules',
+ 'invoice.issued':'Émission de facture','invoice.void':'Annulation de facture','customer-archive':'Archivage client','customer-restore':'Réactivation client',
+ 'spend':'Dépense','salary.pay':'Paiement de salaire','participation.receive':'Apport reçu','participation.pay':'Versement à un investisseur',
+ 'bank.entry':'Saisie bancaire','bank.match':'Rapprochement bancaire','verify-revoke':'Révocation de document','delete-draft':'Suppression de brouillon',
+ 'settings.defaults':'Paramètres généraux','configure-individual':'Autorisations individuelles','pricing.delegate':'Délégation du tarif'
+};
+export function businessStatus(key){
+ return ({posted:'Comptabilisée',draft:'Brouillon',pending:'En attente',paid:'Payée',cancelled:'Annulée',refunded:'Remboursée',fulfilled:'Remise effectuée',issued:'Émise',void:'Annulée'})[key]||'État à vérifier';
+}
+export function localEvent(value){
+ if(!value)return 'Heure non consignée';
+ if(/^\d{4}-\d\d-\d\d$/.test(value))return value.split('-').reverse().join('/');
+ const iso=String(value).replace(' ','T');
+ const ms=Date.parse(/(?:Z|[+-]\d\d:\d\d)$/i.test(iso)?iso:iso+'Z');
+ if(!Number.isFinite(ms))return 'Heure non vérifiable';
+ const zone={timeZone:'America/Port-au-Prince'};
+ return new Intl.DateTimeFormat('fr-FR',{...zone,dateStyle:'short'}).format(ms)+' à '+new Intl.DateTimeFormat('fr-FR',{...zone,timeStyle:'medium',hourCycle:'h23'}).format(ms);
+}
+export function actorLabel(e){
+ if(!e?.actor)return 'Responsable non rattaché';
+ return e.actor+((e.snapshot??e.name_at_event)===0?' (nom actuel du compte)':'');
+}
+
+const reports={
+ general:['Rapport général'],brief:['Synthèse de direction'],
+ finance:['Rapport financier',/^(Performance|Trésorerie|Mouvements|Engagements de la période|Observation)/],
+ funds:['Trésorerie',/^(Trésorerie|Mouvements)/],
+ production:['Production et alimentation',/^(Production et|Historique de production|Lots de production)/],
+ stock:['Stock et valorisation',/^(Stocks actuels|Contrôles à|Lots de production|Observation)/],
+ sales:['Ventes et encaissements',/^(Activité commerciale|Performance|Mouvements)/],
+ spending:['Dépenses et achats',/^(Engagements de la période|Classification|Performance)/],
+ margins:['Rentabilité',/^(Performance|Historique de production|Observation)/],
+ assets:['Patrimoine',/^Patrimoine/],
+ investments:['Investissements',/^(Investissements|Suivi des documents|Financement à)| · (Financement|En activité|Clôturé|Liquidation|Annulé)$/],
+ controls:['Contrôle interne',/^(Contrôles|Observation|Engagements au|Lots de production|Anomalies)/]
+};
+export function selectReport(model,key){
+ const [title,pattern]=reports[key];
+ if(key==='general')return model;
+ if(key==='brief'){
+  const rows=prefix=>model.sections.find(s=>s.headers[0].startsWith(prefix))?.rows||[];
+  const main=rows('Synthèse'),farm=rows('Production et'),stock=rows('Stocks actuels');
+  const by=(prefix,name)=>rows(prefix).find(([k])=>k.startsWith(name));
+  const build=(label,values)=>({headers:[label,'Valeur'],widths:[341,167],right:1,rows:values.filter(Boolean)});
+  const sections=[
+   build('I. Résultats et trésorerie',[main[0],by('Mouvements','Encaissements clients'),by('Performance','Dépenses comptabilisées'),[model.status,main[2][1]],...main.slice(3,6)]),
+   build('II. Production et stock',[main[8],farm[0],by('Production et','Taux de ponte'),stock[0],stock[2],by('Activité','Caisses à remettre'),by('Contrôles à','Mouvements non valorisés')]),
+   build('III. Patrimoine provisoire',[...rows('Patrimoine comptable').slice(-3),main[6]])
+  ];
+  return {...model,sections,brief:true};
+ }
+ const sections=model.sections.filter(s=>pattern.test(s.headers[0]));
+ if(!sections.length)throw Error('Aucune donnée autorisée pour ce rapport.');
+ return {title,period:model.period,sections,confidential:true};
 }

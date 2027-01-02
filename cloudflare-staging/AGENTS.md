@@ -23,3 +23,5 @@ Suivre un dossier réel ou une fixture identifiée, du premier geste au résulta
 Ne pas attribuer un résultat aux tests distants si la preuve vient d’une base locale. Vérifier le français, les formats haïtiens, le mobile, la hiérarchie des actions et les couleurs des cartes. Préserver les modèles officiels et l’historique. Ne jamais valider une remise par une simple impression. Lire le protocole de remise du dépôt backend (erp-staging/DEPOT.md) pour les évolutions commerciales.
 
 Développement, tests, Staging et validation explicite de la Direction précèdent toute Production. Les essais distants utilisent uniquement des dossiers de test désignés, sur Staging.
+
+Appliquer les huit standards et les preuves GitHub du [Master ERP 2027](MASTER-ERP.md). Vérifier l’identité historique, les dates haïtiennes, les reprises et les valeurs indisponibles. Toute complexité injustifiée bloque la revue.

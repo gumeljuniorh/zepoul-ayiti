@@ -73,7 +73,7 @@ test('dashboard remainder and print presentation in Chromium',async()=>{
  assert.equal(await page.locator('#erp').evaluate(e=>getComputedStyle(e).display),'block');
  await page.emulateMedia({media:'screen'});
  assert.equal(await page.locator('nav').isVisible(),true);
- await page.getByText('Générer le PDF').click({timeout:5000});
+ await page.getByText('Générer le rapport PDF').click({timeout:5000});
  await page.locator('dialog canvas').first().waitFor({timeout:10000});
  await page.locator('dialog button:enabled').filter({hasText:'Imprimer le PDF'}).waitFor({timeout:5000});
  assert.equal(await page.getByText('Télécharger le PDF').isEnabled(),true);
