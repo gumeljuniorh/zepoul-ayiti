@@ -10,7 +10,7 @@ function reportedFeed(row){
  const grams=row?.feed_grams;
  return Number.isSafeInteger(grams)&&(grams>0||grams===0&&row.active_hens!=null)?grams:null;
 }
-const money=v=>Number.isSafeInteger(v)?new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG'}).format(v/100):'—';
+const money=v=>Number.isSafeInteger(v)?new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG',currencyDisplay:'code'}).format(v/100):'—';
 const specs={
  audit:['Journal d’audit du personnel',[['actor_id','Acteur'],['action','Action'],['target_ref','Référence'],['recorded_at','Date et heure'],['reason','Motif administratif']]],
  inventory:['Inventaire',[['eggs_on_hand','Stock physique'],['reserved_eggs','Œufs réservés'],['available_eggs','Œufs disponibles'],['available_cartons','Caisses complètes (30 œufs)'],['loose_eggs','Œufs hors caisse'],['movement_count','Mouvements enregistrés']]],
@@ -132,7 +132,7 @@ async function renderAudit(root){
  for(const [,label] of labels){const th=node('th',label);th.scope='col';hr.append(th)}head.append(hr);
  for(const x of data.records){
   const tr=node('tr',''),values=[actorLabel(x),eventNames[x.action]||'Événement enregistré',x.business_reference||'Événement technique',localEvent(x.recorded_at),
-   x.journal_reference?'ZEPOUL ERP · '+x.journal_reference+' · '+businessStatus(x.posting_status)+' · '+money(x.amount_centimes):'—',x.reason||'—'];
+   x.journal_reference?money(x.amount_centimes)+' · '+x.journal_reference+' · '+businessStatus(x.posting_status)+' · ZEPOUL ERP':'—',x.reason||'—'];
   rows.push(values);
   values.forEach((v,i)=>{
    const td=node('td',v);
@@ -145,8 +145,8 @@ async function renderAudit(root){
  if(rows.length){
   const title='Activités par collaborateur',period=(filters.from?localEvent(filters.from):'Début du registre')+' au '+(filters.to?localEvent(filters.to):'dernier événement');
   attachReport(body,'activites',()=>({title,period,confidential:true,sections:[
-   {headers:['Périmètre','Journal des événements'],right:2,widths:[125,383],rows:[['Sélection','Événements '+(n+1)+' à '+(n+rows.length)+(data.nextOffset!=null?' · suite disponible':'')+' · Les écritures liées ne sont pas des ventes supplémentaires.'],['Filtres',Object.values(filters).filter(Boolean).map(x=>eventNames[x]||x).join(' · ')||'Tous les événements autorisés']]},
-   {headers:labels.map(x=>x[1]),right:6,widths:[85,94,80,76,95,78],rows}
+   {headers:['Périmètre','Journal des événements'],right:2,widths:[125,383],rows:[['Sélection','Événements '+(n+1)+' à '+(n+rows.length)+(data.nextOffset!=null?' · suite disponible':'')+' · Les écritures liées ne sont pas des ventes supplémentaires.'],['Filtres',Object.entries(filters).filter(([key,v])=>v&&key!=='from'&&key!=='to').map(([key,v])=>{const input=inputs[key];return input.parentElement.firstChild.textContent+' • '+(input.selectedOptions?.[0]?.textContent||v)}).join(' · ')||'Tous les événements autorisés sur la période']]},
+   {headers:labels.map(x=>x[1]),right:6,widths:[82,87,100,73,100,66],rows}
   ]}));
  }
  status.textContent=rows.length?'Événements '+(n+1)+'–'+(n+rows.length)+' · Les écritures liées sont indiquées sur la même ligne.':'Aucun enregistrement.';prev.disabled=n===0;next.disabled=data.nextOffset!==n+100;
