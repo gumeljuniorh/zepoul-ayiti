@@ -4,7 +4,7 @@ import {renderFinance} from './finance-admin.mjs';
 import {renderWorkspace} from './operations-ui.mjs';
 import {attachReport,amount,businessStatus,actorLabel,localEvent,eventNames} from './statements.mjs';
 const el=(tag,text='')=>{const n=document.createElement(tag);n.textContent=text;return n};
-const money=n=>Number.isSafeInteger(n)?new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG'}).format(n/100):'Non disponible';
+const money=n=>Number.isSafeInteger(n)?new Intl.NumberFormat('fr-HT',{style:'currency',currency:'HTG',currencyDisplay:'code'}).format(n/100):'Non disponible';
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Port-au-Prince'}).format(new Date());
 const dayShift=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
 const selectBox=options=>{const s=el('select');for(const [v,t] of options){const o=el('option',t);o.value=v;s.append(o)}return s};
@@ -109,7 +109,7 @@ export async function renderAccounting(root,opts={}){
  else if(o.receipt_id)put('Justificatif','Reçu · '+h.business_reference);
  dialog.append(dl,el('h3','Responsabilité et traçabilité'));
  if(op&&!d.chain?.length)dialog.append(el('p',actorLabel(op)+' · '+localEvent(op.recorded_at)));
- if(d.chain?.length)dialog.append(table(['Étape','Responsable','Heure d’Haïti','Pièce'],d.chain.map(e=>[eventNames[e.action]||'Opération enregistrée',actorLabel(e),localEvent(e.recorded_at),(e.reference||e.event_reference)+(e.amount_centimes?' · '+money(e.amount_centimes):e.eggs?' · '+quantityLabel(e.eggs):'')])));
+ if(d.chain?.length){const events=table(['Étape','Responsable','Heure d’Haïti','Pièce'],d.chain.map(e=>[eventNames[e.action]||'Opération enregistrée',actorLabel(e),localEvent(e.recorded_at),(e.reference||e.event_reference)+(e.amount_centimes?' · '+money(e.amount_centimes):e.eggs?' · '+quantityLabel(e.eggs):'')]));events.classList.add('erp-ac-events');dialog.append(events)}
  if(!op&&!d.chain?.length)dialog.append(el('p','Responsable historique non rattaché à cette écriture.'));
  const auto=['order-cash','invoice','stock','input-buy','input-use','input-pay','flock-buy','flock-pay','salary','salary-pay','asset-buy','participation','expense','dep'].includes(src);
  dialog.append(el('p','Journal général · '+h.entry_reference+' · '+(auto?'Comptabilisation automatique par ZEPOUL ERP':'Mode de saisie non établi')+(h.status==='posted'?' · '+localEvent(h.posted_at):' · En attente')));

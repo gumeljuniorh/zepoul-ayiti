@@ -542,7 +542,7 @@ export function explainReport(model){
   }
  }
  if(pending){
-  const note=checks+' mouvement(s) sans coût comptabilisé. Vérifier les consommations et les charges des premières collectes. Le prix de vente ne fixe pas le coût.';
+  const note=checks+(checks==='1'?' mouvement':' mouvements')+' sans coût comptabilisé. Vérifier les consommations et les charges des premières collectes. Le prix de vente ne fixe pas le coût.';
   if(/non calculable|indétermin|non détermin/i.test(model.status||''))model.costNote=note;
   const obs=get('Observation');
   if(obs.length&&obs[0][0].includes('Calcul automatique'))obs[0]=['Coût des ventes en attente',note];

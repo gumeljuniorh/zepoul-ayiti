@@ -344,6 +344,10 @@ export async function reportPdf({title,period,sections,wide=false,status,costNot
 
 // Names are descriptions of facts. A recorded sale is not evidence of a handover.
 export const eventNames={
+ 'depot.print.requested':'Demande d’impression au dépôt','depot.reprint.requested':'Demande de réimpression au dépôt',
+ 'invoice.authorize-release':'Autorisation de remise','issue':'Émission du document commercial','cash.open':'Ouverture de caisse',
+ 'cash.close':'Clôture de caisse','marks.import':'Import des marques officielles','customer.created':'Création du client',
+ 'participation.sent':'Envoi du document de participation','participation.review':'Examen de la participation',
  'customer.updated':'Modification du client','director.step_up':'Vérification de session','staff.role_or_status':'Modification des droits','order.created':'Création de commande','order.confirmed':'Confirmation de commande','order.cancelled':'Annulation de commande',
  'order.receipt':'Encaissement client','order.refund':'Remboursement client','payment.received':'Paiement reçu',
  'handover.created':'Remise de marchandises','production.created':'Déclaration de production','production.collection':'Collecte d’œufs',
