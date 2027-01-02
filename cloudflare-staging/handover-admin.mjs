@@ -38,7 +38,43 @@ export function mountHandover(root,{getWriteHeaders,order,onDone,depot=false,dir
  const autosave=()=>{if(cache&&!pending&&inputs.order_id.value)save().catch(cache.draftFailure);};
  form.addEventListener('input',autosave);
  const choose=row=>{selection=row;signed.checked=false;inputs.recipient.value=row.customer_name||'';inputs.proof_ref.value=row.invoice_reference||'';inputs.order_id.value=row.id;inputs.caisses.max=String(row.remaining_eggs/30);inputs.caisses.value=inputs.caisses.max;inputs.caisses.step=row.remaining_eggs%30?'any':'1';inputs.caisses.min=row.remaining_eggs%30?String(1/30):'1';status.textContent=row.display_reference+' · '+row.customer_name+' · '+commercialCaisses(row.remaining_eggs)+' à remettre';button.disabled=false;};
- const preview=node('section');
+ const preview=node('section'),stats=node('section'),history=node('button','Historique des remises'),feedback=node('p');
+ let past=false;
+ feedback.setAttribute('role','status');stats.className='erp-kpis';
+ history.type='button';
+ if(depot){
+  picker.prepend(stats);searchForm.append(history);picker.insertBefore(feedback,results);
+  history.onclick=()=>{
+   if(releasing||pending)return;
+   past=!past;history.textContent=past?'Commandes à remettre':'Historique des remises';
+   picker.querySelector('h2').textContent=past?'Historique des remises':'Commandes intégralement réglées';
+   feedback.textContent='';resetPreview();load(0);
+  };
+ }
+ function units(eggs){
+  return Number.isSafeInteger(eggs)&&eggs>0&&eggs%30?
+   (eggs>=30?commercialCaisses(eggs-eggs%30)+' + ':'')+(eggs%30)+' œuf'+(eggs%30===1?'':'s'):commercialCaisses(eggs);
+ }
+ function metrics(s){
+  if(!s||!depot)return;
+  stats.replaceChildren();
+  for(const [key,value] of [['Commandes à remettre',s.waiting],['Commandes remises',s.delivered],['Stock disponible',units(s.available)],['Quantité réservée',units(s.reserved)]]){
+   const card=node('article');card.append(node('p',key),node('strong',value));stats.append(card);
+  }
+ }
+ async function delivered(row,action){
+  const headers=new Headers(await getWriteHeaders());headers.set('Content-Type','application/json');
+  const r=await fetch('/api/admin/depot?action=original',{method:'POST',headers,credentials:'same-origin',cache:'no-store',redirect:'error',
+   body:JSON.stringify({invoice:row.invoice_id,requestId:crypto.randomUUID(),action})});
+  if(!r.ok||r.headers.get('content-type')!=='application/pdf')throw Error();
+  const bytes=new Uint8Array(await r.arrayBuffer());
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+  if(hash!==r.headers.get('x-sha256'))throw Error();
+  const {openPdfPreview}=await import('../verification/pdf-preview.mjs');
+  await openPdfPreview(document.body,()=>bytes,row.invoice_reference+'.pdf',{title:'Facture acquittée · '+row.invoice_reference});
+ }
+ const recover='Remise enregistrée. Ouvrez l’historique pour réimprimer la facture sans refaire la remise.';
+
  let current='',version=0;
  function resetPreview(){
   current='';version++;preview.replaceChildren();
@@ -64,35 +100,40 @@ export function mountHandover(root,{getWriteHeaders,order,onDone,depot=false,dir
    if(stamp===version)preview.replaceChildren(title,body);
   }catch{if(stamp===version){current='';preview.replaceChildren(node('p','Aperçu indisponible. Nouvelle tentative au prochain relevé.'))}}
  }
- async function load(n,quiet=false){if(pending||releasing)return;const token=++seq;selection=null;inputs.order_id.value='';inputs.caisses.value='';inputs.caisses.removeAttribute('max');button.disabled=true;prev.disabled=next.disabled=true;if(!quiet)results.replaceChildren(node('p','Chargement…'));try{const r=await fetch('/api/admin/handover?'+new URLSearchParams({q:search,offset:String(n)}),{credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok||!d.success||!Array.isArray(d.rows))throw Error();if(token!==seq)return;offset=n;results.replaceChildren();form.hidden=depot;if(depot)void display(d.rows.find(r=>r.validated));for(const row of d.rows){
-  if(row.validated){
-   const card=node('article'),confirm=node('button','Confirmer la remise');
-   const date=new Date(row.validated).toLocaleString('fr-FR',{timeZone:'America/Port-au-Prince'});
-   const print=node('button','Imprimer'),view=node('button','Aperçu');
-   view.type=print.type=confirm.type='button';
-   card.append(node('strong',row.display_reference+' · '+row.depot_reference+' · '+row.customer_name),
-    node('p',commercialCaisses(row.remaining_eggs)+' · '+(row.handover_mode==='delivery'?'Livraison':'Retrait')+' · Payée — En attente de remise'),
-    node('p',date+' · Caisse · '+row.cashier_name+' · PDF authentifié · Impression manuelle (sortie papier non vérifiée)'),view,print);
-   view.onclick=()=>display(row);
-   print.onclick=async()=>{
-    if(print.disabled)return;
-    print.disabled=true;
-    try{
-     const {openPdfPreview}=await import('../verification/pdf-preview.mjs');
-     await openPdfPreview(document.body,()=>original(row),row.depot_reference+'.pdf',{title:row.depot_reference});
-    }catch{msg.textContent='Impression indisponible. Réessayez sans enregistrer de nouvelle remise.'}
-    finally{print.disabled=false}
+ async function load(n,quiet=false){if(pending||releasing)return;const token=++seq;selection=null;inputs.order_id.value='';inputs.caisses.value='';inputs.caisses.removeAttribute('max');button.disabled=true;prev.disabled=next.disabled=true;if(!quiet)results.replaceChildren(node('p','Chargement…'));try{const r=await fetch('/api/admin/handover?'+new URLSearchParams({q:search,offset:String(n),...(past?{history:'1'}:{})}),{credentials:'same-origin',cache:'no-store'});const d=await r.json();if(!r.ok||!d.success||!Array.isArray(d.rows))throw Error();if(token!==seq)return;offset=n;metrics(d.summary);results.replaceChildren();form.hidden=depot;if(depot)void display(d.rows.find(r=>r.validated));for(const row of d.rows){
+  if(past){
+   const card=node('article'),again=node('button','Réimprimer'),msg=node('p');
+   again.className='erp-primary';again.type='button';again.onclick=async()=>{
+    if(again.disabled)return;
+    again.disabled=true;msg.textContent='';
+    try{await delivered(row,'reprint')}catch{msg.textContent='Original indisponible. Réessayez ou contactez la Direction si le problème persiste.'}
+    finally{again.disabled=false}
    };
+   const date=new Date(row.handed_at.replace(' ','T')+'Z').toLocaleString('fr-FR',{timeZone:'America/Port-au-Prince'});
+   card.append(node('strong',row.invoice_reference+' · '+row.customer_name),node('p',commercialCaisses(row.eggs)+' · Payée et remise'),node('p',date+' · Haïti'),again,msg);
+   results.append(card);continue;
+  }
+  if(row.validated){
+   const card=node('article'),confirm=node('button','Valider et imprimer');
+   const date=new Date(row.validated).toLocaleString('fr-FR',{timeZone:'America/Port-au-Prince'});
+   const view=node('button','Consulter');
+   view.type=confirm.type='button';confirm.className='erp-primary';
+   card.append(node('strong',row.invoice_reference+' · '+row.customer_name),
+    node('p',commercialCaisses(row.remaining_eggs)+' · '+(row.handover_mode==='delivery'?'Livraison':'Retrait')+' · Payée — En attente de remise'),
+    node('p',date+' · Caisse · '+row.cashier_name),view);
+   view.onclick=()=>display(row);
    const id=crypto.randomUUID(),msg=node('p');
    confirm.onclick=async()=>{
-    if(confirm.disabled||!window.confirm('Confirmer que '+row.customer_name+' a reçu les quantités restantes ?'))return;
+    if(releasing||confirm.disabled||!window.confirm('Confirmez la remise physique de '+commercialCaisses(row.remaining_eggs)+' à '+row.customer_name+' ('+row.invoice_reference+').'))return;
     confirm.disabled=true;releasing=true;++seq;
     try{
      const headers=new Headers(await getWriteHeaders());headers.set('Content-Type','application/json');
      const res=await fetch('/api/admin/handover',{method:'POST',headers,body:JSON.stringify({id,order_id:row.id,eggs:row.remaining_eggs,recipient:row.customer_name,proof_ref:row.invoice_reference,confirmed:true})});
      if(!res.ok||!(await res.json()).success)throw Error();
-     releasing=false;await load(n);results.prepend(node('p','Remise physique enregistrée.'));
-    }catch{msg.textContent='Remise non confirmée. Vérifiez le dossier avant de réessayer.';confirm.disabled=false}finally{releasing=false}
+     releasing=false;resetPreview();feedback.textContent='Remise physique enregistrée.';
+     await load(0);
+     try{await delivered(row,'print')}catch{feedback.textContent=recover}
+    }catch{msg.textContent='Réponse non confirmée. Vérifiez l’historique avant de réessayer.';confirm.disabled=false}finally{releasing=false}
    };
    if(row.splittable&&row.remaining_eggs>30){
     const part=node('button','Remise partielle');part.type='button';
@@ -103,7 +144,7 @@ export function mountHandover(root,{getWriteHeaders,order,onDone,depot=false,dir
   }
   const b=node('button',(row.invoice_reference||row.display_reference)+' · '+row.customer_name+' · '+commercialCaisses(row.remaining_eggs)+' · '+(row.handover_mode==='delivery'?'Livraison':'Retrait'));b.type='button';
   b.replaceChildren(node('strong',row.invoice_reference||row.display_reference),node('span',row.customer_name),node('strong',commercialCaisses(row.remaining_eggs)),node('span',row.handover_mode==='delivery'?'Livraison':'Retrait'));
-  b.onclick=()=>{if(!pending){form.hidden=false;choose(row);autosave();}};results.append(b)}if(!d.rows.length)results.append(node('p','Aucune commande éligible à la remise.'));prev.disabled=n===0;next.disabled=d.nextOffset!==n+50;}catch{if(token===seq){resetPreview();results.replaceChildren(node('p','Liste indisponible. Réessayez.'));}}}
+  b.onclick=()=>{if(!pending){form.hidden=false;choose(row);autosave();}};results.append(b)}if(!d.rows.length)results.append(node('p',past?'Aucune remise trouvée.':'Aucune commande éligible à la remise.'));prev.disabled=n===0;next.disabled=d.nextOffset!==n+50;}catch{if(token===seq){resetPreview();results.replaceChildren(node('p','Liste indisponible. Réessayez.'));}}}
  searchForm.onsubmit=e=>{e.preventDefault();search=query.value.trim();load(0)};prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(offset+50);
  form.addEventListener("submit",async e=>{
  e.preventDefault();if(button.disabled)return;

@@ -861,3 +861,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   #erp .zp-overview-tiles {--summary-columns:1}
  }
 }
+
+/* Dépôt — keep the stock cards and preserve space between physical actions. */
+#erp .erp-main-panel .v22-dispatch>article>button{margin:0 12px 10px 0}
+#erp .erp-main-panel .ux-dispatch .erp-kpis{gap:16px;margin-block:4px 22px}
+#erp .erp-main-panel .ux-dispatch .v22-dispatch>article>p{line-height:1.55}
+@media(min-width:900px){
+ #erp .erp-main-panel .ux-dispatch form:has(input[type=search]){grid-template-columns:minmax(0,1fr) auto auto;max-width:none;gap:14px}
+}

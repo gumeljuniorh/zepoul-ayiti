@@ -14,13 +14,13 @@ const specs={
  audit:['Journal d’audit du personnel',[['actor_id','Acteur'],['action','Action'],['target_ref','Référence'],['recorded_at','Date et heure'],['reason','Motif administratif']]],
  inventory:['Inventaire',[['eggs_on_hand','Stock physique'],['reserved_eggs','Œufs réservés'],['available_eggs','Œufs disponibles'],['available_cartons','Caisses complètes (30 œufs)'],['loose_eggs','Œufs hors caisse'],['movement_count','Mouvements enregistrés']]],
  production:['Production',[['day','Date'],['collection_count','Collectes'],['active_hens','Poules actives'],['eggs','Quantité collectée',commercialCaisses],['rejected','Rejets'],['saleable_eggs','Quantité commercialisable',commercialCaisses],['feed_grams','Aliment (kg)',(v,r)=>(r.active_hens!=null||v>0)&&Number.isSafeInteger(v)?new Intl.NumberFormat('fr-HT',{maximumFractionDigits:3}).format(v/1000)+' kg':'—'],['feed_trace_state','Traçabilité alimentation',v=>({lots:'Lots déduits',existing:'Rapprochée',exception:'Exception à contrôler',legacy:'Historique non rapproché',none:'Sans consommation'})[v]||'À vérifier'],['mortality','Mortalités signalées'],['stock_loss','Pertes sur stock'],['incident','Motif']]],
- orders:['Commandes',[['display_reference','Référence',(v,r)=>v||r.id],['customer_name','Client',v=>v||'Client indisponible'],['day','Date'],['status','Statut'],['eggs','Quantité commandée',commercialCaisses],['unit_price_centimes','Prix par caisse', (v,r)=>money(r.pricing_unit==='caisse'?v:v*30)],['pricing_unit','Base tarifaire',v=>v==='caisse'?'Caisse':'Œuf (historique)'],['merchandise_centimes','Montant marchandises',money],['delivery_fee_centimes','Livraison',money]]],
+ orders:['Commandes',[['display_reference','Référence',(v,r)=>v||r.id],['customer_name','Client',v=>v||'Client indisponible'],['day','Date'],['status','Statut',v=>({draft:'Brouillon',confirmed:'Confirmée',fulfilled:'Remise',cancelled:'Annulée'})[v]||v],['eggs','Quantité commandée',commercialCaisses],['unit_price_centimes','Prix par caisse', (v,r)=>money(r.pricing_unit==='caisse'?v:v*30)],['pricing_unit','Base tarifaire',v=>v==='caisse'?'Caisse':'Œuf (historique)'],['merchandise_centimes','Montant marchandises',money],['delivery_fee_centimes','Livraison',money]]],
  invoices:['Factures',[['display_reference','Référence',(v,r)=>v||r.id],['customer_name','Client',v=>v||'Client indisponible'],['day','Date'],['status','Statut'],['total_centimes','Total',money]]],
  'document-approvals':['Approbations documentaires',[['document_kind','Type'],['record_id','Document'],['verification_ref','Référence de vérification'],['approved_at','Approbation']]]
 };
 export const operationalKeys=Object.freeze(Object.keys(specs));
 const node=(tag,value)=>{const e=document.createElement(tag);e.textContent=value;return e};
-export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice=false,invoiceAuthHeaders,isDirector=false,forecast=false,filters={},offset=0,onOrderCreated,createdOrderId}={}){
+export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice=false,invoiceAuthHeaders,isDirector=false,forecast=false,filters={},offset=0,onOrderCreated,createdOrderId,orderNotice}={}){
  if(!Object.hasOwn(specs,key))throw Error('unknown module');
  if(key==='audit')return renderAudit(root);
  if(key==='inventory')return renderInventoryHistory(root);
@@ -29,11 +29,11 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
  // These independent read requests must not wait for the first response to arrive.
  const responsePromise=fetch('/api/admin/'+key+query,{credentials:'same-origin',cache:'no-store'});
  if(key==='orders'&&createdOrderId){
-  const confirmation=node('p','Brouillon de commande enregistré.');
+  const confirmation=node('p',orderNotice||'Brouillon de commande enregistré.');
   confirmation.setAttribute('role','status');
   root.append(confirmation);
   if(typeof onOrderCreated==='function'){
-   const open=node('button','Ouvrir le brouillon');
+   const open=node('button',orderNotice?'Ouvrir la commande':'Ouvrir le brouillon');
    open.type='button';
    open.onclick=()=>onOrderCreated(createdOrderId);
    root.append(open);
@@ -47,7 +47,7 @@ export async function renderOperational(root,key,{getWriteHeaders,canReadInvoice
  catch(e){if(!canCreateOrder||historyError.includes('HTTP 401')||historyError.includes('HTTP 403'))throw e;historyError||='Historique des commandes indisponible.';}
  loading.remove();
  if(canCreateOrder){const entry=node('section','');entry.className='zp-daily-entry zp-unified-entry';entry.append(node('h3','Nouvelle commande'));root.append(entry);const message=node('p','Chargement du tarif…'),retry=node('button','Réessayer le chargement du tarif');message.setAttribute('role','status');retry.type='button';retry.hidden=true;entry.append(message,retry);
- const showTariff=price=>{if(!entry.isConnected)return;if(Number.isSafeInteger(price?.price)&&price.price>0){message.remove();retry.remove();mountOrderForm(entry,getWriteHeaders,id=>renderOperational(root,key,{getWriteHeaders,canReadInvoice,invoiceAuthHeaders,onOrderCreated,createdOrderId:id}),price.price);}else{message.textContent=price?.error||'Tarif indisponible.';retry.hidden=false;}};
+ const showTariff=price=>{if(!entry.isConnected)return;if(Number.isSafeInteger(price?.price)&&price.price>0){message.remove();retry.remove();mountOrderForm(entry,getWriteHeaders,(id,orderNotice)=>renderOperational(root,key,{getWriteHeaders,canReadInvoice,invoiceAuthHeaders,onOrderCreated,orderNotice,createdOrderId:id}),price.price);}else{message.textContent=price?.error||'Tarif indisponible.';retry.hidden=false;}};
  retry.onclick=async()=>{retry.disabled=true;message.textContent='Chargement du tarif…';try{showTariff(await readTariff());}finally{retry.disabled=false;}};
  showTariff(await auxiliary);}
  if(!data){root.append(node('p',historyError+' La création reste soumise aux contrôles du serveur.'));return;}
@@ -144,7 +144,10 @@ function mountOrderForm(root,getWriteHeaders,reload,priceCentimes){
  buyer.className='ux-party';items.className='ux-lines';review.className='ux-review';form.className='ux-order';
  buyer.append(node('legend','01   Client'),searchLabel,find,selectionLabel,feedback);
  items.append(node('legend','02   Quantité et livraison'),fields.caisses.parentElement,fields.caisse_price.parentElement,fields.delivery_fee.parentElement,ml,priceNote);
- review.append(node('h3','Récapitulatif'),total,submit,status);form.append(buyer,items,review);
+ const sendToCash=node('button','Valider et envoyer en caisse');
+ sendToCash.type='submit';
+ const other=node('details','');other.append(node('summary','Autres options'),submit);
+ review.append(node('h3','Récapitulatif'),total,sendToCash,other,status);form.append(buyer,items,review);
  const entry=node('section','');root.append(entry,form);const inline=mountInlineCustomer(entry,{getWriteHeaders,canOpen:()=>!submit.disabled,onCreated:row=>{++customerSequence;search.value=row.name;const o=node('option',row.name+(row.contact?' · '+row.contact:''));o.value=row.id;selection.replaceChildren(o);selection.disabled=false;selection.value=row.id;feedback.textContent='Nouveau client enregistré et sélectionné : '+row.name;selection.focus();saveOrder();}});
  let pending=null;
  const cache=getWriteHeaders?.recovery;
@@ -166,12 +169,28 @@ function mountOrderForm(root,getWriteHeaders,reload,priceCentimes){
   }).catch(cache.draftFailure);
  }else loadCustomers();
  form.addEventListener('submit',async e=>{e.preventDefault();if(submit.disabled)return;if(inline.isOpen()){status.textContent='Terminez ou fermez la création du client.';return}if(selection.disabled||!selection.value){status.textContent='Sélectionnez un client dans la liste.';return}const amounts=orderAmounts();if(!amounts){status.textContent='Quantité, prix exact par caisse ou livraison invalide.';return}const {total:ignored,...canonical}=amounts;const d={customer_id:selection.value,...canonical,handover_mode:mode.value};if(d.handover_mode==='pickup'&&d.delivery_fee_centimes!==0){status.textContent='Le retrait ne comporte pas de frais de livraison.';return}const fingerprint=JSON.stringify(d);if(pending&&pending.fingerprint!==fingerprint){status.textContent='Une commande reste à vérifier. Reprenez les mêmes données.';return;}
- submit.disabled=true;status.textContent='Enregistrement…';try{const headers=new Headers(await getWriteHeaders());pending??={fingerprint,id:crypto.randomUUID()};await storeOrder();headers.set('content-type','application/json');const response=await fetch('/api/admin/orders',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...d,id:pending.id})});const result=await response.json();
+ submit.disabled=sendToCash.disabled=true;status.textContent='Enregistrement…';try{const headers=new Headers(await getWriteHeaders());
+ pending??={fingerprint,id:crypto.randomUUID(),...(e.submitter===sendToCash?{issueId:crypto.randomUUID()}:{})};await storeOrder();headers.set('content-type','application/json');const response=await fetch('/api/admin/orders',{method:'POST',credentials:'same-origin',headers,body:JSON.stringify({...d,id:pending.id})});const result=await response.json();
  if(!response.ok&&['price_not_configured','configured_price_required','customer_archived'].includes(result.error)){pending=null;await storeOrder();}
  if(!response.ok||result.success!==true)throw Error(result.error==='price_not_configured'?'Tarif officiel non configuré.':result.error==='configured_price_required'?'Le tarif a changé. Actualisez après vérification du dossier.':result.error==='customer_archived'?'Client archivé. Vérifiez sa fiche.':response.status===401||response.status===403?'Autorisation refusée. Vérifiez votre session et les droits Ventes.':'Enregistrement non confirmé (HTTP '+response.status+').');const createdOrderId=result.id||pending.id;
+ let notice;
+ if(pending.issueId){
+  const post=async(path,data)=>{
+   const res=await fetch('/api/admin/'+path,{method:'POST',credentials:'same-origin',headers,body:JSON.stringify(data)});
+   const answer=await res.json();
+   if(!res.ok||!answer.success)throw Error(answer.message||'Autorisation ou disponibilité à vérifier.');
+  };
+  try{
+   await post('operations?action=issue',{id:createdOrderId,requestId:pending.issueId,revision:0});
+   await post('orders/confirm',{id:createdOrderId});
+   notice='Commande confirmée et disponible en caisse.';
+  }catch(error){
+   notice='Commande enregistrée. Vérifiez son état dans le dossier avant de poursuivre. '+error.message;
+  }
+ }
  cache?.clear('order');pending=null;
- if(root.isConnected)await reload(createdOrderId);
- }catch(e){status.textContent=(e.message||'Enregistrement non confirmé.')+' Ne créez pas de doublon : vérifiez le dossier avant de réessayer.'}finally{submit.disabled=false}});
+ if(root.isConnected)await reload(createdOrderId,notice);
+ }catch(e){status.textContent=(e.message||'Enregistrement non confirmé.')+' Ne créez pas de doublon : vérifiez le dossier avant de réessayer.'}finally{submit.disabled=sendToCash.disabled=false}});
 }
 
 function mountFlock(root,flock,history,getWriteHeaders,reload,isDirector){
