@@ -807,3 +807,57 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   background:linear-gradient(112deg,color-mix(in srgb,#ffbc12 21%,var(--za-fill)),color-mix(in srgb,#ffbc12 8%,var(--za-fill)))!important;
  }
 }
+
+/* Tableau de bord : séparer les huit indicateurs comme les cartes Finance. */
+@media screen {
+ #erp .erp-main-panel .dashboard-report.zp-dashboard-v2 .zp-dashboard-overview .ux-pulse {
+  container-type:inline-size;
+  container-name:dashboard-summary;
+ }
+ #erp .erp-main-panel .dashboard-report.zp-dashboard-v2 .zp-dashboard-overview .ux-pulse .zp-overview-tiles,
+ #erp .erp-main-panel .dashboard-report.zp-dashboard-v2 .zp-dashboard-overview .ux-pulse .ux-secondary {
+  display:grid!important;
+  grid-template-columns:repeat(var(--summary-columns,4),minmax(0,1fr))!important;
+  gap:14px!important;
+ }
+ #erp .erp-main-panel .dashboard-report.zp-dashboard-v2 .zp-dashboard-overview .ux-pulse .zp-overview-tiles,
+ #erp .erp-main-panel .dashboard-report.zp-dashboard-v2 .zp-dashboard-overview .ux-pulse .ux-secondary-totals {
+  background:transparent!important;
+  border:0!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+  padding:0!important;
+ }
+ #erp .erp-main-panel .dashboard-report.zp-dashboard-v2 .zp-dashboard-overview .ux-pulse .zp-overview-tiles .zp-overview-tile {
+  border:1px solid color-mix(in srgb,var(--accent-za) var(--za-edge),var(--za-fill))!important;
+  border-radius:8px!important;
+  padding:16px!important;
+  box-shadow:none!important;
+ }
+ #erp .erp-main-panel .dashboard-report.zp-dashboard-v2 .zp-dashboard-overview .ux-pulse .zp-overview-tiles .zp-overview-tile>div {
+  display:grid;
+  gap:8px;
+  align-content:start;
+ }
+ #erp .erp-main-panel .dashboard-report.zp-dashboard-v2 .zp-dashboard-overview .ux-pulse .zp-overview-tiles .zp-overview-tile :is(p,strong,small) {
+  display:block!important;
+  margin:0!important;
+  overflow-wrap:anywhere;
+ }
+ #erp .erp-main-panel .dashboard-report.zp-dashboard-v2 .zp-dashboard-overview .ux-pulse .zp-overview-tiles .zp-overview-tile p {
+  font-size:13px!important;
+  font-weight:700!important;
+ }
+ #erp .erp-main-panel .dashboard-report.zp-dashboard-v2 .zp-dashboard-overview .ux-pulse .zp-overview-tiles .zp-overview-tile small {
+  font-size:12px!important;
+  line-height:1.45;
+ }
+ #erp .erp-main-panel .dashboard-report.zp-dashboard-v2 .zp-dashboard-masthead form {gap:12px}
+ #erp .erp-main-panel .dashboard-report.zp-dashboard-v2 .zp-dashboard-masthead form label {display:grid;gap:6px}
+ @container dashboard-summary (max-width: 919px) {
+  #erp .zp-overview-tiles {--summary-columns:2}
+ }
+ @container dashboard-summary (max-width: 499px) {
+  #erp .zp-overview-tiles {--summary-columns:1}
+ }
+}
